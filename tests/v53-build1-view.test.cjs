@@ -20,12 +20,12 @@ for(const language of ['pl','en'])test(`all four Build1 sections render supplied
  assert.ok(costs.includes(format.reportMoney(m.totals.total_with_fixed,m.currency)));
  assert.equal(JSON.stringify(m),before);
 });
-test('partial coverage suppresses comparison and allocation percentages',()=>{
+test('partial coverage retains producer comparison and suppresses unsupported allocation percentages',()=>{
  const m=fixture();m.coverage.complete=false;m.coverage.measured_hours=8;
  const v=view('en'),overview=v.markup(m),breakdown=v.markup(m,{section:'breakdown'});
- assert.match(overview,/Incomplete data/);assert.match(overview,/Insufficient coverage/);
+ assert.match(overview,/Data details/);assert.doesNotMatch(overview,/Insufficient coverage/);
  assert.doesNotMatch(breakdown,/<div class="p">[^<]*[0-9]%/);
- assert.match(breakdown,/<div class="p">—<\/div>/);
+ assert.doesNotMatch(breakdown,/<div class="p">/);
 });
 test('double counting replaces unmeasured facts in every grouping',()=>{
  const m=fixture();m.unmeasured.status='double_counting';m.ranking.find(r=>r.id==='_unmeasured').kwh=-1234.56;
@@ -67,7 +67,7 @@ test('current snapshot is explicit and now marker uses supplied timestamps',()=>
 test('invalid schema, missing meter and loading state do not display fictional totals',()=>{
  const v=view('en'),m=fixture();
  assert.match(v.markup(null),/Energy report unavailable/);
- m.issues=[{code:'no_grid_meter'}];assert.match(v.markup(m),/not configured/);
+ m.issues=[{code:'no_grid_meter'}];assert.match(v.markup(m),/Grid meter unavailable/);assert.match(v.markup(m),/data-energy-build1-series/);
  assert.match(v.markup(m,{loading:true}),/aria-busy="true"/);
 });
 test('styles preserve Build1 sizing, container stacking and theme tokens',()=>{
@@ -77,4 +77,50 @@ test('styles preserve Build1 sizing, container stacking and theme tokens',()=>{
 
 test('unconfigured Energy grid offers setup in both languages',()=>{
  for(const lang of ['pl','en']){const html=view(lang).markup(null,{notConfigured:true});assert.match(html,lang==='pl'?/Panel Energia nie jest skonfigurowany/:/Energy dashboard is not configured/);assert.match(html,/data-energy-build1="configure-energy"/);assert.doesNotMatch(html,/Energy report unavailable/);}
+});
+
+for(const language of ['pl','en'])test(`partial coverage preserves known readings and deduplicates sources (${language})`,()=>{
+ const m=fixture();m.coverage.complete=false;m.coverage.measured_source_hours=419.25;m.coverage.expected_source_hours=429;
+ m.coverage.missing_sources=[{id:'sensor.a',name:'K1',ranges:[]}];m.coverage.missing_devices=[{id:'sensor.a',name:'K1',ranges:[]}];
+ m.hourly[0]={...m.hourly[0],kwh:null,recorded_kwh:0,complete:false};
+ m.hourly[1]={...m.hourly[1],kwh:null,recorded_kwh:1,complete:true};
+ const v=view(language),html=v.markup(m);
+ assert.equal((html.match(/K1/g)||[]).length,1);assert.doesNotMatch(html,/419[.,]25|source-hours|źródło-godzin/);
+ assert.doesNotMatch(html,/data-partial-reading/);assert.match(html,/0[,.]00 kWh/);
+ const breakdown=v.markup(m,{section:'breakdown'});assert.doesNotMatch(breakdown,/<div class="p">/);
+});
+
+test('new producer known totals and full-hour evidence preserve partial costs without hatching',()=>{
+ const m=fixture();m.coverage.complete=false;m.hourly[0]={...m.hourly[0],kwh:'2',recorded_kwh:'2',full_kwh:null,future:false};
+ m.totals.usage_cost='12.34';m.totals.recorded_usage_cost=null;m.totals.total_with_fixed='15.67';
+ const v=view('en'),overview=v.markup(m),costs=v.markup(m,{section:'costs'});
+ assert.match(overview,/12\.34 PLN/);assert.doesNotMatch(overview,/data-partial-reading/);
+ assert.match(costs,/15\.67 PLN/);assert.match(costs,/Costs cover known source readings/);
+});
+
+for(const language of ['pl','en'])test(`known usage and fixed fees remain separate in the active report (${language})`,()=>{
+ const m=fixture();m.coverage.complete=false;m.hourly[0].full_kwh=null;m.totals.usage_cost=12.34;m.totals.fixed_share=1.25;m.totals.total_with_fixed=13.59;
+ const v=view(language),overview=v.markup(m),costs=v.markup(m,{section:'costs'});
+ assert.match(overview,/12[,.]34/);assert.match(overview,language==='pl'?/Koszt znanych odczytów/:/Known readings cost/);
+ assert.match(costs,/12[,.]34/);assert.match(costs,/1[,.]25/);assert.match(costs,/13[,.]59/);assert.match(costs,language==='pl'?/Znane odczyty z opłatami stałymi/:/Known readings plus fixed charges/);
+});
+
+for(const language of ['pl','en'])test(`diagnostics keep all sections and tables stable (${language})`,()=>{
+ const m=fixture(),v=view(language);m.coverage={...m.coverage,complete:true,measured_sources:44,expected_sources:44,missing_sources:[],missing_devices:[]};
+ for(const section of ['overview','breakdown','costs','reports'])assert.doesNotMatch(v.markup(m,{section,reportAccess:true}),/data-energy-missing/);
+ m.coverage.complete=false;m.coverage.measured_sources=43;m.coverage.missing_sources=[{id:'sensor.grid',name:'Grid',ranges:[{start:m.period.start,end:m.period.end}]}];m.configuration_facts={grid_is_devices:true};
+ m.hourly[0]={...m.hourly[0],kwh:null,recorded_kwh:0,complete:false};m.comparisons=[{key:'previous_day',coverage_ok:false,comparison_scope:'common_measurements'}];
+ for(const section of ['overview','breakdown','costs','reports']){const html=v.markup(m,{section,reportAccess:true});assert.equal((html.match(/data-energy-missing/g)||[]).length,1);assert.match(html,/43\/44/);assert.match(html,/Grid/);assert.doesNotMatch(html,/44\/44|data-partial-reading/);}
+ const html=v.markup(m);assert.match(html,/0[,.]00 kWh/);assert.match(html,/Insufficient coverage|Za mało danych/);assert.doesNotMatch(html,/<th scope="col">Known readings|<th scope="col">Znane odczyty/);assert.match(v.styles(),/@container\(max-width:520px\)/);
+});
+
+for(const language of ['pl','en'])test(`partial tariff facts, matched comparison and data details (${language})`,()=>{
+ const m=fixture();m.coverage.complete=false;m.zones=[{id:'cheap',classification:'cheap',kwh:3,share:0.6}];m.tariff.zones=[{id:'cheap',classification:'cheap'}];m.totals.effective_rate=0.5;
+ m.comparisons=[{key:'previous_day',coverage_ok:true,delta_kwh:1,delta_pct:25,comparison_scope:'common_measurements',compared_current_kwh:5,compared_baseline_kwh:4,matched_coverage:{common_current:1}}];
+ m.unmeasured.status='double_counting';const html=view(language).markup(m);assert.match(html,/60%/);assert.match(html,/25%/);assert.match(html,/0[,.]50/);assert.doesNotMatch(html,/Current coverage|Pokrycie bieżące|>100%/);assert.equal((html.match(/data-energy-missing/g)||[]).length,1);assert.doesNotMatch(html,/role="alert"/);assert.ok(html.indexOf('data-energy-missing')>html.indexOf('data-energy-build1-series'));assert.match(html,language==='pl'?/Szczegóły danych/:/Data details/);
+});
+test('daily bars use zone segments only when they cover the recorded total',()=>{
+ const m=fixture();m.period.kind='week';m.daily=[{start:m.period.start,kwh:10,recorded_kwh:10,zones:[{id:'cheap',kwh:4},{id:'exp',kwh:3}]}];m.zones=[{id:'cheap',classification:'cheap'},{id:'exp',classification:'expensive'}];
+ const bars=html=>html.match(/<span class="chart-stack">(.*?)<\/span>/)[1];let html=view('en').markup(m);assert.equal((bars(html).match(/<i /g)||[]).length,1);assert.match(bars(html),/height:100%/);assert.match(bars(html),/--hat-primary/);
+ m.daily[0].zones[1].kwh=6;html=view('en').markup(m);assert.equal((bars(html).match(/<i /g)||[]).length,2);assert.match(bars(html),/--hat-zone-cheap/);assert.match(bars(html),/--hat-zone-exp/);
 });
