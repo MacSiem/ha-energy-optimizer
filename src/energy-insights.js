@@ -5922,6 +5922,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const focused=root.activeElement;
       const focus=focused?.dataset?.energyBuild1,focusValue=focused?.dataset?.value;
       const content=root.querySelector('[data-build1-content]');
+      const previousPreview=content?.querySelector('[data-energy-build1-preview]');
+      const previousFrame=previousPreview?.querySelector('iframe');
+      if(previousFrame)memory.previewTop=previousFrame.getBoundingClientRect().top-content.getBoundingClientRect().top-1;
       if(content?.contains(focused)){
         if(focus)memory.focus={action:focus,value:focusValue};
         else if(!scopeChanged&&focused?.tagName==='SUMMARY')memory.focus={disclosure:focused.parentElement.dataset.energyBuild1Disclosure};
@@ -5965,6 +5968,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       }
       if(s.preview?.html&&s.capabilities?.energy_reports?.read===true&&s.capabilities?.energy_reports?.visible===true){
         const holder=panel.querySelector('[data-energy-build1-preview]');if(holder){
+          holder.style.marginTop='';
           let frame=holder.querySelector('iframe');if(!frame){holder.replaceChildren();frame=doc.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');holder.append(frame);}
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           const srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);if(frame.srcdoc!==srcdoc)frame.srcdoc=srcdoc;
@@ -5976,6 +5980,10 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           if(!placeholder){holder.replaceChildren();placeholder=doc.createElement('div');placeholder.setAttribute('data-preview-refreshing','');placeholder.setAttribute('role','status');holder.append(placeholder);}
           placeholder.style.cssText=`display:flex;align-items:center;justify-content:center;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;`;
           placeholder.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');
+          // Private fields are cleared while grants are checked; reserve any lost
+          // space above the preview as well as the preview's own dimensions.
+          holder.style.marginTop='0px';
+          if(Number.isFinite(memory.previewTop)){const top=holder.getBoundingClientRect().top-panel.getBoundingClientRect().top;holder.style.marginTop=`${Math.max(0,memory.previewTop-top)}px`;}
         }else holder?.querySelector('iframe')?.remove();
       }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
