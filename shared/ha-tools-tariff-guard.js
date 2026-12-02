@@ -56,13 +56,20 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
     } };
     reservation = owner; return owner;
   };
+  const annualReportTimeoutMs = 240000;
   const call = (token, payload, admin = false, owner = null) => {
     if (!current(token, admin)) return Promise.reject({ code: 'authority_changed' });
     if (raw || reservation && reservation !== owner) return Promise.reject({ code: 'wire_occupied' });
     let resolvePublic, rejectPublic, finished = false;
     const result = new Promise((resolve, reject) => { resolvePublic = resolve; rejectPublic = reject; });
     const slot = {}; raw = slot;
-    const timer = setTimeout(() => { finished = true; rejectPublic({ code: 'timeout' }); }, timeoutMs);
+    // Yearly model and explicitly reserved read-only previews can scan Recorder.
+    // Other reads and every write keep the default deadline.
+    const yearlyRead = !!owner && owner === reservation && !admin && payload?.type === 'ha_tools_email/energy_report' &&
+      payload.period === 'year' && (payload.representation === 'model' ||
+        payload.representation === undefined && typeof payload.language === 'string' &&
+        typeof payload.date_language === 'string' && typeof payload.timezone === 'string' && ['12','24'].includes(payload.hour_cycle));
+    const timer = setTimeout(() => { finished = true; rejectPublic({ code: 'timeout' }); }, yearlyRead ? annualReportTimeoutMs : timeoutMs);
     let request;
     try { request = Promise.resolve(token.callWS.call(getHass(), payload)); }
     catch (error) { request = Promise.reject(error); }
