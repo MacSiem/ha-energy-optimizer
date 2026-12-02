@@ -1,20 +1,20 @@
 # Changelog — Energy Optimizer
 
-## 4.0.7 (Unreleased)
+## 4.0.7
 
 - Refresh an open energy report preview after analysis updates while keeping its space and focused control steady. Re-enable the preview button when loading finishes and check access and the selected period again before showing the report.
 
-## 4.0.6 (Unreleased)
+## 4.0.6 (2026-11-24)
 
 - Keep missing readings and configuration facts in one unobtrusive data detail while preserving reported energy, costs and comparisons.
 - Keep all recorded daily energy visible when tariff zone data does not cover the complete reading.
 
-## 4.0.5 (Unreleased)
+## 4.0.5 (2026-11-18)
 
 - Keep annual energy reports and monthly email previews loading while Home Assistant processes longer requests.
 - Accept the native calendar period returned by monthly energy email previews.
 
-## 4.0.4 (Unreleased)
+## 4.0.4 (2026-11-18)
 
 - Show available energy, tariff costs and comparable readings when individual sources are missing. Keep the coverage required for a full household balance.
 - Label device cost estimates based on the purchase tariff in installations with solar or a battery.
