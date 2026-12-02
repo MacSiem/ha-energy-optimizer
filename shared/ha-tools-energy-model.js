@@ -3,7 +3,7 @@
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -11,10 +11,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const emit=()=>onChange();
   function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
-  function stop(){refreshPreview=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
-  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
+  function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
+  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||!!view.preview||raw?.preview===true;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -39,6 +39,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     view.supported=true;
     if(caps.status!=='ready'||!Number.isSafeInteger(caps.revision)||!caps.capabilities||typeof caps.capabilities!=='object')throw Error('invalid_capabilities');
     view.capabilities=clone(caps.capabilities);
+    if(view.capabilities.energy_reports?.visible!==true||view.capabilities.energy_reports?.read!==true){refreshPreview=false;refreshing=false;}
     const allowed=feature=>view.capabilities[feature]?.visible===true&&view.capabilities[feature]?.read===true;
     if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';emit();return false;}
     return true;
@@ -72,8 +73,8 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview();}}
+    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
@@ -82,7 +83,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){refreshPreview=false;clear();pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;clear();pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){
@@ -96,9 +97,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html};emit();return true;
     }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
-  function state(){observe();return clone({...view,busy:!!raw,selection});}
+  function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}
   return {update,state,preview,stop,refresh:invalidate};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createEnergyModelV53};

@@ -2,7 +2,7 @@
 
 ## 4.0.7 (Unreleased)
 
-- Refresh an open energy report preview after analysis updates and re-enable its button when loading finishes. Access and the selected period are checked again before showing the report.
+- Refresh an open energy report preview after analysis updates while keeping its space and focused control steady. Re-enable the preview button when loading finishes and check access and the selected period again before showing the report.
 
 ## 4.0.6 (Unreleased)
 
