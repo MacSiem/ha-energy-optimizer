@@ -6201,7 +6201,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -6209,10 +6209,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const emit=()=>onChange();
   function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
-  function stop(){refreshPreview=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
-  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
+  function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
+  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||!!view.preview||raw?.preview===true;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -6237,6 +6237,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     view.supported=true;
     if(caps.status!=='ready'||!Number.isSafeInteger(caps.revision)||!caps.capabilities||typeof caps.capabilities!=='object')throw Error('invalid_capabilities');
     view.capabilities=clone(caps.capabilities);
+    if(view.capabilities.energy_reports?.visible!==true||view.capabilities.energy_reports?.read!==true){refreshPreview=false;refreshing=false;}
     const allowed=feature=>view.capabilities[feature]?.visible===true&&view.capabilities[feature]?.read===true;
     if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';emit();return false;}
     return true;
@@ -6270,8 +6271,8 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview();}}
+    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
@@ -6280,7 +6281,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){refreshPreview=false;clear();pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;clear();pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){
@@ -6294,9 +6295,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html};emit();return true;
     }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
-  function state(){observe();return clone({...view,busy:!!raw,selection});}
+  function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}
   return {update,state,preview,stop,refresh:invalidate};
 }
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
@@ -6838,7 +6839,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(!root.querySelector('[data-build1-content]')){root.innerHTML='<style data-build1-style></style><ha-card><div data-build1-content></div><div data-build1-extra></div><div data-build1-tariff-host></div><div data-build1-reports-host></div></ha-card>';memory.markup=null;}
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading',notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&reportAllowed,period:s.selection?.period,canManageReports:reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:reportState?.canManageSchedules===true&&!reportState?.busy,schedules:reportState?.schedules,deliveries:reportState?.deliveries});
+      const refreshingReport=section==='reports'&&s.previewRefreshing===true;
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -6872,7 +6874,15 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           const srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);if(frame.srcdoc!==srcdoc)frame.srcdoc=srcdoc;
         }
-      }else panel.querySelector('[data-energy-build1-preview] iframe')?.remove();
+      }else {
+        const holder=panel.querySelector('[data-energy-build1-preview]');
+        if(holder&&refreshingReport){
+          let placeholder=holder.querySelector('[data-preview-refreshing]');
+          if(!placeholder){holder.replaceChildren();placeholder=doc.createElement('div');placeholder.setAttribute('data-preview-refreshing','');placeholder.setAttribute('role','status');holder.append(placeholder);}
+          placeholder.style.cssText=`display:flex;align-items:center;justify-content:center;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;`;
+          placeholder.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');
+        }else holder?.querySelector('iframe')?.remove();
+      }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry']:[])]);
       for(const b of root.querySelectorAll('[data-energy-build1]')){
@@ -6880,10 +6890,10 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(!implemented.has(action)){b.disabled=true;b.title=text(card,'This action is not connected in this version.','Ta akcja nie jest podłączona w tej wersji.');}
         if(['tariff-edit','tariff-template'].includes(action))b.disabled=s.capabilities?.energy_tariff?.execute!==true;
         if(action==='tariff-history')b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;
-        if(action==='preview-load')b.disabled=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;
+        if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
-        b.onclick=()=>{if(!b.disabled)void actionFor(card,action,b.dataset.value);};
+        b.onclick=()=>{if(!b.disabled&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
       if(replaced&&memory.focus&&(!root.activeElement||root.activeElement===focused)){
         const hint=memory.focus;let target;
@@ -13564,7 +13574,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -13572,10 +13582,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const emit=()=>onChange();
   function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
-  function stop(){refreshPreview=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
-  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
+  function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
+  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||!!view.preview||raw?.preview===true;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -13600,6 +13610,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     view.supported=true;
     if(caps.status!=='ready'||!Number.isSafeInteger(caps.revision)||!caps.capabilities||typeof caps.capabilities!=='object')throw Error('invalid_capabilities');
     view.capabilities=clone(caps.capabilities);
+    if(view.capabilities.energy_reports?.visible!==true||view.capabilities.energy_reports?.read!==true){refreshPreview=false;refreshing=false;}
     const allowed=feature=>view.capabilities[feature]?.visible===true&&view.capabilities[feature]?.read===true;
     if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';emit();return false;}
     return true;
@@ -13633,8 +13644,8 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview();}}
+    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
@@ -13643,7 +13654,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){refreshPreview=false;clear();pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;clear();pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){
@@ -13657,9 +13668,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html};emit();return true;
     }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
-  function state(){observe();return clone({...view,busy:!!raw,selection});}
+  function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}
   return {update,state,preview,stop,refresh:invalidate};
 }
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
@@ -14201,7 +14212,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(!root.querySelector('[data-build1-content]')){root.innerHTML='<style data-build1-style></style><ha-card><div data-build1-content></div><div data-build1-extra></div><div data-build1-tariff-host></div><div data-build1-reports-host></div></ha-card>';memory.markup=null;}
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading',notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&reportAllowed,period:s.selection?.period,canManageReports:reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:reportState?.canManageSchedules===true&&!reportState?.busy,schedules:reportState?.schedules,deliveries:reportState?.deliveries});
+      const refreshingReport=section==='reports'&&s.previewRefreshing===true;
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -14235,7 +14247,15 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           const srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);if(frame.srcdoc!==srcdoc)frame.srcdoc=srcdoc;
         }
-      }else panel.querySelector('[data-energy-build1-preview] iframe')?.remove();
+      }else {
+        const holder=panel.querySelector('[data-energy-build1-preview]');
+        if(holder&&refreshingReport){
+          let placeholder=holder.querySelector('[data-preview-refreshing]');
+          if(!placeholder){holder.replaceChildren();placeholder=doc.createElement('div');placeholder.setAttribute('data-preview-refreshing','');placeholder.setAttribute('role','status');holder.append(placeholder);}
+          placeholder.style.cssText=`display:flex;align-items:center;justify-content:center;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;`;
+          placeholder.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');
+        }else holder?.querySelector('iframe')?.remove();
+      }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry']:[])]);
       for(const b of root.querySelectorAll('[data-energy-build1]')){
@@ -14243,10 +14263,10 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(!implemented.has(action)){b.disabled=true;b.title=text(card,'This action is not connected in this version.','Ta akcja nie jest podłączona w tej wersji.');}
         if(['tariff-edit','tariff-template'].includes(action))b.disabled=s.capabilities?.energy_tariff?.execute!==true;
         if(action==='tariff-history')b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;
-        if(action==='preview-load')b.disabled=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;
+        if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
-        b.onclick=()=>{if(!b.disabled)void actionFor(card,action,b.dataset.value);};
+        b.onclick=()=>{if(!b.disabled&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
       if(replaced&&memory.focus&&(!root.activeElement||root.activeElement===focused)){
         const hint=memory.focus;let target;
@@ -23185,7 +23205,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -23193,10 +23213,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const emit=()=>onChange();
   function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
-  function stop(){refreshPreview=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
-  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
+  function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
+  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||!!view.preview||raw?.preview===true;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -23221,6 +23241,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     view.supported=true;
     if(caps.status!=='ready'||!Number.isSafeInteger(caps.revision)||!caps.capabilities||typeof caps.capabilities!=='object')throw Error('invalid_capabilities');
     view.capabilities=clone(caps.capabilities);
+    if(view.capabilities.energy_reports?.visible!==true||view.capabilities.energy_reports?.read!==true){refreshPreview=false;refreshing=false;}
     const allowed=feature=>view.capabilities[feature]?.visible===true&&view.capabilities[feature]?.read===true;
     if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';emit();return false;}
     return true;
@@ -23254,8 +23275,8 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview();}}
+    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
@@ -23264,7 +23285,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){refreshPreview=false;clear();pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;clear();pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){
@@ -23278,9 +23299,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html};emit();return true;
     }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
-  function state(){observe();return clone({...view,busy:!!raw,selection});}
+  function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}
   return {update,state,preview,stop,refresh:invalidate};
 }
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
@@ -23822,7 +23843,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(!root.querySelector('[data-build1-content]')){root.innerHTML='<style data-build1-style></style><ha-card><div data-build1-content></div><div data-build1-extra></div><div data-build1-tariff-host></div><div data-build1-reports-host></div></ha-card>';memory.markup=null;}
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading',notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&reportAllowed,period:s.selection?.period,canManageReports:reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:reportState?.canManageSchedules===true&&!reportState?.busy,schedules:reportState?.schedules,deliveries:reportState?.deliveries});
+      const refreshingReport=section==='reports'&&s.previewRefreshing===true;
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -23856,7 +23878,15 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           const srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);if(frame.srcdoc!==srcdoc)frame.srcdoc=srcdoc;
         }
-      }else panel.querySelector('[data-energy-build1-preview] iframe')?.remove();
+      }else {
+        const holder=panel.querySelector('[data-energy-build1-preview]');
+        if(holder&&refreshingReport){
+          let placeholder=holder.querySelector('[data-preview-refreshing]');
+          if(!placeholder){holder.replaceChildren();placeholder=doc.createElement('div');placeholder.setAttribute('data-preview-refreshing','');placeholder.setAttribute('role','status');holder.append(placeholder);}
+          placeholder.style.cssText=`display:flex;align-items:center;justify-content:center;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;`;
+          placeholder.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');
+        }else holder?.querySelector('iframe')?.remove();
+      }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry']:[])]);
       for(const b of root.querySelectorAll('[data-energy-build1]')){
@@ -23864,10 +23894,10 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(!implemented.has(action)){b.disabled=true;b.title=text(card,'This action is not connected in this version.','Ta akcja nie jest podłączona w tej wersji.');}
         if(['tariff-edit','tariff-template'].includes(action))b.disabled=s.capabilities?.energy_tariff?.execute!==true;
         if(action==='tariff-history')b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;
-        if(action==='preview-load')b.disabled=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;
+        if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
-        b.onclick=()=>{if(!b.disabled)void actionFor(card,action,b.dataset.value);};
+        b.onclick=()=>{if(!b.disabled&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
       if(replaced&&memory.focus&&(!root.activeElement||root.activeElement===focused)){
         const hint=memory.focus;let target;
