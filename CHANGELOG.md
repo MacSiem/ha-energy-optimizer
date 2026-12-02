@@ -1,5 +1,9 @@
 # Changelog — Energy Optimizer
 
+## 4.0.7 (Unreleased)
+
+- Refresh an open energy report preview after analysis updates and re-enable its button when loading finishes. Access and the selected period are checked again before showing the report.
+
 ## 4.0.6 (Unreleased)
 
 - Keep missing readings and configuration facts in one unobtrusive data detail while preserving reported energy, costs and comparisons.
