@@ -3,7 +3,7 @@
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -11,10 +11,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const emit=()=>onChange();
   function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
-  function stop(){enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
-  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
+  function stop(){refreshPreview=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
+  function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||!!view.preview||raw?.preview===true;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -73,7 +73,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
     } catch(error){if(current(e)){view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview();}}
   }
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
@@ -82,13 +82,13 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){clear();pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){refreshPreview=false;clear();pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){
     observe();const grant=view.capabilities?.energy_reports;
     if(!available()||!ack||raw||guard.occupied()||grant?.visible!==true||grant?.read!==true)return false;
-    const e=epoch,token=guard.snapshot(),lane={};raw=lane;view.preview=null;emit();
+    const e=epoch,token=guard.snapshot(),lane={preview:true};raw=lane;view.preview=null;emit();
     const ui=format.forHass(card._hass),request={type:'ha_tools_email/energy_report',period:selection.period,...(selection.date?{anchor:selection.date}:{}),language:String(ui.language).startsWith('pl')?'pl':'en',date_language:String(ui.dateLanguage).startsWith('pl')?'pl':'en',timezone:ui.timeZone,hour_cycle:['h11','h12'].includes(ui.hourCycle)?'12':'24'};
     let reservation=null;
     try{if(request.period==='year')reservation=guard.reserve?.(token) || null;
@@ -96,7 +96,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html};emit();return true;
     }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
-    finally{if(raw===lane)raw=null;reservation?.release();if(pending)void pump();}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();}
   }
   function state(){observe();return clone({...view,busy:!!raw,selection});}
   return {update,state,preview,stop,refresh:invalidate};
