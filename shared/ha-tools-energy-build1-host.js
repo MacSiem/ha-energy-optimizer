@@ -70,14 +70,17 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const c=options(card),ctl=client(card),s=ctl.state(),ui=format.forHass(card._hass),v=createView({format:ui,language:ui.language});
       if(!card._build1MountedV53){card._analysisHostV53?.stop();card._reportHostV53?.stop();}
       card._build1MountedV53=true;
-      const analysisAllowed=s.capabilities?.energy_analysis?.visible===true&&s.capabilities?.energy_analysis?.read===true;
-      const reportAllowed=s.capabilities?.energy_reports?.visible===true&&s.capabilities?.energy_reports?.read===true;
+      // While a background update re-reads grants, the model already shown keeps
+      // its display grant; actions below still use the current (cleared) grant.
+      const grants=s.capabilities||(s.model?s.displayCapabilities:null)||null;
+      const analysisAllowed=grants?.energy_analysis?.visible===true&&grants?.energy_analysis?.read===true;
+      const reportAllowed=grants?.energy_reports?.visible===true&&grants?.energy_reports?.read===true;
       const section=!analysisAllowed&&reportAllowed?'reports':card._build1SectionV53||defaults;card._build1SectionV53=section;
       const reportActions=section==='reports'?reports(card):null;
       if(section!=='reports')card._build1ReportsV53?.stop();
       reportActions?.update();const reportState=reportActions?.state();
       const sectionFeature=section==='reports'?'energy_reports':section==='costs'?'energy_tariff':'energy_analysis';
-      const sectionGrant=s.capabilities?.[sectionFeature];
+      const sectionGrant=grants?.[sectionFeature];
       const sectionAllowed=sectionGrant?.visible===true&&sectionGrant?.read===true;
       const root=card.shadowRoot,doc=root.ownerDocument;
       let memory=presentations.get(card);
@@ -104,7 +107,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -112,9 +115,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const visible=c.tabs?.map(canonical).filter(Boolean);
       for(const button of panel.querySelectorAll('[data-energy-build1="section"]')){
         const tab=button.dataset.value,feature=tab==='reports'?'energy_reports':tab==='costs'?'energy_tariff':null;
-        button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&s.capabilities?.[feature]?.visible===false);
+        button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([s.status,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       if(['tile','compact'].includes(c.variant)&&card._optionsExpandedV5){
@@ -125,7 +128,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
       const tariffArea=root.querySelector('[data-build1-tariff-host]');
-      const tariffGrant=s.capabilities?.energy_tariff;
+      const tariffGrant=grants?.energy_tariff;
       const revoked=tariffGrant&&(tariffGrant.visible!==true||tariffGrant.read!==true);
       if(revoked){tariffArea.replaceChildren();card._tariffSettingsOpen=false;}
       tariffArea.hidden=section!=='costs'||!!revoked;
