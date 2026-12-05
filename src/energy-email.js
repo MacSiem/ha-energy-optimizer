@@ -1393,7 +1393,7 @@ function createFeatureAccessV53({card, guard}) {
     }
     _getTariffHostV3() {
       if (this._tariffHostController) return this._tariffHostController;
-      // HA_TARIFF_V3_START sha256=20d950ca3006f0236dd27a25c9ca3b1aedb5e6c151a21dd94703db6c449cfe2b
+      // HA_TARIFF_V3_START sha256=d42c923e81ce7e1b64715fa01ccd29167c6314fdd09d1857fac6cad45b31fc65
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -2526,10 +2526,15 @@ function createEnergyBackendV5({card, guard, describe, onPrices = () => {}, onRe
           r.next_cheap.status==='known' && !finite(stamp(r.next_cheap.start))) throw Error('invalid_backend_response');
         if(!bookSnapshot && r.currency !== (wireDescriptor.profile?.currency ?? null)) throw Error('invalid_backend_response');
         // Compact uses a bounded projection, never arbitrary backend extensions.
+        const previous=card._energySnapshotV5;
         card._energySnapshotV5={schema:1,generated_at:r.generated_at,tariff_revision:r.tariff_revision,profile_source:r.profile_source,status:r.status,currency:r.currency,
           current:{available:r.current.available,zone_class:r.current.zone_class,cheap:r.current.cheap,energy_rate:r.current.energy_rate,variable_rate:r.current.variable_rate,usage_rate:r.current.usage_rate},
           today:{usage_cost:r.today.usage_cost,energy_cost:r.today.energy_cost,variable_cost:r.today.variable_cost},
-          next_cheap:{status:r.next_cheap.status,start:r.next_cheap.start}};onPrices();
+          next_cheap:{status:r.next_cheap.status,start:r.next_cheap.start}};
+        // generated_at is freshness metadata only; a periodic refresh with the
+        // same visible projection must not repaint consumers.
+        const visible=value=>value ? canonical({...value,generated_at:null}) : null;
+        if(visible(previous)!==visible(card._energySnapshotV5)) onPrices();
       } else {
         if(!Array.isArray(result.results) || result.results.length!==batch.length || !batch.every((job,i)=>validatePrice(result.results[i],job.buckets,descriptor.profile))) throw Error('invalid_backend_response');
         let completed=false;
@@ -2544,10 +2549,11 @@ function createEnergyBackendV5({card, guard, describe, onPrices = () => {}, onRe
       }
     } catch(error) {
       if(still(token,version,key)) {
+        const changed=!isSnapshot || card._energySnapshotV5!=null;
         if(isSnapshot) card._energySnapshotV5=null;
         else for(const job of batch) {job.record.failed=true;job.record.retryAfter=Date.now()+retryMs;job.record.priceError=error?.code==='invalid_energy_price_queries'?'backend_request_limit':'backend_unavailable';job.record.value=unknown(job.record.buckets,descriptor,job.record.priceError);}
         if(!isSnapshot) updatePriceStatus();
-        onPrices();
+        if(changed) onPrices();
       }
     } finally {busy=false;if(jobs.length) schedule();}
   };
@@ -2579,7 +2585,13 @@ function createEnergyBackendV5({card, guard, describe, onPrices = () => {}, onRe
       if(!card.isConnected || !guard.available(token)) return;
       // priceBuckets owns bounded retries after the raw slot settles. Retain
       // expired errors until those queries recover, not just until a timer fires.
-      snapshot();onPrices();
+      // Nudge consumers only when a failed query became retryable, once per
+      // failure, so an idle refresh never repaints unchanged prices.
+      snapshot();
+      if(guard.occupied()) return;
+      let due=false;
+      for(const record of records.values()) if(record.failed && record.retryAfter<=Date.now() && record.nudged!==record.retryAfter) {record.nudged=record.retryAfter;due=true;}
+      if(due) onPrices();
     }, refreshMs);
     refreshTimer?.unref?.();
   };
@@ -2587,7 +2599,9 @@ function createEnergyBackendV5({card, guard, describe, onPrices = () => {}, onRe
     guard.snapshot();const descriptor=active();
     armRefresh();const window=Math.floor(Date.now()/refreshMs);
     if(snapshotWindow!==window) {
-      card._energySnapshotV5=null;snapshotSlot=null;snapshotWindow=window;
+      // Stale-while-revalidate: keep the last accepted snapshot visible until
+      // the refresh answers; errors and context changes still clear it.
+      snapshotSlot=null;snapshotWindow=window;
       // The raw request keeps its slot. At most one newest snapshot waits for it.
       for(let i=jobs.length-1;i>=0;i--) if(jobs[i].snapshot) jobs.splice(i,1);
     }
