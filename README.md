@@ -1,6 +1,6 @@
 # ⚡ Energy Optimizer
 
-![Energy Optimizer — measured energy and tariff costs](banner-v3.6.png)
+![Energy Optimizer — measured energy and tariff costs](banner.png)
 
 Energy usage analysis for Home Assistant using sources configured in the Energy Dashboard. The cards display available readings, interactive charts with matching data views, and costs supplied by the integration. Device readings remain visible when a grid meter is unavailable.
 
