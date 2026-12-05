@@ -1,6 +1,6 @@
 # Changelog — Energy Optimizer
 
-## 4.0.8 (Unreleased)
+## 4.0.8 (2026-12-05)
 
 - Choose the live power sensor (`power_entity`) in the Optimizer visual editor, with English and Polish labels. The editors no longer redraw on every Home Assistant update, so typing and open pickers stay in place.
 - Keep the current energy view on screen while a background update loads, instead of a loading placeholder. Unchanged views, focused buttons, open details and scroll positions stay put, and charts redraw without replaying their animation.
