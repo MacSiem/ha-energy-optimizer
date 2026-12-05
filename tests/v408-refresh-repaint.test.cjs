@@ -138,3 +138,27 @@ test('ha-energy-optimizer legacy card: the first unrelated state update after mo
   assert.equal(renders,0,'an unrelated toggle keeps the rendered card');
  }finally{f.close();}
 });
+
+// Energy Email: every hass update on the Overview tab re-ran _renderTab, which
+// rewrote #tab-content even when the page was identical (open sections and
+// scroll position inside it were lost). An unchanged overview keeps its nodes;
+// a different overview is still written.
+test('ha-energy-optimizer-email: live updates with an unchanged overview keep the tab DOM',async()=>{
+ const f=mount('ha-energy-optimizer-email',{legacy:true});try{
+  await drain();await drain();
+  assert.equal(f.card._activeTab,'overview');
+  const content=()=>f.card.shadowRoot.querySelector('#tab-content');
+  f.card._renderTab();await drain();
+  const first=content().firstElementChild;assert.ok(first,'overview rendered');
+  for(let i=0;i<5;i++){f.card._updateLiveData();await drain();}
+  assert.equal(content().firstElementChild,first,'identical overview keeps its DOM');
+  const before=f.card._tabOverview();
+  f.card._overviewPeriod=f.card._overviewPeriod==='week'?'month':'week';
+  assert.notEqual(f.card._tabOverview(),before,'fixture: another period renders differently');
+  f.card._updateLiveData();await drain();
+  assert.notEqual(content().firstElementChild,first,'a changed overview is written');
+  const second=content().firstElementChild;
+  f.card._renderTab(true);assert.notEqual(content().firstElementChild,second,'a full render always rewrites');
+ }finally{f.close();}
+});
+

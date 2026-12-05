@@ -1393,7 +1393,7 @@ function createFeatureAccessV53({card, guard}) {
     }
     _getTariffHostV3() {
       if (this._tariffHostController) return this._tariffHostController;
-      // HA_TARIFF_V3_START sha256=d42c923e81ce7e1b64715fa01ccd29167c6314fdd09d1857fac6cad45b31fc65
+      // HA_TARIFF_V3_START sha256=bf8d5daea8d571eb1ca99a4bd4bdaf932d84b91ba7f8bf8f49158ac6865d57f3
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -4486,7 +4486,7 @@ function createEnergyAnalysisHostV53({card}) {
   let root=null, section='overview', route=null, identity=null, mode='schema2', started=false, ticket=0;
   let selection={period:'day',comparison:'previous'}, options={level:'areas',view:'chart',selected:null};
   let calendarSelection={...selection}, patterns={days:7}, resizeObserver=null, patternWidth=0;
-  let calendarOpen=false;
+  let calendarOpen=false, painted={};
   const captureCalendar=()=>{const node=root?.querySelector('[data-analysis-calendar-options]');if(node)calendarOpen=node.open;};
   const patternsView=()=>createEnergyPatternsViewV53({card,width:root?.clientWidth||patternWidth||356});
   const context=()=>[card._hass?.connection,card._hass?.user?.id,card._hass?.user?.is_active,card._hass?.user?.is_admin,card._hass?.connected,
@@ -4519,11 +4519,14 @@ function createEnergyAnalysisHostV53({card}) {
     captureCalendar();
     const focus=root.getRootNode().activeElement;
     const saved=root.contains(focus)?{action:focus.dataset.analysisAction,value:focus.dataset.analysisValue}:null;
-    root.innerHTML=`<style>${view.styles()}</style>` +
+    const html=`<style>${view.styles()}</style>` +
       (section==='patterns'?view.markup(state.status==='ready'&&state.snapshot?.kind==='patterns'?state.snapshot:null,patterns,state):state.status==='ready' ? view.markup(state.snapshot,{...selection,...options,section}) :
         `<p role="status">${state.status==='loading'?text('Loading energy analysis…','Ładowanie analizy energii…'):
           state.status==='error'?text('Energy analysis unavailable. Access or backend response could not be confirmed.','Analiza energii niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.'):text('Energy analysis','Analiza energii')}</p>`) +
       `<button type="button" data-analysis-action="retry">${text('Retry','Ponów')}</button>`;
+    // Live updates repeat the same view; unchanged markup keeps open details, scroll and focus.
+    if(html===painted.html && painted.root===root && painted.first===root.firstChild && painted.first)return;
+    root.innerHTML=html;painted={html,root,first:root.firstChild};
     const calendar=root.querySelector('[data-analysis-calendar-options]');if(calendar)calendar.open=calendarOpen;
     if(saved) [...root.querySelectorAll('[data-analysis-action]')].find(el=>el.dataset.analysisAction===saved.action && el.dataset.analysisValue===saved.value)?.focus({preventScroll:true});
   }
@@ -5844,7 +5847,9 @@ this._installTariffConsumerV3();
         this._reportHostV53.mount(el);return;
       }
       if(this._activeTab==='overview' && !this._analysisLegacyAllowedV53()) {
-        el.innerHTML='<div data-analysis-mount-v53></div>';this._syncAnalysisV53();return;
+        // Keep the mounted analysis root; the host skips unchanged repaints.
+        if(!(el.childElementCount===1 && el.firstElementChild.matches('[data-analysis-mount-v53]')))el.innerHTML='<div data-analysis-mount-v53></div>';
+        this._overviewHtmlV408=null;this._syncAnalysisV53();return;
       }
       if(this._activeTab!=='overview')this._analysisHostV53?.stop();
       const periodFormat = createFormatUi();
@@ -5861,7 +5866,15 @@ this._installTariffConsumerV3();
         return;
       }
       switch (this._activeTab) {
-        case 'overview': el.innerHTML = this._tabOverview(); this._attachOverviewEvents(); this._getAnalysisHostV53().mount(el); break;
+        case 'overview': {
+          // Live updates repeat the same overview; an unchanged page keeps its DOM.
+          const html = this._tabOverview();
+          if (!fullRender && html === this._overviewHtmlV408 && el.firstElementChild && el.firstElementChild === this._overviewFirstV408) break;
+          el.innerHTML = html; this._overviewHtmlV408 = html;
+          this._attachOverviewEvents(); this._getAnalysisHostV53().mount(el);
+          // The legacy analysis hint may be prepended by mount(); remember the settled first node.
+          this._overviewFirstV408 = el.firstElementChild; break;
+        }
         case 'schedule': el.innerHTML = this._tabSchedule(); this._attachScheduleEvents(); break;
         case 'preview':  el.innerHTML = this._tabPreview(); this._bindMailControls(); this._bindMailFrame('manual-mail-frame', this._mailPreview.model().preview); break;
         case 'send':     el.innerHTML = this._tabSend(); this._attachSendEvents(); break;

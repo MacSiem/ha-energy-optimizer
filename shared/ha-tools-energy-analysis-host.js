@@ -6,7 +6,7 @@ function createEnergyAnalysisHostV53({card}) {
   let root=null, section='overview', route=null, identity=null, mode='schema2', started=false, ticket=0;
   let selection={period:'day',comparison:'previous'}, options={level:'areas',view:'chart',selected:null};
   let calendarSelection={...selection}, patterns={days:7}, resizeObserver=null, patternWidth=0;
-  let calendarOpen=false;
+  let calendarOpen=false, painted={};
   const captureCalendar=()=>{const node=root?.querySelector('[data-analysis-calendar-options]');if(node)calendarOpen=node.open;};
   const patternsView=()=>createEnergyPatternsViewV53({card,width:root?.clientWidth||patternWidth||356});
   const context=()=>[card._hass?.connection,card._hass?.user?.id,card._hass?.user?.is_active,card._hass?.user?.is_admin,card._hass?.connected,
@@ -39,11 +39,14 @@ function createEnergyAnalysisHostV53({card}) {
     captureCalendar();
     const focus=root.getRootNode().activeElement;
     const saved=root.contains(focus)?{action:focus.dataset.analysisAction,value:focus.dataset.analysisValue}:null;
-    root.innerHTML=`<style>${view.styles()}</style>` +
+    const html=`<style>${view.styles()}</style>` +
       (section==='patterns'?view.markup(state.status==='ready'&&state.snapshot?.kind==='patterns'?state.snapshot:null,patterns,state):state.status==='ready' ? view.markup(state.snapshot,{...selection,...options,section}) :
         `<p role="status">${state.status==='loading'?text('Loading energy analysis…','Ładowanie analizy energii…'):
           state.status==='error'?text('Energy analysis unavailable. Access or backend response could not be confirmed.','Analiza energii niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.'):text('Energy analysis','Analiza energii')}</p>`) +
       `<button type="button" data-analysis-action="retry">${text('Retry','Ponów')}</button>`;
+    // Live updates repeat the same view; unchanged markup keeps open details, scroll and focus.
+    if(html===painted.html && painted.root===root && painted.first===root.firstChild && painted.first)return;
+    root.innerHTML=html;painted={html,root,first:root.firstChild};
     const calendar=root.querySelector('[data-analysis-calendar-options]');if(calendar)calendar.open=calendarOpen;
     if(saved) [...root.querySelectorAll('[data-analysis-action]')].find(el=>el.dataset.analysisAction===saved.action && el.dataset.analysisValue===saved.value)?.focus({preventScroll:true});
   }
