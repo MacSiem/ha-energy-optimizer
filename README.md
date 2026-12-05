@@ -1,6 +1,6 @@
 # ⚡ Energy Optimizer
 
-![Energy Optimizer — measured energy and tariff costs](banner-v3.6.png)
+![Energy Optimizer — measured energy and tariff costs](banner.png)
 
 Energy usage analysis for Home Assistant using sources configured in the Energy Dashboard. The cards display available readings, interactive charts with matching data views, and costs supplied by the integration. Device readings remain visible when a grid meter is unavailable.
 
@@ -46,7 +46,7 @@ Point summaries use readable numbers. Expand **Source and time details** for exa
 
 Dashboard colors come from the confirmed tariff for each complete measurement interval, with matching labels in **Data** and a visible legend. A midday tariff valley is shown at its actual hours. An interval spanning different rates stays unavailable; multiple zones with the same rate are explicitly labeled. Without a confirmed tariff, bars use one neutral color. **Highest consumption** identifies a measured consumption interval, independently of tariff peak hours.
 
-When live power has no selected sensor, **Choose sensor** lists existing power sensors in W or kW and shows the `power_entity` setting. Edit the card, open Home Assistant's code editor, add that setting and save. The guide does not save card YAML or modify helpers. An unavailable configured sensor is labeled separately; a real zero stays zero.
+When live power has no selected sensor, **Choose sensor** lists existing power sensors in W or kW and shows the `power_entity` setting. Edit the card and choose the sensor under **Live power sensor** in the visual editor (or add `power_entity` in the code editor), then save. The guide itself does not save card YAML or modify helpers. An unavailable configured sensor is labeled separately; a real zero stays zero.
 
 Insights and [Smart Reports](https://github.com/MacSiem/ha-smart-reports#readme) retain separate views of the same Energy Dashboard grid-import sources. Compare matching time bounds, tariff and source coverage before comparing totals. Neither view replaces the other.
 
@@ -118,6 +118,7 @@ Use Left / Right to move between visible tabs, or Home / End for the first / las
 | `show_help` | Optional help; default true. Narrow cards start collapsed. A manual choice is remembered in this browser per user and instance. |
 | `show_support` | Optional administrator support link; default true. Permissions and error messages stay visible. |
 | `chart_hours` | 1–744 completed hours shown in hourly charts; empty keeps the full range. Daily/calendar periods, measured totals and prices are unchanged. Email has no hourly chart. |
+| `power_entity` | Optimizer only: one existing sensor in W or kW for live power, chosen under **Live power sensor**. **None** removes it. The card never adds several sensors together. |
 
 Optimizer tab IDs: `dashboard`, `patterns`, `recommendations`, `compare`. Insights: `overview`, `daily`, `weekly`, `monthly`, `tips`. Email: `overview`, `schedule`, `preview`, `send`, `config`, `history`. Sections support 3-column minimum, normal 12-column and compact 6-column sizing; Masonry and Panel remain available. Small layouts use a named tab picker.
 
@@ -143,6 +144,63 @@ These native Recorder statistics can be read by **all signed-in Home Assistant u
 4. Open the Energy device under the HA Tools Email integration to find tariff zone, current usage price, cheap-zone binary state, next cheap start, usage cost today, grid import today and cheap-energy share today.
 
 The entities and all compact cards show the persisted shared tariff. A card-owned tariff can differ and is used only by that card's view. The primary current price and today cost include energy plus variable fees, in the tariff's currency. Missing variable fees leave that combined amount unavailable; known energy-only cost stays separate in Tariff costs. These entities exclude monthly fixed fees; reports show household fixed fees separately. The daily energy, usage-cost and cheap-share entities combine completed five-minute Recorder measurements with non-overlapping full hours, using a common HA-local cutoff. Unknown values are unavailable, never measured zero. These entities do not enable notifications by themselves.
+
+### Automate it
+
+The Energy entities and the report action come from the **HA Tools Email** integration (2.4.0+) and can be used in your own automations. The entity IDs below are the defaults on an English Home Assistant; open **Settings → Devices & services → HA Tools Email → HA Tools Energy** to confirm yours.
+
+| Entity | Meaning |
+|---|---|
+| `binary_sensor.ha_tools_energy_cheap_tariff` | On during a zone you marked **Cheap**; unknown without a zone type |
+| `sensor.ha_tools_energy_tariff_zone` | Current tariff zone; the `classification` attribute is `cheap`, `expensive` or `mixed` |
+| `sensor.ha_tools_energy_usage_price_now` | Current energy plus variable price per kWh |
+| `sensor.ha_tools_energy_next_cheap_period` | Start of the next cheap zone (timestamp) |
+| `sensor.ha_tools_energy_usage_cost_today` | Usage cost so far today, without fixed fees |
+| `sensor.ha_tools_energy_grid_energy_imported_today` | Grid import so far today (kWh) |
+| `sensor.ha_tools_energy_cheap_energy_share_today` | Share of today's import in cheap zones (%) |
+
+Start a heavy load when the cheap zone begins and stop it when it ends (replace `switch.boiler` with your own device):
+
+```yaml
+automation:
+  - alias: Boiler on cheap energy
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.ha_tools_energy_cheap_tariff
+        to: "on"
+        id: cheap
+      - platform: state
+        entity_id: binary_sensor.ha_tools_energy_cheap_tariff
+        from: "on"
+        id: other
+    action:
+      - service: "switch.turn_{{ 'on' if trigger.id == 'cheap' else 'off' }}"
+        target:
+          entity_id: switch.boiler
+```
+
+Send yesterday's energy report every morning as an HA notification (use `email` in `targets` only after SMTP is configured):
+
+```yaml
+automation:
+  - alias: Daily energy report
+    trigger:
+      - platform: time
+        at: "07:30:00"
+    action:
+      - service: ha_tools_email.send_energy_report
+        data:
+          cadence: daily
+          targets:
+            - persistent_notification
+        response_variable: report
+      - service: system_log.write
+        data:
+          message: "Energy report {{ report.result }} via {{ report.channel }}"
+          level: info
+```
+
+`ha_tools_email.send_energy_report` sends one completed calendar period (`daily`, `weekly` or `monthly`; an optional `date` selects an earlier period). Its response contains `at`, `result`, `channel` and `attempt_id`. The examples use automation syntax accepted by every Home Assistant version that HA Tools Email supports (2024.7+). Acceptance is not proof of delivery, and an unknown outcome is never repeated automatically. Unavailable entity states mean unknown values, not zero; add a condition such as `not_from: [unknown, unavailable]` when a trigger must ignore them.
 
 ### Server calendars and send history
 
@@ -191,13 +249,13 @@ The 4.0.1 overview retains known readings when one configured meter is missing. 
 The figures are different measurement scopes, not competing estimates of a complete household total. The Data view retains both columns. These are synthetic HA browser views; no household readings or recipients are included.
 
 
-The current full cards share **Overview / Breakdown / Costs / Reports**, with dashboard placement and opt-in cost statistics in each footer:
+The 4.0.0 full cards share **Overview / Breakdown / Costs / Reports**, with dashboard placement and opt-in cost statistics in each footer:
 
-![Current full Optimizer, Insights and Email cards in actual Home Assistant Light, using synthetic measurements](docs/screenshots/full-family-current-en-light.png)
+![4.0.0 full Optimizer, Insights and Email cards in actual Home Assistant Light, using synthetic measurements](docs/screenshots/full-family-current-en-light.png)
 
-This actual HACS capture keeps incomplete measurements and unknown values visible. Opening the footer dialogs does not add a card or publish statistics.
+This 4.0.0 HACS capture keeps incomplete measurements and unknown values visible. Opening the footer dialogs does not add a card or publish statistics.
 
-The narrow Compact view retains its tariff context, comparison, hourly axis and complete legend in a 183 px Sections column:
+In 4.0.0, the narrow Compact view retains its tariff context, comparison, hourly axis and complete legend in a 183 px Sections column:
 
 ![Actual narrow Compact cards in English and Home Assistant Dark, with measured 12.0 kWh and 7.20 EUR](docs/screenshots/compact-narrow-en-dark.jpg)
 
@@ -208,7 +266,7 @@ This unedited native capture uses synthetic data on HA 2026.9.4. Unknown compari
 
 The overview explains measured consumption using the selected comparable baseline. Unknown comparisons stay explicit; ordinary peak times follow your clock preference, with offsets retained for repeated DST hours or a different display zone.
 
-![Current Polish dark overview: 250 kWh, previous-period change 0, cost 247 EUR and peak at 18:00](docs/screenshots/overview-comparison-pl-dark.png)
+![4.0.0 Polish dark overview: 250 kWh, previous-period change 0, cost 247 EUR and peak at 18:00](docs/screenshots/overview-comparison-pl-dark.png)
 
 These unedited native Home Assistant browser captures use synthetic Recorder statistics and a
 sample EUR tariff or an independently recorded EUR import-cost series. They contain no household data or real recipients. The cards
@@ -220,11 +278,11 @@ follow Home Assistant's light/dark theme and date/time preferences.
 
 These captures use the same recorded cost source without a tariff book or SMTP. The Polish analysis covers the completed 19 October 2026: 234 kWh and 58.50 EUR. The English Compact cards cover 20 October through 13:00 Europe/Warsaw: 130 kWh and 32.50 EUR. At a 390 px viewport their 183 px cards are 246 px high, with 44 px actions and 12 px metadata. Cost components and fixed fees remain unknown; no tariff-zone classification is inferred from the recorded cost. These are HA browser views, with no inbox-delivery claim.
 
-| Current compact and tile views, Polish dark | Narrow tariff tile, English light |
+| Compact and tile views (4.0.0), Polish dark | Narrow tariff tile, English light |
 |---|---|
 | ![Native Sections at 390 pixels: tariff clock, 120 kWh measured energy, 102 EUR usage cost and unknown Email schedule history](docs/screenshots/simple-sections-pl-dark.png) | ![Native Sections at 320 pixels: the complete next cheap clock remains visible in a 148-pixel tile](docs/screenshots/simple-sections-en-narrow.png) |
 
-These current simple views use the shared tariff book on 20 October 2026. The Polish 390 px capture has 183 px cards: Energy compact is 214 px high, with 120 kWh and 102 EUR usage cost through 12:00 Europe/Warsaw. The English 320 px capture shows the adaptive 148 px tariff tile. The next cheap period starts at 20:00 Europe/Warsaw (08:00 PM in the English profile). Email has no confirmed schedule or attempt; its unknown state is intentional. Open and Send now are actions, not evidence that a report was sent.
+These 4.0.0 simple views use the shared tariff book on 20 October 2026. The Polish 390 px capture has 183 px cards: Energy compact is 214 px high, with 120 kWh and 102 EUR usage cost through 12:00 Europe/Warsaw. The English 320 px capture shows the adaptive 148 px tariff tile. The next cheap period starts at 20:00 Europe/Warsaw (08:00 PM in the English profile). Email has no confirmed schedule or attempt; its unknown state is intentional. Open and Send now are actions, not evidence that a report was sent.
 
 | Optimizer, phone light | Optimizer, phone dark |
 |---|---|

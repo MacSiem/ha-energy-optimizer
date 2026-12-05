@@ -181,3 +181,20 @@ test('calendar disclosure survives ordinary repaint and parent replacement, clos
     assert.equal(h.card.querySelector('[data-analysis-calendar-options]').open,false);
   }finally{h.close();}
 });
+
+// 4.0.8: a live update remounting the same root with the same answer must not
+// rewrite the analysis (open sections, scroll and focus survive); a changed
+// view and a cleared root are still painted.
+test('repeated mount with an unchanged answer keeps the analysis DOM',async()=>{
+  const h=harness();try {
+    const root=h.render();await settled();
+    const first=root.firstChild,tiles=root.querySelector('.analysis-tiles');assert.ok(first&&tiles);
+    for(let i=0;i<3;i++){h.host.mount(root);await settled();}
+    assert.equal(root.firstChild,first);assert.equal(root.querySelector('.analysis-tiles'),tiles);
+    root.querySelector('[data-analysis-action="view"][data-analysis-value="data"]').click();
+    assert.notEqual(root.querySelector('.analysis-tiles'),tiles,'a changed view is written');
+    const changed=root.firstChild;root.replaceChildren();h.host.mount(root);
+    assert.ok(root.firstChild&&root.firstChild!==changed,'a cleared root is painted again');
+    assert.equal(h.calls.length,1);
+  } finally{h.close();}
+});

@@ -14,7 +14,15 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
-  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;clear(available()?'loading':'idle');pending=available();queueMicrotask(()=>{if(observe())pump();});}
+  function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;
+    // Stale-while-revalidate: a same-context server update keeps the current
+    // model visible until its replacement arrives. Grants are re-read before any
+    // action: capabilities clear now, and the earlier grant only keeps the
+    // already-read model on screen. Identity, selection and grant edges still
+    // clear the model (observe/update/capabilities).
+    if(view.model&&available()&&same(identity,context())){epoch++;view={...view,status:'loading',displayCapabilities:view.capabilities||view.displayCapabilities||null,capabilities:null,preview:null,error:null};pending=true;emit();}
+    else{clear(available()?'loading':'idle');pending=available();}
+    queueMicrotask(()=>{if(observe())pump();});}
   async function subscribe(){
     if(ack)return true;
     if(subscribing)return subscribing;
@@ -34,14 +42,14 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   function capabilities(caps){
     // An old capability envelope is a compatibility result, not malformed new data.
     if(caps?.energy_model_schema!=='ha_tools.energy_report/1'){
-      view.supported=false;view.status='legacy';view.capabilities=null;emit();return false;
+      view.supported=false;view.status='legacy';view.capabilities=null;view.displayCapabilities=null;view.model=null;view.current=null;emit();return false;
     }
-    view.supported=true;
+    view.supported=true;view.displayCapabilities=null;
     if(caps.status!=='ready'||!Number.isSafeInteger(caps.revision)||!caps.capabilities||typeof caps.capabilities!=='object')throw Error('invalid_capabilities');
     view.capabilities=clone(caps.capabilities);
     if(view.capabilities.energy_reports?.visible!==true||view.capabilities.energy_reports?.read!==true){refreshPreview=false;refreshing=false;}
     const allowed=feature=>view.capabilities[feature]?.visible===true&&view.capabilities[feature]?.read===true;
-    if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';emit();return false;}
+    if(!allowed('energy_analysis')&&!allowed('energy_reports')){view.status='denied';view.model=null;view.current=null;view.preview=null;emit();return false;}
     return true;
   }
   const validModel=(m,s)=>m?.schema==='ha_tools.energy_report/1'&&m.period?.kind===s.period&&m.period?.timezone===card._hass?.config?.time_zone&&Number.isFinite(Date.parse(m.period.start))&&Number.isFinite(Date.parse(m.period.end))&&m.totals&&typeof m.totals==='object'&&m.coverage&&Array.isArray(m.hourly);
@@ -62,7 +70,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
         const confirmed=await call({type:'ha_tools_email/feature_capabilities'});
         if(!current(e)||!capabilities(confirmed))return;
       }
-      if(view.capabilities.energy_analysis?.visible!==true||view.capabilities.energy_analysis?.read!==true){view.status='ready';emit();return;}
+      if(view.capabilities.energy_analysis?.visible!==true||view.capabilities.energy_analysis?.read!==true){view.model=null;view.current=null;view.status='ready';emit();return;}
       emit();
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
       if(!current(e))return;
@@ -73,7 +81,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){

@@ -1,6 +1,17 @@
 # Changelog — Energy Optimizer
 
-## 4.0.7
+## 4.0.8 (2026-12-05)
+
+- Choose the live power sensor (`power_entity`) in the Optimizer visual editor, with English and Polish labels. The editors no longer redraw on every Home Assistant update, so typing and open pickers stay in place.
+- Keep the current energy view on screen while a background update loads, instead of a loading placeholder. Unchanged views, focused buttons, open details and scroll positions stay put, and charts redraw without replaying their animation.
+- The cards no longer redraw every 30 seconds while prices are rechecked. The last prices stay on screen during the check, and the card redraws only when a price, zone or cost actually changes or a failed price lookup is retried. The Optimizer also no longer redraws once shortly after loading when an unrelated entity changes.
+- Energy Email Overview and the energy analysis no longer rebuild on every Home Assistant update when nothing they show has changed, so open sections, scroll position and focus stay where you left them.
+- Compact and tile cards ignore unrelated entity updates; theme colors are read again only when the Home Assistant theme changes.
+- On narrow phones, buttons and labels wrap between words instead of splitting them, and status labels stay on one line.
+- Card picker descriptions now match what each card shows.
+- README: new "Automate it" section with automation examples for the Energy entities and the report action.
+
+## 4.0.7 (2026-12-02)
 
 - Refresh an open energy report preview after analysis updates while keeping its space and focused control steady. Re-enable the preview button when loading finishes and check access and the selected period again before showing the report.
 

@@ -234,17 +234,16 @@
   "capture_limit": "Optimizer native92 captures CSS390x844; older compatibility mobile images CSS390x674. Native browser200percent is separate. All images retain original JPEG bytes without crop/retouch/scaling/compositing. This partial image set does not qualify the whole W22 or mail-client matrix.",
   "compact": "Three compact cards in Masonry after actual Polish visual-editor saves; N/A reflects a missing new measured hour. Same frontend989, backend source84e; later backend0869 changes mail dates only, without compact/tariff engine changes.",
   "decorative_banner": {
-    "file": "../../banner-v3.6.png",
-    "sha256": "50d5be2ed66337246e4be20ac168e5f5154b6fe01278ec736a145962e79d14d9",
+    "file": "../../banner.png",
+    "sha256": "72e571d83ac07e80f14f5243f72e57679a3c923290714921d7b37b1eeae5d285",
     "pixels": [
-      2172,
-      724
+      1280,
+      640
     ],
-    "kind": "Decorative product banner, not an application screenshot",
-    "method": "Built-in image_gen text-localization of former public banner; original output bytes preserved",
+    "kind": "Product banner built around a real card screenshot captured from synthetic Home Assistant data",
+    "method": "HA Tools brand template rendered from docs/screenshots, compressed with pngquant",
     "title": "Energy Optimizer",
-    "subtitle": "Measured energy & tariff costs",
-    "old_banner": "banner.png retained as historical asset, no longer referenced by README"
+    "subtitle": "Measured energy & tariff costs"
   },
   "image_set_note": "Mixed sources: native134ui HA-cost views and native130 tariff tiles retain exact source refs per image; other images document their recorded schema2 or historical compatibility views.",
   "current_simple_candidate": "42e4eb1c039932e5ff2b09bf4909373233373e9b",
