@@ -1,6 +1,6 @@
 # Changelog — Energy Optimizer
 
-## 4.1.0 (Unreleased)
+## 4.1.0 (2026-12-06)
 
 - New `variant: button` for all three cards: one row with an icon, a name and one line, like the Home Assistant tile and bubble buttons. Energy cards show today's energy and cost, the tariff zone and when the next cheap period starts; the line turns amber in an expensive zone. Energy Email shows the next energy report and the last result, and red when reports have a problem. Tapping opens the full card in a dialog; the browser Back button or Esc closes it.
 - Household members without administrator rights see the button from the HA Tools Email energy entities, without any extra reads. Administrators without those entities see the card's existing tariff reading.
