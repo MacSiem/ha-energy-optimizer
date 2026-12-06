@@ -39,6 +39,17 @@ for (const source of sources.slice(0, 3)) {
   const start = source.indexOf('// HA_ENERGY_CARD_OPTIONS_V5_START');
   if (source.slice(end, start) !== '\n') throw new Error('Placement must precede card options in the outer card scope');
 }
+// DB1 card layout module: a byte copy of ha-tools-shared, vendored once into each card scope with its source hash.
+const layoutPath = 'shared/ha-tools-card-layout.js';
+const layoutRaw = fs.readFileSync(path.join(root, layoutPath));
+const layoutInline = layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
+const layoutProvenance = { path: layoutPath, version: '1.0.0', sha256: digest(layoutRaw) };
+if (JSON.stringify(manifest.sharedCardLayout) !== JSON.stringify(layoutProvenance)) throw new Error('Card layout provenance mismatch; run scripts/sync-card-options.cjs --write');
+for (const source of sources.slice(0, 3)) {
+  const matches = [...source.matchAll(/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js (\S+) SHA256 ([0-9a-f]{64})\n\/\/ HA_CARD_LAYOUT_START\n([\s\S]*?)\n\/\/ HA_CARD_LAYOUT_END\n\/\/ HA_DASHBOARD_PLACEMENT_V53_START$/gm)];
+  if (matches.length !== 1 || matches[0][1] !== layoutProvenance.version || matches[0][2] !== layoutProvenance.sha256 || matches[0][3] !== layoutInline)
+    throw new Error('Card layout source parity mismatch; run scripts/sync-card-options.cjs --write');
+}
 const bundle = sources.join('');
 const artifact = path.join(root, 'ha-energy-optimizer.js');
 if (process.argv.includes('--write')) fs.writeFileSync(artifact, bundle);
