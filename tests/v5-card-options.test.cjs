@@ -28,7 +28,8 @@ function helpFixture(name, storage = {}) {
     observe() { this.observations++; }
     disconnect() { this.disconnects++; }
   };
-  w.eval(fs.readFileSync('shared/ha-tools-energy-card-options.js', 'utf8') + `
+  // The options factory runs next to the vendored DB1 layout module, as in the shipped cards.
+  w.eval(fs.readFileSync('shared/ha-tools-card-layout.js', 'utf8') + '\n' + fs.readFileSync('shared/ha-tools-energy-card-options.js', 'utf8') + `
     class HelpCard extends HTMLElement {
       constructor() { super(); this.attachShadow({mode:'open'}); this._config={}; }
       setConfig(config) { this._config={...config}; }
