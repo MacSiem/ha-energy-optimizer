@@ -262,3 +262,15 @@ test('each card tag registers once, with picker entries for the three cards',()=
   assert.ok(w.customElements.get('ha-energy-optimizer-email'));
  }finally{dom.window.close();}
 });
+
+test('half-width button keeps only the main value (ha-tools-shared b75c925)',async()=>{
+ const {dom,w}=env();try{
+  const {hass}=hassFor();
+  const card=mount(w,'ha-energy-insights',{variant:'button'},hass);await tick();
+  const css=[...card.shadowRoot.querySelectorAll('style')].map(node=>node.textContent).join('\n');
+  const rule=css.split('@container (max-width:239px){')[1]?.split('}')[0]||'';
+  assert.match(rule,/\.hat-l\[data-variant=button\] \.hat-l-line \.hat-l-secondary/);
+  assert.match(rule,/display:none/);
+  assert.ok(card.shadowRoot.querySelector('.hat-l-line .hat-l-value'),'main value stays in the row');
+ }finally{dom.window.close();}
+});

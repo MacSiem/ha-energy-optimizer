@@ -5,10 +5,13 @@ const helper=fs.readFileSync(path.join(root,'shared/ha-tools-energy-card-options
 const placement=fs.readFileSync(path.join(root,'shared/ha-tools-dashboard-placement.js'),'utf8').trimEnd();
 // DB1 card layout: byte copy of ha-tools-shared shared/ha-tools-card-layout.js; never edited here.
 const LAYOUT_VERSION='1.0.0';
+// ha-tools-shared b75c925 (shared-manifest.json); a different copy fails before anything is written.
+const LAYOUT_SHA256='63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617';
 const layoutRaw=fs.readFileSync(path.join(root,'shared/ha-tools-card-layout.js'));
 const layoutInline=layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
 const manifestPath=path.join(root,'generated-sources.json'),manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
+if(digest(layoutRaw)!==LAYOUT_SHA256)throw new Error('Card layout is not the pinned ha-tools-shared copy');
 const placementBlock=`// HA_DASHBOARD_PLACEMENT_V53_START\n${placement}\n// HA_DASHBOARD_PLACEMENT_V53_END`;
 const layoutBlock=`// Provenance: ha-tools-shared shared/ha-tools-card-layout.js ${LAYOUT_VERSION} SHA256 ${digest(layoutRaw)}\n// HA_CARD_LAYOUT_START\n${layoutInline}\n// HA_CARD_LAYOUT_END\n`;
 const optionsBlock=`// HA_ENERGY_CARD_OPTIONS_V5_START\n${helper}\n// HA_ENERGY_CARD_OPTIONS_V5_END`;

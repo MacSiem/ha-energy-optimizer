@@ -6146,7 +6146,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   Card.prototype.disconnectedCallback=function(){const waiting=startupReads.get(this);startupReads.delete(this);for(const task of waiting?.values()||[])task.resolve(null);this._build1ReportsV53?.stop();presentations.delete(this);this._build1ClientV53?.stop();return disconnected?.call(this);};
 }
 // HA_ENERGY_BUILD1_V53_END
-// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.0 SHA256 20331c53586012487641e69e26d89e74f0c90ec09eb49d866d0c5f0e3063c1b6
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.0 SHA256 63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617
 // HA_CARD_LAYOUT_START
 // HA Tools card layout DB1: variants, sections grid, appearance, tap/hold/double
 // actions, small-card summary rendering, ha-form editor schema and guarded
@@ -6537,7 +6537,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
 .hat-l[data-variant=compact] .hat-l-line{font-size:14px;line-height:${m.line}px;text-align:end}
 .hat-l-summary{font-size:13px;line-height:${m.line}px;color:var(--secondary-text-color,#727272);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hat-l[data-variant=compact] .hat-l-actions button{flex:1 1 0;min-inline-size:0}
-@container (max-width:239px){.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions{display:none}.hat-l-action-label{display:none}}
+@container (max-width:239px){.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions,.hat-l[data-variant=button] .hat-l-line .hat-l-secondary,.hat-l[data-variant=tile] .hat-l-line .hat-l-secondary{display:none}.hat-l-action-label{display:none}}
 @container (max-width:140px){.hat-l-name,.hat-l-line .hat-l-secondary,.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions{display:none}.hat-l-main{gap:6px}}
 @container (max-width:90px){.hat-l-icon{display:none}}`;
 
