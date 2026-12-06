@@ -1,5 +1,14 @@
 # Changelog — Energy Optimizer
 
+## 4.1.0 (Unreleased)
+
+- New `variant: button` for all three cards: one row with an icon, a name and one line, like the Home Assistant tile and bubble buttons. Energy cards show today's energy and cost, the tariff zone and when the next cheap period starts; the line turns amber in an expensive zone. Energy Email shows the next energy report and the last result, and red when reports have a problem. Tapping opens the full card in a dialog; the browser Back button or Esc closes it.
+- Household members without administrator rights see the button from the HA Tools Email energy entities, without any extra reads. Administrators without those entities see the card's existing tariff reading.
+- New `appearance` (`card`, `flat`, `pill`), `accent`, `icon`, `name`, `show_icon`, `show_name` and `show_state` for button, tile and compact. `show_header: false` hides the full card heading. The button also supports `hold_action` and `double_tap_action`, and `tap_target: navigate` with `navigation_path` opens another view.
+- Tile now fits a 3-column Sections slot; on half-width phone cards it shows only the main value so nothing is cut off.
+- The visual editor adds a Button size, an Appearance group, hold and double-tap actions and the navigation path. Defaults are not written to YAML, and choosing a size keeps the older `compact: true`, so clearing the size brings back the earlier layout.
+- Cards without `variant`, and existing tile, compact and full cards, look and behave as in 4.0.8.
+
 ## 4.0.8 (2026-12-05)
 
 - Choose the live power sensor (`power_entity`) in the Optimizer visual editor, with English and Polish labels. The editors no longer redraw on every Home Assistant update, so typing and open pickers stay in place.
