@@ -8159,16 +8159,18 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const surfaceTitle = (host, fallback) => { const value = host._config?.title; return typeof value === 'string' && value.trim() && value !== title ? value : fallback; };
   // One summary for the button size: today's energy and cost, the tariff zone
   // and the next cheap window. An expensive zone is the warn state.
-  const energySummary = host => {
-    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+  // Today's facts from the HA Tools Email energy entities, with the tile's bounded
+  // tariff read for administrators without them. Button, tile and compact all use
+  // this one source, so cards on one page cannot disagree.
+  const energyFacts = (host, tariffFallback = true) => {
+    const hass = host._hass;
     const index = toolEntities(hass), states = hass?.states || {}, read = key => known(index?.[key] ? states[index[key]] : null);
-    const heading = surfaceTitle(host,t(host,'Energy','Energia'));
     let kwh = read('energy_today')?.state, cost = read('energy_today_cost'), currency = cost?.attributes?.unit_of_measurement;
     let costValue = cost?.state, zone = read('energy_zone'), classification = zone?.attributes?.classification;
     let zoneLabel = zone ? (typeof zone.attributes?.label === 'string' && zone.attributes.label.trim() ? zone.attributes.label : zone.state) : null;
     let nextCheap = isoTime(read('energy_next_cheap')?.state);
     // Administrators without the entities fall back to the tile's existing bounded tariff read.
-    if (!index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
+    if (tariffFallback && !index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
       const snapshot = tileFor(host).state();
       if (snapshot && snapshot.status !== 'unavailable') {
         if (snapshot.current?.available === true) { classification = snapshot.current.zone_class; zoneLabel = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')}[classification] || null; }
@@ -8176,6 +8178,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         if (numeric(snapshot.today?.usage_cost) && /^[A-Z]{3}$/.test(snapshot.currency || '')) { costValue = snapshot.today.usage_cost; currency = snapshot.currency; }
       }
     }
+    return {kwh:numeric(kwh) ? kwh : null, cost:numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? costValue : null,
+      currency:typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null, zoneLabel:zoneLabel || null, classification:classification || null, nextCheap:nextCheap || null};
+  };
+  const energySummary = host => {
+    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+    const states = hass?.states || {}, heading = surfaceTitle(host,t(host,'Energy','Energia'));
+    const {kwh, cost:costValue, currency, zoneLabel, classification, nextCheap} = energyFacts(host);
     const parts = [];
     if (numeric(kwh)) parts.push(`${format.number(kwh,{minimumFractionDigits:1,maximumFractionDigits:1})} kWh`);
     if (numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) parts.push(format.reportMoney(costValue,currency));
@@ -8744,6 +8753,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
+    let tileLine = null;
+    // Compact falls back to the entities the button reads when the analysis has no value.
+    const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
+    const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
+    const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
     const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
     if (mode === 'tile') {
       let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
@@ -8755,12 +8769,21 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
       long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
       short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
+      // Without its own tariff reading the tile shows the button's line from the same entities.
+      if (!email && zone === unknown && !nextKnown) {
+        const line = energySummary(host);
+        if (line.state !== 'idle') {
+          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
+          short.textContent = line.value !== unknown ? line.value : line.secondary;
+          tileLine = long.textContent;
+        }
+      }
     } else if (email) primary.textContent = nextReport;
     else {
-      primary.replaceChildren(document.createTextNode(total?.measurement_complete !== false && numeric(total?.kwh) ? brief(total.kwh,1) + ' ' : unknown));
-      if (energy !== unknown) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
+      primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
+      if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -8774,6 +8797,9 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         const currency = bookReady ? total.currency : native.currency;
         costLine.replaceChildren(document.createTextNode(money.slice(0,-currency.length)));
         const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = currency; costLine.append(unit);
+      } else if (!email && factCost) {
+        costLine.replaceChildren(document.createTextNode(`${brief(factCost.cost,2)} `));
+        const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = factCost.currency; costLine.append(unit);
       }
       costLine.title = !email && !bookReady && nativeReady ? `${t(host,'Cost recorded in HA','Koszt zapisany w HA')}: ${costLine.textContent}. ${t(host,'Source: Home Assistant Energy. Cost breakdown and fixed fees are unknown; this is not a complete bill.','Źródło: Home Assistant Energy. Rozbicie kosztu i opłaty stałe są nieznane; to nie jest pełny rachunek.')}` : email ? costLine.textContent : `${t(host,'Usage cost','Koszt zużycia')}: ${money}`;
       costLine.setAttribute('aria-label',costLine.title);
@@ -8876,7 +8902,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
-    if (variant(host._config || {}) !== 'button') return [null];
+    const size = variant(host._config || {});
+    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];
@@ -15857,16 +15884,18 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const surfaceTitle = (host, fallback) => { const value = host._config?.title; return typeof value === 'string' && value.trim() && value !== title ? value : fallback; };
   // One summary for the button size: today's energy and cost, the tariff zone
   // and the next cheap window. An expensive zone is the warn state.
-  const energySummary = host => {
-    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+  // Today's facts from the HA Tools Email energy entities, with the tile's bounded
+  // tariff read for administrators without them. Button, tile and compact all use
+  // this one source, so cards on one page cannot disagree.
+  const energyFacts = (host, tariffFallback = true) => {
+    const hass = host._hass;
     const index = toolEntities(hass), states = hass?.states || {}, read = key => known(index?.[key] ? states[index[key]] : null);
-    const heading = surfaceTitle(host,t(host,'Energy','Energia'));
     let kwh = read('energy_today')?.state, cost = read('energy_today_cost'), currency = cost?.attributes?.unit_of_measurement;
     let costValue = cost?.state, zone = read('energy_zone'), classification = zone?.attributes?.classification;
     let zoneLabel = zone ? (typeof zone.attributes?.label === 'string' && zone.attributes.label.trim() ? zone.attributes.label : zone.state) : null;
     let nextCheap = isoTime(read('energy_next_cheap')?.state);
     // Administrators without the entities fall back to the tile's existing bounded tariff read.
-    if (!index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
+    if (tariffFallback && !index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
       const snapshot = tileFor(host).state();
       if (snapshot && snapshot.status !== 'unavailable') {
         if (snapshot.current?.available === true) { classification = snapshot.current.zone_class; zoneLabel = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')}[classification] || null; }
@@ -15874,6 +15903,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         if (numeric(snapshot.today?.usage_cost) && /^[A-Z]{3}$/.test(snapshot.currency || '')) { costValue = snapshot.today.usage_cost; currency = snapshot.currency; }
       }
     }
+    return {kwh:numeric(kwh) ? kwh : null, cost:numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? costValue : null,
+      currency:typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null, zoneLabel:zoneLabel || null, classification:classification || null, nextCheap:nextCheap || null};
+  };
+  const energySummary = host => {
+    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+    const states = hass?.states || {}, heading = surfaceTitle(host,t(host,'Energy','Energia'));
+    const {kwh, cost:costValue, currency, zoneLabel, classification, nextCheap} = energyFacts(host);
     const parts = [];
     if (numeric(kwh)) parts.push(`${format.number(kwh,{minimumFractionDigits:1,maximumFractionDigits:1})} kWh`);
     if (numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) parts.push(format.reportMoney(costValue,currency));
@@ -16442,6 +16478,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
+    let tileLine = null;
+    // Compact falls back to the entities the button reads when the analysis has no value.
+    const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
+    const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
+    const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
     const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
     if (mode === 'tile') {
       let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
@@ -16453,12 +16494,21 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
       long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
       short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
+      // Without its own tariff reading the tile shows the button's line from the same entities.
+      if (!email && zone === unknown && !nextKnown) {
+        const line = energySummary(host);
+        if (line.state !== 'idle') {
+          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
+          short.textContent = line.value !== unknown ? line.value : line.secondary;
+          tileLine = long.textContent;
+        }
+      }
     } else if (email) primary.textContent = nextReport;
     else {
-      primary.replaceChildren(document.createTextNode(total?.measurement_complete !== false && numeric(total?.kwh) ? brief(total.kwh,1) + ' ' : unknown));
-      if (energy !== unknown) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
+      primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
+      if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -16472,6 +16522,9 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         const currency = bookReady ? total.currency : native.currency;
         costLine.replaceChildren(document.createTextNode(money.slice(0,-currency.length)));
         const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = currency; costLine.append(unit);
+      } else if (!email && factCost) {
+        costLine.replaceChildren(document.createTextNode(`${brief(factCost.cost,2)} `));
+        const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = factCost.currency; costLine.append(unit);
       }
       costLine.title = !email && !bookReady && nativeReady ? `${t(host,'Cost recorded in HA','Koszt zapisany w HA')}: ${costLine.textContent}. ${t(host,'Source: Home Assistant Energy. Cost breakdown and fixed fees are unknown; this is not a complete bill.','Źródło: Home Assistant Energy. Rozbicie kosztu i opłaty stałe są nieznane; to nie jest pełny rachunek.')}` : email ? costLine.textContent : `${t(host,'Usage cost','Koszt zużycia')}: ${money}`;
       costLine.setAttribute('aria-label',costLine.title);
@@ -16574,7 +16627,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
-    if (variant(host._config || {}) !== 'button') return [null];
+    const size = variant(host._config || {});
+    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];
@@ -25809,16 +25863,18 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const surfaceTitle = (host, fallback) => { const value = host._config?.title; return typeof value === 'string' && value.trim() && value !== title ? value : fallback; };
   // One summary for the button size: today's energy and cost, the tariff zone
   // and the next cheap window. An expensive zone is the warn state.
-  const energySummary = host => {
-    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+  // Today's facts from the HA Tools Email energy entities, with the tile's bounded
+  // tariff read for administrators without them. Button, tile and compact all use
+  // this one source, so cards on one page cannot disagree.
+  const energyFacts = (host, tariffFallback = true) => {
+    const hass = host._hass;
     const index = toolEntities(hass), states = hass?.states || {}, read = key => known(index?.[key] ? states[index[key]] : null);
-    const heading = surfaceTitle(host,t(host,'Energy','Energia'));
     let kwh = read('energy_today')?.state, cost = read('energy_today_cost'), currency = cost?.attributes?.unit_of_measurement;
     let costValue = cost?.state, zone = read('energy_zone'), classification = zone?.attributes?.classification;
     let zoneLabel = zone ? (typeof zone.attributes?.label === 'string' && zone.attributes.label.trim() ? zone.attributes.label : zone.state) : null;
     let nextCheap = isoTime(read('energy_next_cheap')?.state);
     // Administrators without the entities fall back to the tile's existing bounded tariff read.
-    if (!index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
+    if (tariffFallback && !index?.energy_zone && !index?.energy_today && hass?.user?.is_admin === true && host.preview !== true) {
       const snapshot = tileFor(host).state();
       if (snapshot && snapshot.status !== 'unavailable') {
         if (snapshot.current?.available === true) { classification = snapshot.current.zone_class; zoneLabel = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')}[classification] || null; }
@@ -25826,6 +25882,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         if (numeric(snapshot.today?.usage_cost) && /^[A-Z]{3}$/.test(snapshot.currency || '')) { costValue = snapshot.today.usage_cost; currency = snapshot.currency; }
       }
     }
+    return {kwh:numeric(kwh) ? kwh : null, cost:numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? costValue : null,
+      currency:typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null, zoneLabel:zoneLabel || null, classification:classification || null, nextCheap:nextCheap || null};
+  };
+  const energySummary = host => {
+    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+    const states = hass?.states || {}, heading = surfaceTitle(host,t(host,'Energy','Energia'));
+    const {kwh, cost:costValue, currency, zoneLabel, classification, nextCheap} = energyFacts(host);
     const parts = [];
     if (numeric(kwh)) parts.push(`${format.number(kwh,{minimumFractionDigits:1,maximumFractionDigits:1})} kWh`);
     if (numeric(costValue) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency)) parts.push(format.reportMoney(costValue,currency));
@@ -26394,6 +26457,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
+    let tileLine = null;
+    // Compact falls back to the entities the button reads when the analysis has no value.
+    const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
+    const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
+    const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
     const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
     if (mode === 'tile') {
       let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
@@ -26405,12 +26473,21 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
       long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
       short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
+      // Without its own tariff reading the tile shows the button's line from the same entities.
+      if (!email && zone === unknown && !nextKnown) {
+        const line = energySummary(host);
+        if (line.state !== 'idle') {
+          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
+          short.textContent = line.value !== unknown ? line.value : line.secondary;
+          tileLine = long.textContent;
+        }
+      }
     } else if (email) primary.textContent = nextReport;
     else {
-      primary.replaceChildren(document.createTextNode(total?.measurement_complete !== false && numeric(total?.kwh) ? brief(total.kwh,1) + ' ' : unknown));
-      if (energy !== unknown) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
+      primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
+      if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -26424,6 +26501,9 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         const currency = bookReady ? total.currency : native.currency;
         costLine.replaceChildren(document.createTextNode(money.slice(0,-currency.length)));
         const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = currency; costLine.append(unit);
+      } else if (!email && factCost) {
+        costLine.replaceChildren(document.createTextNode(`${brief(factCost.cost,2)} `));
+        const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = factCost.currency; costLine.append(unit);
       }
       costLine.title = !email && !bookReady && nativeReady ? `${t(host,'Cost recorded in HA','Koszt zapisany w HA')}: ${costLine.textContent}. ${t(host,'Source: Home Assistant Energy. Cost breakdown and fixed fees are unknown; this is not a complete bill.','Źródło: Home Assistant Energy. Rozbicie kosztu i opłaty stałe są nieznane; to nie jest pełny rachunek.')}` : email ? costLine.textContent : `${t(host,'Usage cost','Koszt zużycia')}: ${money}`;
       costLine.setAttribute('aria-label',costLine.title);
@@ -26526,7 +26606,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
-    if (variant(host._config || {}) !== 'button') return [null];
+    const size = variant(host._config || {});
+    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];

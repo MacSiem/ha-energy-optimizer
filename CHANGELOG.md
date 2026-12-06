@@ -7,6 +7,7 @@
 - New `appearance` (`card`, `flat`, `pill`), `accent`, `icon`, `name`, `show_icon`, `show_name` and `show_state` for button, tile and compact. `show_header: false` hides the full card heading. The button also supports `hold_action` and `double_tap_action`, and `tap_target: navigate` with `navigation_path` opens another view.
 - Tile now fits a 3-column Sections slot; on half-width phone cards it shows only the main value so nothing is cut off.
 - The visual editor adds a Button size, an Appearance group, hold and double-tap actions and the navigation path. Defaults are not written to YAML, and choosing a size keeps the older `compact: true`, so clearing the size brings back the earlier layout.
+- Tile and compact show today's energy and cost from the same HA Tools Email entities as the button when their own reading has none, so cards on one page show the same values. "Unknown" remains only when no source has data.
 - Cards without `variant`, and existing tile, compact and full cards, look and behave as in 4.0.8.
 
 ## 4.0.8 (2026-12-05)

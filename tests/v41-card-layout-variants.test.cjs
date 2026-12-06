@@ -274,3 +274,41 @@ test('half-width button keeps only the main value (ha-tools-shared b75c925)',asy
   assert.ok(card.shadowRoot.querySelector('.hat-l-line .hat-l-value'),'main value stays in the row');
  }finally{dom.window.close();}
 });
+
+test('button, tile and compact on one page show the same kWh and cost from the entities; no source keeps Brak danych',async()=>{
+ const {dom,w}=env();try{
+  for(const name of ['ha-energy-insights','ha-energy-optimizer']){
+   const {hass}=hassFor({admin:false,opts:{kwh:'4.4',cost:'4.86'}});
+   const button=mount(w,name,{variant:'button'},hass),tile=mount(w,name,{variant:'tile'},hass),compact=mount(w,name,{variant:'compact'},hass);
+   await tick();
+   const buttonText=button.shadowRoot.querySelector('.hat-l-value').textContent;
+   assert.equal(buttonText,'4,4 kWh · 4,86 zł');
+   const tileText=tile.shadowRoot.querySelector('[data-energy-state-long]').textContent;
+   assert.match(tileText,/^4,4 kWh · 4,86 zł · Taryfa Dzienna/);
+   assert.equal(tile.shadowRoot.querySelector('[data-energy-state-short]').textContent,buttonText);
+   assert.ok(tile.shadowRoot.querySelector('[data-energy-simple="tile"] [data-energy-primary]'),'tile markup unchanged');
+   const primary=compact.shadowRoot.querySelector('[data-energy-primary]'),cost=compact.shadowRoot.querySelector('[data-energy-cost]');
+   assert.equal(primary.textContent.replace(/\s+/g,' ').trim(),'4,4 kWh');
+   assert.equal(primary.querySelector('[data-energy-unit]').textContent,'kWh');
+   assert.equal(cost.textContent.replace(/\s+/g,' ').trim(),'4,86 PLN');
+   assert.equal(cost.querySelector('[data-energy-unit]').textContent,'PLN');
+   for(const card of [button,tile,compact])card.remove();
+   // A later entity update repaints all three together.
+   const next=hassFor({admin:false,opts:{kwh:'5.1',cost:'5.62'}}).hass;
+   const b2=mount(w,name,{variant:'button'},hass),t2=mount(w,name,{variant:'tile'},hass),c2=mount(w,name,{variant:'compact'},hass);await tick();
+   for(const card of [b2,t2,c2])card.hass=next;await tick();
+   assert.equal(b2.shadowRoot.querySelector('.hat-l-value').textContent,'5,1 kWh · 5,62 zł');
+   assert.equal(t2.shadowRoot.querySelector('[data-energy-state-short]').textContent,'5,1 kWh · 5,62 zł');
+   assert.equal(c2.shadowRoot.querySelector('[data-energy-primary]').textContent.replace(/\s+/g,' ').trim(),'5,1 kWh');
+   assert.equal(c2.shadowRoot.querySelector('[data-energy-cost]').textContent.replace(/\s+/g,' ').trim(),'5,62 PLN');
+   for(const card of [b2,t2,c2])card.remove();
+  }
+  const {hass}=hassFor({admin:false,entities:false});
+  const button=mount(w,'ha-energy-insights',{variant:'button'},hass),tile=mount(w,'ha-energy-insights',{variant:'tile'},hass),compact=mount(w,'ha-energy-insights',{variant:'compact'},hass);
+  await tick();
+  assert.equal(button.shadowRoot.querySelector('.hat-l-value').textContent,'Brak danych');
+  assert.match(tile.shadowRoot.querySelector('[data-energy-state-long]').textContent,/^Brak danych · /);
+  assert.equal(compact.shadowRoot.querySelector('[data-energy-primary]').textContent,'Brak danych');
+  assert.equal(compact.shadowRoot.querySelector('[data-energy-cost]').textContent,'Brak danych');
+ }finally{dom.window.close();}
+});
