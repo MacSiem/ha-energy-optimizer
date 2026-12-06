@@ -21,7 +21,8 @@ function listCardFiles() {
   return out;
 }
 function tagsIn(code) {
-  return [...code.matchAll(/customElements\.define\(\s*['"]([a-z0-9-]+)['"]/g)]
+  // Cards register directly or through the shared layout module's registerCardOnce(window, 'tag', ...).
+  return [...code.matchAll(/(?:customElements\.define|registerCardOnce)\(\s*(?:window\s*,\s*)?['"]([a-z0-9-]+)['"]/g)]
     .map(m => m[1]).filter(t => !/editor$/.test(t));
 }
 function mockHass() {

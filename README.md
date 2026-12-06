@@ -61,9 +61,42 @@ once, use any of them:
 | `custom:ha-energy-insights` | Overview, Daily / Weekly / Monthly Chart/Data and Tips. Device measurements configured in Energy Dashboard are read only on request; parent/submeter relationships and partial coverage stay visible, and device rows are never added to the grid-import total. |
 | `custom:ha-energy-email` | Shared calendar analysis and in-HA reports with HA Tools Email 2.4+. Older APIs retain the Recorder-backed 24h / 7d / 30d overview and report preview. Sending requires the saved execution permission; SMTP in HA Tools Email is required only for the email channel. With **HA Tools Email 2.3.1+**, actual emails retain available measurements and show incomplete coverage; a partial report does not claim a complete total or cost. Actual HTML mail previews and explicit manual calendar sends require **HA Tools Email 2.3.0+**; summary/rolling compatibility supports **2.1.2+**, and calendar schedules and shared tariffs require **2.2.0+**. Legacy direct sending also validates hourly coverage. Local schedule settings are retained but do not run a server schedule. HA Tools Email & Reports 4.5.0+ forwards to this maintained card. |
 
-### Tile, compact and full views
+### Button, tile, compact and full views
 
-New cards from Home Assistant’s picker start in **Compact** without extra fields. Choose **Tile**, **Compact** or **Full** in the visual editor. Existing cards without a variant keep their full view.
+New cards from Home Assistant’s picker start in **Compact** without extra fields. Choose **Button**, **Tile**, **Compact** or **Full** in the visual editor. Existing cards without a variant keep their full view.
+
+The **button** is one row: icon, name and one line. Energy Optimizer and Energy Insights show today's energy and cost, the tariff zone and when the next cheap period starts (the Optimizer adds live power when `power_entity` is set); an expensive zone turns the row amber. Energy Email shows the next energy report and the last result. Tapping opens the full card in a dialog. Household members without administrator rights read the button from the HA Tools Email energy entities.
+
+```yaml
+# Half-width button next to another card
+type: custom:ha-energy-insights
+variant: button
+grid_options:
+  columns: 6
+  rows: 1
+```
+
+```yaml
+# Full-width pill with a custom name and a hold action
+type: custom:ha-energy-optimizer
+variant: button
+name: Prąd
+appearance: pill
+hold_action: more-info
+tap_entity: sensor.grid_power
+grid_options:
+  columns: 12
+  rows: 1
+```
+
+```yaml
+# Tile in a 3-column slot, no background
+type: custom:ha-energy-email
+variant: tile
+appearance: flat
+grid_options:
+  columns: 3
+```
 
 The tile shows the current tariff classification and the next cheap-period clock. In very narrow columns the classification moves into the heading so the clock remains visible; the accessible heading and Open button retain the product name, and the status includes the complete date and timezone. Compact shows measured energy today, usage cost, a like-for-like comparison and the day’s tariff zones. Future or unconfirmed intervals stay neutral. Fixed household fees remain separate from usage cost. Energy Email’s compact view instead shows the confirmed schedule and attempt status; unknown history stays unknown.
 
@@ -113,14 +146,21 @@ Use Left / Right to move between visible tabs, or Home / End for the first / las
 | `title` | Card heading. |
 | `default_tab` | Initial visible tab; defaults to the first visible tab. |
 | `tabs` | Nonempty list of visible tab IDs; the default must stay visible. |
-| `variant` | `tile`, `compact` or `full`. New cards start compact. Tile has one primary reading and an Open action; compact adds a short summary. Open and Back keep keyboard focus. Existing cards without this option keep their previous layout. |
+| `variant` | `button`, `tile`, `compact` or `full`. New cards start compact. The button is one row and opens the full card in a dialog. Tile has one primary reading and an Open action; compact adds a short summary. Open and Back keep keyboard focus. Existing cards without this option keep their previous layout. |
+| `appearance` | Button, tile and compact: `card` (default), `flat` (no background) or `pill`. |
+| `accent` | Button: `state` (default, colour follows the tariff or report state) or `theme` (theme accent colour). |
+| `icon`, `name` | Button, tile and compact: replace the icon or the name. |
+| `show_icon`, `show_name`, `show_state` | Button, tile and compact: hide the icon, the name or the state line; default true. |
+| `show_header` | Full card: `false` hides the heading; default true. |
+| `tap_target` | `full` (default; the button opens a dialog, tile and compact expand), `energy` (Home Assistant Energy), `more-info` with `entity`, or `navigate` with `navigation_path`. |
+| `hold_action`, `double_tap_action` | Button: `none` (default), `full`, `more-info` (with `tap_entity`) or `navigate` (with `navigation_path`). |
 | `compact` | Older boolean setting, retained for compatibility. Use `variant` for new cards. |
 | `show_help` | Optional help; default true. Narrow cards start collapsed. A manual choice is remembered in this browser per user and instance. |
 | `show_support` | Optional administrator support link; default true. Permissions and error messages stay visible. |
 | `chart_hours` | 1–744 completed hours shown in hourly charts; empty keeps the full range. Daily/calendar periods, measured totals and prices are unchanged. Email has no hourly chart. |
 | `power_entity` | Optimizer only: one existing sensor in W or kW for live power, chosen under **Live power sensor**. **None** removes it. The card never adds several sensors together. |
 
-Optimizer tab IDs: `dashboard`, `patterns`, `recommendations`, `compare`. Insights: `overview`, `daily`, `weekly`, `monthly`, `tips`. Email: `overview`, `schedule`, `preview`, `send`, `config`, `history`. Sections support 3-column minimum, normal 12-column and compact 6-column sizing; Masonry and Panel remain available. Small layouts use a named tab picker.
+Optimizer tab IDs: `dashboard`, `patterns`, `recommendations`, `compare`. Insights: `overview`, `daily`, `weekly`, `monthly`, `tips`. Email: `overview`, `schedule`, `preview`, `send`, `config`, `history`. Sections support 3-column minimum, normal 12-column and compact 6-column sizing; button and tile take one row and fit 3 columns; Masonry and Panel remain available. Small layouts use a named tab picker.
 
 ### Add a card to another dashboard
 

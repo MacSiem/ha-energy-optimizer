@@ -5,6 +5,8 @@ const {JSDOM,VirtualConsole}=require('jsdom');
 const fs=require('node:fs'),path=require('node:path');
 const options=fs.readFileSync(path.join(__dirname,'../shared/ha-tools-energy-card-options.js'),'utf8');
 const formatSource=fs.readFileSync(path.join(__dirname,'../shared/ha-tools-format.js'),'utf8');
+// The options factory runs next to the vendored DB1 layout module, as in the shipped cards.
+const layoutSource=fs.readFileSync(path.join(__dirname,'../shared/ha-tools-card-layout.js'),'utf8');
 const producer=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/analysis-wholeperiod78-v53.json'),'utf8'));
 const tick=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function mount(name,language,clock,missing=false){
@@ -15,7 +17,7 @@ function mount(name,language,clock,missing=false){
  const dom=new JSDOM('<body></body>',{runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc}),w=dom.window;
  w.fetch=()=>{throw Error('network forbidden');};w.ResizeObserver=class{observe(){}disconnect(){}};
  w.__snapshot=snapshot;
- w.eval(formatSource+'\n'+options+`
+ w.eval(formatSource+'\n'+layoutSource+'\n'+options+`
  class CompactHarness extends HTMLElement{
   constructor(){super();this.attachShadow({mode:'open'});this._config={};}
   setConfig(config){this._config={...config};}
