@@ -65,7 +65,7 @@ once, use any of them:
 
 New cards from Home Assistant’s picker start in **Compact** without extra fields. Choose **Button**, **Tile**, **Compact** or **Full** in the visual editor. Existing cards without a variant keep their full view.
 
-The **button** is one row: icon, name and one line. Energy Optimizer and Energy Insights show today's energy and cost, the tariff zone and when the next cheap period starts (the Optimizer adds live power when `power_entity` is set); an expensive zone turns the row amber. Energy Email shows the next energy report and the last result. Tapping opens the full card in a dialog. Household members without administrator rights read the button from the HA Tools Email energy entities.
+The **button** is one row: icon, name and one line. Energy Optimizer and Energy Insights show today's energy and cost, the tariff zone and when the next cheap period starts (the Optimizer adds live power when `power_entity` is set); an expensive zone turns the row amber. Energy Email shows the next energy report and the last result. Tapping opens the full card in a window over the dashboard. Household members without administrator rights read the button from the HA Tools Email energy entities.
 
 ```yaml
 # Half-width button next to another card
@@ -98,9 +98,9 @@ grid_options:
   columns: 3
 ```
 
-The tile shows the current tariff classification and the next cheap-period clock. In very narrow columns the classification moves into the heading so the clock remains visible; the accessible heading and Open button retain the product name, and the status includes the complete date and timezone. Compact shows measured energy today, usage cost, a like-for-like comparison and the day’s tariff zones. Future or unconfirmed intervals stay neutral. Fixed household fees remain separate from usage cost. Energy Email’s compact view instead shows the confirmed schedule and attempt status; unknown history stays unknown.
+The **tile** is drawn like the button and Bubble Card's button: a 42 px icon circle in the state colour, the name and one state line, with the theme's button shadow and the dashboard font. Energy Optimizer and Energy Insights show the tariff zone and when the next cheap period starts (for example “Cheap · Cheap from 22:00”); Energy Email shows the next report. In a narrow column the tile shows only the main value, never cut; the full line, with the complete date, stays in the tooltip and the spoken label. Compact shows measured energy today, usage cost, a like-for-like comparison and the day’s tariff zones. Future or unconfirmed intervals stay neutral. Fixed household fees remain separate from usage cost. Energy Email’s compact view instead shows the confirmed schedule and attempt status; unknown history stays unknown.
 
-**Open** expands the card and **Back to summary** returns focus to its original button. From a full card, **Add to dashboard** lets you choose a destination, review a preview and confirm the write. **Undo** restores the saved dashboard only while no later change would be overwritten. YAML dashboards offer a copy action.
+A tap on the button or tile, or **Open** on a compact card, opens the full card in a window over the dashboard. The window is titled with the card's `name`, then its `title`; inside it the card shows its title only once. Esc, the browser Back button or **Close** closes it and returns focus to the card. The section and period chosen in the window carry back to the small card. Household members read the tariff as text there; tariff editing and the Energy dashboard configuration appear only for accounts that may use them. From a full card, **Add to dashboard** lets you choose a destination, review a preview and confirm the write. **Undo** restores the saved dashboard only while no later change would be overwritten. YAML dashboards offer a copy action.
 
 ### What is automatic vs. manual
 
@@ -146,13 +146,14 @@ Use Left / Right to move between visible tabs, or Home / End for the first / las
 | `title` | Card heading. |
 | `default_tab` | Initial visible tab; defaults to the first visible tab. |
 | `tabs` | Nonempty list of visible tab IDs; the default must stay visible. |
-| `variant` | `button`, `tile`, `compact` or `full`. New cards start compact. The button is one row and opens the full card in a dialog. Tile has one primary reading and an Open action; compact adds a short summary. Open and Back keep keyboard focus. Existing cards without this option keep their previous layout. |
+| `variant` | `button`, `tile`, `compact` or `full`. New cards start compact. Button and tile are one row; compact adds a short summary. All three open the full card in a window over the dashboard and return keyboard focus when it closes. Existing cards without this option keep their previous layout. |
 | `appearance` | Button, tile and compact: `card` (default), `flat` (no background) or `pill`. |
 | `accent` | Button: `state` (default, colour follows the tariff or report state) or `theme` (theme accent colour). |
 | `icon`, `name` | Button, tile and compact: replace the icon or the name. |
 | `show_icon`, `show_name`, `show_state` | Button, tile and compact: hide the icon, the name or the state line; default true. |
 | `show_header` | Full card: `false` hides the heading; default true. |
-| `tap_target` | `full` (default; the button opens a dialog, tile and compact expand), `energy` (Home Assistant Energy), `more-info` with `entity`, or `navigate` with `navigation_path`. |
+| `show_title` | Full card: `false` hides only the title text and keeps the tariff line and actions; default true. The window opened from a button, tile or compact card uses it. |
+| `tap_target` | `full` (default; window over the dashboard), `energy` (Home Assistant Energy), `more-info` with `entity`, or `navigate` with `navigation_path`. |
 | `hold_action`, `double_tap_action` | Button: `none` (default), `full`, `more-info` (with `tap_entity`) or `navigate` (with `navigation_path`). |
 | `compact` | Older boolean setting, retained for compatibility. Use `variant` for new cards. |
 | `show_help` | Optional help; default true. Narrow cards start collapsed. A manual choice is remembered in this browser per user and instance. |

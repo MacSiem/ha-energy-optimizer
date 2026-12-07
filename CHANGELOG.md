@@ -1,5 +1,15 @@
 # Changelog — Energy Optimizer
 
+## 4.1.1 (2026-12-07)
+
+- A tap on a Tile or Compact card no longer turns the small card into the whole card in place. The full card now opens in a window over the dashboard, like the Button, titled with the card's `name`, then its `title`. Esc, Back or Close returns focus to the card. The section and period you choose in the window carry back to the small card and to the next window. `tap_target: energy`, `more-info` and `navigate` work as before.
+- In that window the card shows its title once, in the window header; the tariff line and the card's actions stay in the card header. The new `show_title: false` option (also in the visual editor) hides the title text on any full card.
+- The window keeps keyboard focus inside while it is open, leaves the dashboard behind it inert, and returns focus to the card even if the card refreshed meanwhile.
+- Tile now matches the Button and Bubble Card's button: the same icon circle, name and state sizes, state colour on the icon and the theme's button shadow. It shows the tariff zone and when the next cheap period starts; a narrow Tile shows only the zone, never cut.
+- Household members (users who are not administrators) read the saved tariff as a plain list instead of a form with disabled fields. Tariff editing, tariff templates and the Energy dashboard configuration are left out for them; saved versions stay readable. The cards make no administrator requests for them.
+- In the visual editor, **Open destination** now offers **Window over the dashboard** instead of **Full card**.
+- Cards without a size (`variant`) look exactly as in 4.1.0.
+
 ## 4.1.0 (2026-12-06)
 
 - New `variant: button` for all three cards: one row with an icon, a name and one line, like the Home Assistant tile and bubble buttons. Energy cards show today's energy and cost, the tariff zone and when the next cheap period starts; the line turns amber in an expensive zone. Energy Email shows the next energy report and the last result, and red when reports have a problem. Tapping opens the full card in a dialog; the browser Back button or Esc closes it.

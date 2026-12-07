@@ -1,4 +1,7 @@
-// HA Energy Optimizer Bundle v4.1.0
+// HA Energy Optimizer Bundle v4.1.1
+// Release version: the frontend publish check reads it from this single literal.
+// It is kept in its own scope so no global VERSION meets another plugin's.
+const HA_ENERGY_OPTIMIZER_VERSION = (() => { const VERSION = '4.1.1'; return VERSION; })();
 // HTML escape helper — wrap any user-derived string before interpolation into innerHTML.
 const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
