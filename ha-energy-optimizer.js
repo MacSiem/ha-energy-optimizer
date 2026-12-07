@@ -9153,9 +9153,10 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
     else if (at >= 0 && narrow !== value) {
-      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      // A word before the main part ("Next" before the report date) also leaves a tile under 280 px.
+      const rest = (text, lead) => text ? `<span data-energy-rest${lead ? ' data-energy-long' : ''}>${escapeHtml(text)}</span>` : '';
       html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
-        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+        `<span class="hat-l-value">${rest(value.slice(0,at),true)}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
     }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');
@@ -16983,9 +16984,10 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
     else if (at >= 0 && narrow !== value) {
-      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      // A word before the main part ("Next" before the report date) also leaves a tile under 280 px.
+      const rest = (text, lead) => text ? `<span data-energy-rest${lead ? ' data-energy-long' : ''}>${escapeHtml(text)}</span>` : '';
       html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
-        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+        `<span class="hat-l-value">${rest(value.slice(0,at),true)}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
     }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');
@@ -27067,9 +27069,10 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
     else if (at >= 0 && narrow !== value) {
-      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      // A word before the main part ("Next" before the report date) also leaves a tile under 280 px.
+      const rest = (text, lead) => text ? `<span data-energy-rest${lead ? ' data-energy-long' : ''}>${escapeHtml(text)}</span>` : '';
       html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
-        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+        `<span class="hat-l-value">${rest(value.slice(0,at),true)}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
     }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');

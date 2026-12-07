@@ -91,6 +91,8 @@ test('a narrow tile and button keep only the main value, never a cut line',async
  }finally{f.dom.window.close();}
  const e=await pair('ha-energy-email',{},{admin:true});try{
   const value=e.t.querySelector('.hat-l-value'),kept=value.cloneNode(true);kept.querySelectorAll('[data-energy-rest]').forEach(node=>node.remove());
-  assert.match(value.textContent,/^Następny /);assert.match(kept.textContent,/^\d{1,2} [a-zżźćńółęąś]+\.? \d{2}:\d{2}$|^\d{1,2}\.\d{2}\.? \d{2}:\d{2}$/i,'the date and clock stay whole');
+  assert.match(value.textContent,/^Następny /);
+  // Under 280 px the tile also drops the word before the date, so a half-width phone tile is never cut.
+  assert.equal(value.querySelector('[data-energy-long]').textContent,'Następny ');assert.ok(value.querySelector('[data-energy-long]').hasAttribute('data-energy-rest'));assert.match(kept.textContent,/^\d{1,2} [a-zżźćńółęąś]+\.? \d{2}:\d{2}$|^\d{1,2}\.\d{2}\.? \d{2}:\d{2}$/i,'the date and clock stay whole');
  }finally{e.dom.window.close();}
 });
