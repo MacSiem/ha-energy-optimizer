@@ -9963,10 +9963,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
 [data-energy-primary]{font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums} [data-energy-unit]{font-size:14px;line-height:20px;font-weight:400;letter-spacing:normal;color:var(--secondary-text-color)}
 [data-energy-simple] button,[data-energy-back]{min-height:44px;min-width:44px;padding:8px 12px;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit;font-size:14px;cursor:pointer;max-width:100%;overflow-wrap:break-word;hyphens:manual}
 [data-energy-simple]:focus-visible,[data-energy-simple] button:focus-visible,[data-energy-back]:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
-[data-energy-simple=tile]{height:56px;grid-template-columns:36px minmax(0,1fr);column-gap:12px;row-gap:0;align-items:center;padding:0 8px 0 12px}
-[data-energy-report-status][data-energy-simple=tile]{grid-template-columns:36px minmax(0,1fr) auto} [data-energy-simple=tile] [data-energy-heading]{display:contents} [data-energy-simple=tile] h2{font-size:14px;line-height:20px;font-weight:500}
-[data-energy-simple=tile] [data-energy-primary]{font-size:12px;line-height:16px;font-weight:400;letter-spacing:normal;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-energy-state-short]{display:none} [data-energy-simple=tile] button{position:relative;height:36px;min-height:36px;min-width:36px;padding:0 10px;border:0;border-radius:999px} [data-energy-simple=tile] button:after{content:'';position:absolute;inset:-4px}
+[data-energy-state-short]{display:none}
 [data-energy-simple=compact]{padding:12px 16px 16px;max-height:248px;overflow:hidden} [data-energy-values]{display:flex;align-items:baseline;gap:8px;min-width:0} [data-energy-cost]{font-size:20px;line-height:26px;font-weight:600;font-variant-numeric:tabular-nums} [data-energy-comparison]{margin-inline-start:auto;max-width:46%;font-size:12px;line-height:16px;text-align:end;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--secondary-text-color)}
 [data-energy-report-status] [data-energy-cost]{font-size:12px;line-height:16px;font-weight:400} [data-energy-report-status] [data-energy-comparison]{margin:0;max-width:none;text-align:start} [data-energy-secondary]{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;line-height:16px} [data-energy-zone-wrapper] p{font-size:12px;line-height:16px;margin:0 0 4px}
 [data-energy-zonebar]{position:relative;height:28px;overflow:hidden;border:1px solid var(--divider-color);border-radius:4px;background:var(--disabled-color,var(--secondary-background-color))} [data-energy-zonebar] span{position:absolute;bottom:0;box-sizing:border-box;border-inline-end:1px solid var(--ha-card-background,var(--card-background-color))}[data-energy-measurement=unknown]{height:100%;background:transparent!important;border:1px dashed var(--secondary-text-color)}[data-energy-zone-axis]{display:flex;justify-content:space-between;font-size:12px;line-height:16px;color:var(--secondary-text-color)} [data-energy-zone=cheap]{background:var(--energy-simple-cheap)} [data-energy-zone=expensive]{background:var(--energy-simple-expensive)} [data-energy-zone=mixed]{background:var(--info-color,var(--primary-color))} [data-energy-zone=unknown]{background:var(--disabled-color,var(--secondary-background-color))}
@@ -10157,9 +10154,6 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const reportStatusStyle = '[data-energy-report-status][data-energy-simple=compact] [data-energy-primary]{font-size:14px;line-height:20px}';
   const narrowSimpleStyle = `@container energy-simple-card (max-width:279px){
     [data-energy-state-long]{display:none} [data-energy-state-short]{display:inline}
-  }
-  @container energy-simple-card (max-width:219px){
-    [data-energy-simple=tile] button{display:none}
   }
   @container energy-simple-card (max-width:320px){
     [data-energy-values]{flex-wrap:wrap} [data-energy-comparison]{max-width:100%;flex-basis:100%;text-align:start;margin-inline-start:0}
@@ -10396,14 +10390,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       button.disabled = !available;
     }
   };
-  // 4.1.0 options on the 4.0 tile and compact surfaces. Defaults add no attributes.
+  // 4.1.0 options on the compact surface (the tile is drawn by the shared module since 4.1.1). Defaults add no attributes.
   const appearanceStyle = `[data-energy-simple][data-energy-appearance=pill]{--ha-card-border-radius:var(--ha-tools-card-radius,999px)}
 [data-energy-simple=compact][data-energy-appearance=pill]{--ha-card-border-radius:var(--ha-tools-card-radius,28px)}
 [data-energy-simple][data-energy-appearance=flat]{--ha-card-background:var(--ha-tools-card-background,transparent);--ha-card-border-width:0;--ha-card-box-shadow:none;background:var(--ha-tools-card-background,transparent);border:var(--ha-tools-card-border,none);box-shadow:none}
-[data-energy-hide~=icon] ha-icon{display:none} [data-energy-simple=tile][data-energy-hide~=icon]{grid-template-columns:minmax(0,1fr)} [data-energy-report-status][data-energy-simple=tile][data-energy-hide~=icon]{grid-template-columns:minmax(0,1fr) auto}
-[data-energy-hide~=name] h2{display:none} [data-energy-simple=tile][data-energy-hide~=state] [data-energy-primary],[data-energy-simple=compact][data-energy-hide~=state] [data-energy-primary-label]{display:none}
-@container energy-simple-card (max-width:140px){[data-energy-simple=tile]{column-gap:6px;padding:0 6px} [data-energy-simple=tile] [data-energy-primary],[data-energy-simple=tile] button{display:none}}
-@container energy-simple-card (max-width:90px){[data-energy-simple=tile]{grid-template-columns:minmax(0,1fr);justify-items:center} [data-energy-simple=tile] h2{display:none}}`;
+[data-energy-hide~=icon] ha-icon{display:none}
+[data-energy-hide~=name] h2{display:none} [data-energy-simple=compact][data-energy-hide~=state] [data-energy-primary-label]{display:none}`;
   const surfaceOptions = (section, layout) => {
     const set = (attribute, value) => { if (value) section.setAttribute(attribute,value); else if (section.hasAttribute(attribute)) section.removeAttribute(attribute); };
     set('data-energy-appearance',layout.appearance !== 'card' ? layout.appearance : '');
@@ -10425,7 +10417,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const buttonStyle = `:host{display:block;block-size:100%;min-width:0;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
 [data-energy-button]{block-size:100%}
 .hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
-@container (max-width:279px){.hat-l[data-variant=tile] [data-energy-long]{display:none}}
+@container (max-width:279px){.hat-l:is([data-variant=tile],[data-variant=button]) [data-energy-long]{display:none}}
 @container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
 .hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
   const renderButton = host => {

@@ -81,7 +81,7 @@ test('a narrow tile and button keep only the main value, never a cut line',async
  const f=await pair('ha-energy-insights');try{
   const css=[...f.t.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   assert.match(css,/@container \(max-width:140px\)\{\.hat-l \[data-energy-rest\]\{display:none\}\}/);
-  assert.match(css,/@container \(max-width:279px\)\{\.hat-l\[data-variant=tile\] \[data-energy-long\]\{display:none\}\}/);
+  assert.match(css,/@container \(max-width:279px\)\{\.hat-l:is\(\[data-variant=tile\],\[data-variant=button\]\) \[data-energy-long\]\{display:none\}\}/);
   const kept=value=>{const copy=value.cloneNode(true);copy.querySelectorAll('[data-energy-rest]').forEach(node=>node.remove());return copy.textContent;};
   // The button: today's energy from the entities; the cost is the part a 3-column card drops.
   assert.equal(f.b.querySelector('.hat-l-value').textContent,'12,4 kWh · 48,00 zł');assert.equal(kept(f.b.querySelector('.hat-l-value')),'12,4 kWh');
