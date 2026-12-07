@@ -7,6 +7,8 @@
 - The window keeps keyboard focus inside while it is open, leaves the dashboard behind it inert, and returns focus to the card even if the card refreshed meanwhile.
 - Tile now matches the Button and Bubble Card's button: the same icon circle, name and state sizes, state colour on the icon and the theme's button shadow. It shows the tariff zone and when the next cheap period starts; a narrow Tile shows only the zone, never cut.
 - Household members (users who are not administrators) read the saved tariff as a plain list instead of a form with disabled fields. Tariff editing, tariff templates and the Energy dashboard configuration are left out for them; saved versions stay readable. The cards make no administrator requests for them.
+- Energy Email asks for the report status only when your account may read reports. Household members without that access no longer trigger a report request: their Energy Email cards stay calm and read-only, with no error, and show "Reports are for the administrator" where there is no other source. Administrators see the status as before.
+- On a half-width phone the Energy Email button and tile drop the word before the next report date, so the date and time are never cut.
 - In the visual editor, **Open destination** now offers **Window over the dashboard** instead of **Full card**.
 - Cards without a size (`variant`) look exactly as in 4.1.0.
 

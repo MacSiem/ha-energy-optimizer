@@ -38,6 +38,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   let enabled = false, identity = null, generation = 0, revision = 0, activation = null, unsubscribe = null;
   let raw = null, pending = false, scheduled = false, snapshot = null, status = 'idle', expiry = null;
   let capabilities = null, pendingCapabilities = false, actionWaiter = null;
+  // 4.1.1: an account that is not an administrator reads its grant first and asks for the
+  // status only with visible+read on the report feature. null = not read yet; 'legacy' = a
+  // backend without feature_capabilities (4.1.0 behaviour: the status read decides).
+  let grant = null;
+  const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
+  const needsGrant = () => card._hass?.user?.is_admin !== true;
   const wantsAction = () => { try { return wantsExecute() === true; } catch (_) { return false; } };
   const settleAction = allowed => { const waiter = actionWaiter; actionWaiter = null; waiter?.resolve(allowed); };
   const emit = () => { try { onChange(); } catch (_) { /* UI failures cannot release a wire. */ } };
@@ -47,7 +53,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   const same = (a,b) => a && b && a.every((value,index) => value === b[index]);
   const reset = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null; pendingCapabilities = false;
+    settleAction(false); capabilities = null; pendingCapabilities = false; grant = null;
     generation++; revision++; enabled = false; identity = null; activation = null; pending = false; snapshot = null; status = 'idle';
     const dispose = unsubscribe; unsubscribe = null; try { dispose?.(); } catch (_) {}
     // raw intentionally survives every authority change, stop, timeout and remount.
@@ -63,7 +69,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   };
   const invalidate = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null;
+    settleAction(false); capabilities = null; if (grant !== 'legacy') grant = null;
     revision++; snapshot = null; pending = enabled && active(); pendingCapabilities = pending && wantsAction(); status = pending ? 'loading' : 'idle'; emit(); queue();
   };
   const failure = error => error?.code === 'unauthorized' || error?.code === 'not_allowed' ? 'denied' : error?.code === 'unknown_command' ? 'unsupported' : 'unavailable';
@@ -94,7 +100,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     if ((!pending && !pendingCapabilities) || !enabled || !unsubscribe || raw || guard.occupied() || !active()) return;
     let key,token;
     try { key = source(); token = guard.snapshot(); } catch (_) { reset(); status = 'unavailable'; emit(); return; }
-    const kind = pending ? 'status' : 'capabilities';
+    const kind = pending ? (needsGrant() && grant === null ? 'grant' : 'status') : 'capabilities';
     if (kind === 'capabilities' && !wantsAction()) { pendingCapabilities = false; settleAction(false); return; }
     const task = {generation,revision,key,token,kind,settled:false,publicDone:false,startedAt:performance.now()};
     if (!controlCurrent(task)) return;
@@ -106,6 +112,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     catch (error) { request = Promise.reject(error); }
     Promise.resolve(request).then(value => {
       if (!current(task)) return;
+      if (kind === 'grant') {
+        const read = value?.status === 'ready' && object(value.capabilities?.[feature]) ? value.capabilities[feature] : null;
+        if (read?.visible === true && read?.read === true) { grant = 'read'; return; }
+        // No grant: no status read, a quiet read-only state instead of an error.
+        grant = 'none'; pending = false; pendingCapabilities = false; settleAction(false); snapshot = null; status = 'not_permitted'; emit(); return;
+      }
       if (kind === 'capabilities') {
         const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
         const grant = value?.capabilities?.[feature];
@@ -130,7 +142,8 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
       emit();
     }).catch(error => {
       if (current(task)) {
-        if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
+        if (kind === 'grant') { if (error?.code === 'unknown_command') grant = 'legacy'; else if (error?.code !== 'wire_occupied') { pending = false; snapshot = null; status = failure(error); } }
+        else if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
         else { snapshot = null; status = failure(error); if (error?.code === 'wire_occupied') pending = true; }
         emit();
       }

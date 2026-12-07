@@ -663,7 +663,7 @@ class HaEnergyOptimizer extends HTMLElement {
   }
   _getTariffHostV3() {
     if (this._tariffHostController) return this._tariffHostController;
-    // HA_TARIFF_V3_START sha256=60b2cd113db38dbbe102cbbe428ea912d03e1bd8fbd485875e6d1adffeb73c27
+    // HA_TARIFF_V3_START sha256=f976a6d8e42daaec13c59078575b0e972c571d64289fe81355305302f1cb0f30
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -1951,6 +1951,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   let enabled = false, identity = null, generation = 0, revision = 0, activation = null, unsubscribe = null;
   let raw = null, pending = false, scheduled = false, snapshot = null, status = 'idle', expiry = null;
   let capabilities = null, pendingCapabilities = false, actionWaiter = null;
+  // 4.1.1: an account that is not an administrator reads its grant first and asks for the
+  // status only with visible+read on the report feature. null = not read yet; 'legacy' = a
+  // backend without feature_capabilities (4.1.0 behaviour: the status read decides).
+  let grant = null;
+  const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
+  const needsGrant = () => card._hass?.user?.is_admin !== true;
   const wantsAction = () => { try { return wantsExecute() === true; } catch (_) { return false; } };
   const settleAction = allowed => { const waiter = actionWaiter; actionWaiter = null; waiter?.resolve(allowed); };
   const emit = () => { try { onChange(); } catch (_) { /* UI failures cannot release a wire. */ } };
@@ -1960,7 +1966,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   const same = (a,b) => a && b && a.every((value,index) => value === b[index]);
   const reset = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null; pendingCapabilities = false;
+    settleAction(false); capabilities = null; pendingCapabilities = false; grant = null;
     generation++; revision++; enabled = false; identity = null; activation = null; pending = false; snapshot = null; status = 'idle';
     const dispose = unsubscribe; unsubscribe = null; try { dispose?.(); } catch (_) {}
     // raw intentionally survives every authority change, stop, timeout and remount.
@@ -1976,7 +1982,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   };
   const invalidate = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null;
+    settleAction(false); capabilities = null; if (grant !== 'legacy') grant = null;
     revision++; snapshot = null; pending = enabled && active(); pendingCapabilities = pending && wantsAction(); status = pending ? 'loading' : 'idle'; emit(); queue();
   };
   const failure = error => error?.code === 'unauthorized' || error?.code === 'not_allowed' ? 'denied' : error?.code === 'unknown_command' ? 'unsupported' : 'unavailable';
@@ -2007,7 +2013,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     if ((!pending && !pendingCapabilities) || !enabled || !unsubscribe || raw || guard.occupied() || !active()) return;
     let key,token;
     try { key = source(); token = guard.snapshot(); } catch (_) { reset(); status = 'unavailable'; emit(); return; }
-    const kind = pending ? 'status' : 'capabilities';
+    const kind = pending ? (needsGrant() && grant === null ? 'grant' : 'status') : 'capabilities';
     if (kind === 'capabilities' && !wantsAction()) { pendingCapabilities = false; settleAction(false); return; }
     const task = {generation,revision,key,token,kind,settled:false,publicDone:false,startedAt:performance.now()};
     if (!controlCurrent(task)) return;
@@ -2019,6 +2025,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     catch (error) { request = Promise.reject(error); }
     Promise.resolve(request).then(value => {
       if (!current(task)) return;
+      if (kind === 'grant') {
+        const read = value?.status === 'ready' && object(value.capabilities?.[feature]) ? value.capabilities[feature] : null;
+        if (read?.visible === true && read?.read === true) { grant = 'read'; return; }
+        // No grant: no status read, a quiet read-only state instead of an error.
+        grant = 'none'; pending = false; pendingCapabilities = false; settleAction(false); snapshot = null; status = 'not_permitted'; emit(); return;
+      }
       if (kind === 'capabilities') {
         const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
         const grant = value?.capabilities?.[feature];
@@ -2043,7 +2055,8 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
       emit();
     }).catch(error => {
       if (current(task)) {
-        if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
+        if (kind === 'grant') { if (error?.code === 'unknown_command') grant = 'legacy'; else if (error?.code !== 'wire_occupied') { pending = false; snapshot = null; status = failure(error); } }
+        else if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
         else { snapshot = null; status = failure(error); if (error?.code === 'wire_occupied') pending = true; }
         emit();
       }
@@ -8442,6 +8455,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
+      // 4.1.1: no grant for the report status (household): no read was made; a calm read-only line.
+      if (report?.status === 'not_permitted') return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Reports are for the administrator','Raporty dostępne dla administratora'), secondary:'', state:'idle', actions:[]};
     }
     const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
     const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
@@ -8937,7 +8952,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
-    const nextReport = report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
+    const quiet = email && reportState?.status === 'not_permitted';
+    const nextReport = quiet ? t(host,'Reports are for the administrator','Raporty dostępne dla administratora') : report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
     const attempt = report?.history_state === 'ready' ? report.last_attempt : null;
     const lastAttempt = attempt ? format.dateTime(attempt.timestamp) || unknown : unknown;
     const outcomes = {
@@ -9024,7 +9040,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
+    primary.title = email ? quiet ? nextReport : `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -9032,7 +9048,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const tariffLabel=typeof activeTariff==='string' && activeTariff.trim() ? activeTariff : unknown;
       primaryLabel.textContent = email ? t(host,'Scheduled report','Zaplanowany raport') : analysis?.period?.end ? `${t(host,'Through','Do')} ${format.clock(analysis.period.end) || unknown} · ${nativeReady?t(host,'Home Assistant Energy','Home Assistant Energy'):t(host,'Tariff','Taryfa')+' '+tariffLabel}` : unknown;
       primaryLabel.title=primaryLabel.textContent;
-      section.querySelector('[data-energy-cost]').textContent = email ? `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
+      section.querySelector('[data-energy-cost]').textContent = email ? quiet ? '' : `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
       const costLine = section.querySelector('[data-energy-cost]');
       if (!email && money !== unknown) {
         const currency = bookReady ? total.currency : native.currency;
@@ -9818,7 +9834,7 @@ createFormatUi.forHass = hass => {
     }
     _getTariffHostV3() {
       if (this._tariffHostController) return this._tariffHostController;
-      // HA_TARIFF_V3_START sha256=60b2cd113db38dbbe102cbbe428ea912d03e1bd8fbd485875e6d1adffeb73c27
+      // HA_TARIFF_V3_START sha256=f976a6d8e42daaec13c59078575b0e972c571d64289fe81355305302f1cb0f30
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -11106,6 +11122,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   let enabled = false, identity = null, generation = 0, revision = 0, activation = null, unsubscribe = null;
   let raw = null, pending = false, scheduled = false, snapshot = null, status = 'idle', expiry = null;
   let capabilities = null, pendingCapabilities = false, actionWaiter = null;
+  // 4.1.1: an account that is not an administrator reads its grant first and asks for the
+  // status only with visible+read on the report feature. null = not read yet; 'legacy' = a
+  // backend without feature_capabilities (4.1.0 behaviour: the status read decides).
+  let grant = null;
+  const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
+  const needsGrant = () => card._hass?.user?.is_admin !== true;
   const wantsAction = () => { try { return wantsExecute() === true; } catch (_) { return false; } };
   const settleAction = allowed => { const waiter = actionWaiter; actionWaiter = null; waiter?.resolve(allowed); };
   const emit = () => { try { onChange(); } catch (_) { /* UI failures cannot release a wire. */ } };
@@ -11115,7 +11137,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   const same = (a,b) => a && b && a.every((value,index) => value === b[index]);
   const reset = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null; pendingCapabilities = false;
+    settleAction(false); capabilities = null; pendingCapabilities = false; grant = null;
     generation++; revision++; enabled = false; identity = null; activation = null; pending = false; snapshot = null; status = 'idle';
     const dispose = unsubscribe; unsubscribe = null; try { dispose?.(); } catch (_) {}
     // raw intentionally survives every authority change, stop, timeout and remount.
@@ -11131,7 +11153,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   };
   const invalidate = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null;
+    settleAction(false); capabilities = null; if (grant !== 'legacy') grant = null;
     revision++; snapshot = null; pending = enabled && active(); pendingCapabilities = pending && wantsAction(); status = pending ? 'loading' : 'idle'; emit(); queue();
   };
   const failure = error => error?.code === 'unauthorized' || error?.code === 'not_allowed' ? 'denied' : error?.code === 'unknown_command' ? 'unsupported' : 'unavailable';
@@ -11162,7 +11184,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     if ((!pending && !pendingCapabilities) || !enabled || !unsubscribe || raw || guard.occupied() || !active()) return;
     let key,token;
     try { key = source(); token = guard.snapshot(); } catch (_) { reset(); status = 'unavailable'; emit(); return; }
-    const kind = pending ? 'status' : 'capabilities';
+    const kind = pending ? (needsGrant() && grant === null ? 'grant' : 'status') : 'capabilities';
     if (kind === 'capabilities' && !wantsAction()) { pendingCapabilities = false; settleAction(false); return; }
     const task = {generation,revision,key,token,kind,settled:false,publicDone:false,startedAt:performance.now()};
     if (!controlCurrent(task)) return;
@@ -11174,6 +11196,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     catch (error) { request = Promise.reject(error); }
     Promise.resolve(request).then(value => {
       if (!current(task)) return;
+      if (kind === 'grant') {
+        const read = value?.status === 'ready' && object(value.capabilities?.[feature]) ? value.capabilities[feature] : null;
+        if (read?.visible === true && read?.read === true) { grant = 'read'; return; }
+        // No grant: no status read, a quiet read-only state instead of an error.
+        grant = 'none'; pending = false; pendingCapabilities = false; settleAction(false); snapshot = null; status = 'not_permitted'; emit(); return;
+      }
       if (kind === 'capabilities') {
         const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
         const grant = value?.capabilities?.[feature];
@@ -11198,7 +11226,8 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
       emit();
     }).catch(error => {
       if (current(task)) {
-        if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
+        if (kind === 'grant') { if (error?.code === 'unknown_command') grant = 'legacy'; else if (error?.code !== 'wire_occupied') { pending = false; snapshot = null; status = failure(error); } }
+        else if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
         else { snapshot = null; status = failure(error); if (error?.code === 'wire_occupied') pending = true; }
         emit();
       }
@@ -16265,6 +16294,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
+      // 4.1.1: no grant for the report status (household): no read was made; a calm read-only line.
+      if (report?.status === 'not_permitted') return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Reports are for the administrator','Raporty dostępne dla administratora'), secondary:'', state:'idle', actions:[]};
     }
     const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
     const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
@@ -16760,7 +16791,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
-    const nextReport = report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
+    const quiet = email && reportState?.status === 'not_permitted';
+    const nextReport = quiet ? t(host,'Reports are for the administrator','Raporty dostępne dla administratora') : report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
     const attempt = report?.history_state === 'ready' ? report.last_attempt : null;
     const lastAttempt = attempt ? format.dateTime(attempt.timestamp) || unknown : unknown;
     const outcomes = {
@@ -16847,7 +16879,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
+    primary.title = email ? quiet ? nextReport : `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -16855,7 +16887,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const tariffLabel=typeof activeTariff==='string' && activeTariff.trim() ? activeTariff : unknown;
       primaryLabel.textContent = email ? t(host,'Scheduled report','Zaplanowany raport') : analysis?.period?.end ? `${t(host,'Through','Do')} ${format.clock(analysis.period.end) || unknown} · ${nativeReady?t(host,'Home Assistant Energy','Home Assistant Energy'):t(host,'Tariff','Taryfa')+' '+tariffLabel}` : unknown;
       primaryLabel.title=primaryLabel.textContent;
-      section.querySelector('[data-energy-cost]').textContent = email ? `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
+      section.querySelector('[data-energy-cost]').textContent = email ? quiet ? '' : `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
       const costLine = section.querySelector('[data-energy-cost]');
       if (!email && money !== unknown) {
         const currency = bookReady ? total.currency : native.currency;
@@ -18724,7 +18756,7 @@ function createFeatureAccessV53({card, guard}) {
     }
     _getTariffHostV3() {
       if (this._tariffHostController) return this._tariffHostController;
-      // HA_TARIFF_V3_START sha256=60b2cd113db38dbbe102cbbe428ea912d03e1bd8fbd485875e6d1adffeb73c27
+      // HA_TARIFF_V3_START sha256=f976a6d8e42daaec13c59078575b0e972c571d64289fe81355305302f1cb0f30
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -20012,6 +20044,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   let enabled = false, identity = null, generation = 0, revision = 0, activation = null, unsubscribe = null;
   let raw = null, pending = false, scheduled = false, snapshot = null, status = 'idle', expiry = null;
   let capabilities = null, pendingCapabilities = false, actionWaiter = null;
+  // 4.1.1: an account that is not an administrator reads its grant first and asks for the
+  // status only with visible+read on the report feature. null = not read yet; 'legacy' = a
+  // backend without feature_capabilities (4.1.0 behaviour: the status read decides).
+  let grant = null;
+  const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
+  const needsGrant = () => card._hass?.user?.is_admin !== true;
   const wantsAction = () => { try { return wantsExecute() === true; } catch (_) { return false; } };
   const settleAction = allowed => { const waiter = actionWaiter; actionWaiter = null; waiter?.resolve(allowed); };
   const emit = () => { try { onChange(); } catch (_) { /* UI failures cannot release a wire. */ } };
@@ -20021,7 +20059,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   const same = (a,b) => a && b && a.every((value,index) => value === b[index]);
   const reset = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null; pendingCapabilities = false;
+    settleAction(false); capabilities = null; pendingCapabilities = false; grant = null;
     generation++; revision++; enabled = false; identity = null; activation = null; pending = false; snapshot = null; status = 'idle';
     const dispose = unsubscribe; unsubscribe = null; try { dispose?.(); } catch (_) {}
     // raw intentionally survives every authority change, stop, timeout and remount.
@@ -20037,7 +20075,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
   };
   const invalidate = () => {
     clearTimeout(expiry); expiry = null;
-    settleAction(false); capabilities = null;
+    settleAction(false); capabilities = null; if (grant !== 'legacy') grant = null;
     revision++; snapshot = null; pending = enabled && active(); pendingCapabilities = pending && wantsAction(); status = pending ? 'loading' : 'idle'; emit(); queue();
   };
   const failure = error => error?.code === 'unauthorized' || error?.code === 'not_allowed' ? 'denied' : error?.code === 'unknown_command' ? 'unsupported' : 'unavailable';
@@ -20068,7 +20106,7 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     if ((!pending && !pendingCapabilities) || !enabled || !unsubscribe || raw || guard.occupied() || !active()) return;
     let key,token;
     try { key = source(); token = guard.snapshot(); } catch (_) { reset(); status = 'unavailable'; emit(); return; }
-    const kind = pending ? 'status' : 'capabilities';
+    const kind = pending ? (needsGrant() && grant === null ? 'grant' : 'status') : 'capabilities';
     if (kind === 'capabilities' && !wantsAction()) { pendingCapabilities = false; settleAction(false); return; }
     const task = {generation,revision,key,token,kind,settled:false,publicDone:false,startedAt:performance.now()};
     if (!controlCurrent(task)) return;
@@ -20080,6 +20118,12 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
     catch (error) { request = Promise.reject(error); }
     Promise.resolve(request).then(value => {
       if (!current(task)) return;
+      if (kind === 'grant') {
+        const read = value?.status === 'ready' && object(value.capabilities?.[feature]) ? value.capabilities[feature] : null;
+        if (read?.visible === true && read?.read === true) { grant = 'read'; return; }
+        // No grant: no status read, a quiet read-only state instead of an error.
+        grant = 'none'; pending = false; pendingCapabilities = false; settleAction(false); snapshot = null; status = 'not_permitted'; emit(); return;
+      }
       if (kind === 'capabilities') {
         const feature = purpose === 'energy_report' ? 'energy_reports' : 'log_reports';
         const grant = value?.capabilities?.[feature];
@@ -20104,7 +20148,8 @@ function createReportStatusV53({card,guard,purpose,getSourceKey = () => guard.sn
       emit();
     }).catch(error => {
       if (current(task)) {
-        if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
+        if (kind === 'grant') { if (error?.code === 'unknown_command') grant = 'legacy'; else if (error?.code !== 'wire_occupied') { pending = false; snapshot = null; status = failure(error); } }
+        else if (kind === 'capabilities') { capabilities = null; settleAction(false); if (error?.code === 'wire_occupied') pendingCapabilities = true; }
         else { snapshot = null; status = failure(error); if (error?.code === 'wire_occupied') pending = true; }
         emit();
       }
@@ -26342,6 +26387,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
+      // 4.1.1: no grant for the report status (household): no read was made; a calm read-only line.
+      if (report?.status === 'not_permitted') return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Reports are for the administrator','Raporty dostępne dla administratora'), secondary:'', state:'idle', actions:[]};
     }
     const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
     const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
@@ -26837,7 +26884,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
-    const nextReport = report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
+    const quiet = email && reportState?.status === 'not_permitted';
+    const nextReport = quiet ? t(host,'Reports are for the administrator','Raporty dostępne dla administratora') : report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
     const attempt = report?.history_state === 'ready' ? report.last_attempt : null;
     const lastAttempt = attempt ? format.dateTime(attempt.timestamp) || unknown : unknown;
     const outcomes = {
@@ -26924,7 +26972,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
+    primary.title = email ? quiet ? nextReport : `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -26932,7 +26980,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const tariffLabel=typeof activeTariff==='string' && activeTariff.trim() ? activeTariff : unknown;
       primaryLabel.textContent = email ? t(host,'Scheduled report','Zaplanowany raport') : analysis?.period?.end ? `${t(host,'Through','Do')} ${format.clock(analysis.period.end) || unknown} · ${nativeReady?t(host,'Home Assistant Energy','Home Assistant Energy'):t(host,'Tariff','Taryfa')+' '+tariffLabel}` : unknown;
       primaryLabel.title=primaryLabel.textContent;
-      section.querySelector('[data-energy-cost]').textContent = email ? `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
+      section.querySelector('[data-energy-cost]').textContent = email ? quiet ? '' : `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
       const costLine = section.querySelector('[data-energy-cost]');
       if (!email && money !== unknown) {
         const currency = bookReady ? total.currency : native.currency;

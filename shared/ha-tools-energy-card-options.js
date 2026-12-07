@@ -136,6 +136,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
+      // 4.1.1: no grant for the report status (household): no read was made; a calm read-only line.
+      if (report?.status === 'not_permitted') return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Reports are for the administrator','Raporty dostępne dla administratora'), secondary:'', state:'idle', actions:[]};
     }
     const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
     const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
@@ -631,7 +633,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
-    const nextReport = report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
+    const quiet = email && reportState?.status === 'not_permitted';
+    const nextReport = quiet ? t(host,'Reports are for the administrator','Raporty dostępne dla administratora') : report?.schedule_state === 'enabled' && report.next_report_at ? format.dateTime(report.next_report_at) || unknown : unknown;
     const attempt = report?.history_state === 'ready' ? report.last_attempt : null;
     const lastAttempt = attempt ? format.dateTime(attempt.timestamp) || unknown : unknown;
     const outcomes = {
@@ -718,7 +721,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
+    primary.title = email ? quiet ? nextReport : `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -726,7 +729,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const tariffLabel=typeof activeTariff==='string' && activeTariff.trim() ? activeTariff : unknown;
       primaryLabel.textContent = email ? t(host,'Scheduled report','Zaplanowany raport') : analysis?.period?.end ? `${t(host,'Through','Do')} ${format.clock(analysis.period.end) || unknown} · ${nativeReady?t(host,'Home Assistant Energy','Home Assistant Energy'):t(host,'Tariff','Taryfa')+' '+tariffLabel}` : unknown;
       primaryLabel.title=primaryLabel.textContent;
-      section.querySelector('[data-energy-cost]').textContent = email ? `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
+      section.querySelector('[data-energy-cost]').textContent = email ? quiet ? '' : `${t(host,'Last attempt','Ostatnia próba')}: ${lastAttempt}` : money;
       const costLine = section.querySelector('[data-energy-cost]');
       if (!email && money !== unknown) {
         const currency = bookReady ? total.currency : native.currency;

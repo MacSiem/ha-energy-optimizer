@@ -8,7 +8,7 @@ const clone=x=>JSON.parse(JSON.stringify(x)),names=['ha-energy-optimizer','ha-en
 const tick=async()=>{for(let i=0;i<16;i++)await new Promise(resolve=>setImmediate(resolve));};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 function setup(name,{config,manualAck=false,ackError=null,reply=()=>clone(producer),tariffError=null,language='en'}={}){
- const errors=[],unexpected=[],requests=[],subscriptions=[],services=[],network=[];
+ const errors=[],unexpected=[],requests=[],grantRequests=[],subscriptions=[],services=[],network=[];
  const vc=new VirtualConsole();vc.on('error',(...a)=>errors.push(a.join(' ')));vc.on('jsdomError',e=>{if(e.type!=='css parsing'&&!e.message.includes('CSS stylesheet'))errors.push(e.message);});
  const dom=new JSDOM('<body></body>',{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost/',virtualConsole:vc}),w=dom.window,NativeDate=w.Date;
  w.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:['2026-10-11T12:34:00Z']));}static now(){return NativeDate.parse('2026-10-11T12:34:00Z');}};
@@ -42,6 +42,8 @@ function setup(name,{config,manualAck=false,ackError=null,reply=()=>clone(produc
  let hass={user:{id:'reader',is_active:true,is_admin:false,groups:[],group_ids:[]},connected:true,connection,
   config:{time_zone:producer.period.timezone,currency:'EUR'},language,locale:{language,time_zone:'server',time_format:'24'},states:{},services:{},
   callWS:async q=>{
+   // 4.1.1: a household account reads its grant first; this older backend has no such command, so the status read decides as in 4.1.0.
+   if(q.type==='ha_tools_email/feature_capabilities'){grantRequests.push(clone(q));throw {code:'unknown_command'};}
    requests.push(clone(q));
    if(q.type==='ha_tools_email/get_report_status' && q.purpose==='energy_report')throw {code:'unknown_command'};
    if(q.type==='ha_tools_email/energy_analysis'){
@@ -52,7 +54,7 @@ function setup(name,{config,manualAck=false,ackError=null,reply=()=>clone(produc
    if(q.type==='ha_tools_email/energy_price_queries')return price(q);
    unexpected.push(q);throw {code:'unknown_command'};
   },callService(...a){services.push(a);throw Error('write forbidden');}};
- const api={w,card,C,requests,subscriptions,errors,unexpected,get hass(){return hass;},get maxRaw(){return maxRaw;},get unsubs(){return unsubs;},set reply(fn){currentReply=fn;},
+ const api={w,card,C,requests,grantRequests,subscriptions,errors,unexpected,get hass(){return hass;},get maxRaw(){return maxRaw;},get unsubs(){return unsubs;},set reply(fn){currentReply=fn;},
   async mount(){w.document.body.append(card);card.hass=hass;await tick();},
   update(next){hass=next;card.hass=hass;},
   ack(index=0){subscriptions[index].active=true;subscriptions[index].confirm();},

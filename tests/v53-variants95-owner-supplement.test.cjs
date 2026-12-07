@@ -22,7 +22,7 @@ function elapsed(){
  return d;
 }
 function setup(name,{reply=()=>clone(producer),manualAck=false,language='en'}={}){
- const errors=[],calls=[],subscriptions=[],unexpected=[];
+ const errors=[],calls=[],grantCalls=[],subscriptions=[],unexpected=[];
  const vc=new VirtualConsole();vc.on('error',(...a)=>errors.push(a.join(' ')));vc.on('jsdomError',e=>{if(e.type!=='css parsing'&&!e.message.includes('CSS stylesheet'))errors.push(e.message);});
  const dom=new JSDOM('<body></body>',{url:'http://localhost/',runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc}),w=dom.window;
  w.ResizeObserver=class{observe(){}disconnect(){}};w.fetch=()=>{throw Error('network forbidden');};w.HTMLCanvasElement.prototype.getContext=()=>({});
@@ -39,7 +39,7 @@ function setup(name,{reply=()=>clone(producer),manualAck=false,language='en'}={}
   row.confirm=()=>{row.active=true;ack.resolve(()=>{row.active=false;});};if(!manualAck)row.confirm();return ack.promise;
  };
  let hass={user:{id:'reader',is_active:true,is_admin:false},connection,connected:true,config:{time_zone:producer.period.timezone,currency:'EUR'},locale:{language,time_zone:'server',time_format:'24'},language,states:{},services:{},
-  callWS:async q=>{calls.push(clone(q));if(q.type==='ha_tools_email/get_report_status' && q.purpose==='energy_report')throw {code:'unknown_command'};if(q.type==='ha_tools_email/energy_analysis'){raw++;maxRaw=Math.max(maxRaw,raw);try{return await current(q);}finally{raw--;}}unexpected.push(q);throw {code:'unexpected_command'};},callService(){throw Error('service forbidden');}};
+  callWS:async q=>{if(q.type==='ha_tools_email/feature_capabilities'){grantCalls.push(clone(q));throw {code:'unknown_command'};}calls.push(clone(q));if(q.type==='ha_tools_email/get_report_status' && q.purpose==='energy_report')throw {code:'unknown_command'};if(q.type==='ha_tools_email/energy_analysis'){raw++;maxRaw=Math.max(maxRaw,raw);try{return await current(q);}finally{raw--;}}unexpected.push(q);throw {code:'unexpected_command'};},callService(){throw Error('service forbidden');}};
  return {w,card,calls,errors,subscriptions,get hass(){return hass;},get maxRaw(){return maxRaw;},set reply(fn){current=fn;},async mount(){w.document.body.append(card);card.hass=hass;await tick();},update(next){hass=next;card.hass=hass;},ack(){subscriptions.at(-1).confirm();},signal(){subscriptions.filter(s=>s.active).at(-1)?.callback({data:{registry_revision:42}});},quiet(){assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);},close(){card.remove();card._tariffConsumerUnsubscribeV3?.();card._tariffHostController?.guard.dispose();w.close();}};
 }
 for(const name of names){
