@@ -2,6 +2,9 @@
 // Render of cards configured without `variant` (the earlier layout), used to
 // prove a release leaves them unchanged. `node tests/helpers/no-variant-render.cjs
 // <bundle.js> <out.json>` writes the golden file from a given bundle.
+// The golden file was written in Europe/Warsaw; local dates and times in the
+// render follow the process time zone, so pin it before any date is formatted.
+process.env.TZ='Europe/Warsaw';
 const fs=require('node:fs'),path=require('node:path');
 const {JSDOM,VirtualConsole}=require('jsdom');
 const FIXTURES=path.join(__dirname,'../fixtures');
