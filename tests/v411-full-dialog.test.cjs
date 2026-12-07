@@ -89,12 +89,13 @@ test('tap_target keeps its meaning on tile and compact: energy, navigate and mor
 
 test('the section and period chosen in the dialog carry back to the small card and seed the next dialog',async()=>{
  const f=await setup('ha-energy-optimizer',{variant:'tile'});try{
-  f.card._build1SectionV53='costs';f.card._build1SelectionV53={period:'month',mode:'full'};
+  f.card._build1SectionV53='costs';f.card._build1SelectionV53={period:'day',mode:'full'};
   f.opener().click();await settle();
   const inner=f.dialog().card;
-  assert.equal(inner._build1SectionV53,'costs');assert.deepEqual(JSON.parse(JSON.stringify(inner._build1SelectionV53)),{period:'month',mode:'full'});
+  assert.equal(inner._build1SectionV53,'costs');assert.deepEqual(JSON.parse(JSON.stringify(inner._build1SelectionV53)),{period:'day',mode:'full'});
   assert.ok(f.calls.includes('ha_tools_email/energy_report'));
-  inner.shadowRoot.querySelector('[data-energy-build1="section"][data-value="breakdown"]').click();
+  const breakdown=inner.shadowRoot.querySelector('nav [data-energy-build1="section"][data-value="breakdown"]');assert.equal(breakdown.hidden,false,'the section tab is offered');
+  breakdown.click();
   inner.shadowRoot.querySelector('[data-energy-build1="period"][data-value="week"]').click();await settle();
   f.dialog().close();await settle();
   assert.equal(f.card._build1SectionV53,'breakdown');assert.equal(f.card._build1SelectionV53.period,'week');

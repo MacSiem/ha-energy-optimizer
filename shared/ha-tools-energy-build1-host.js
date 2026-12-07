@@ -158,13 +158,17 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       for(const b of root.querySelectorAll('[data-energy-build1]')){
         const action=b.dataset.energyBuild1;
         if(!implemented.has(action)){b.disabled=true;b.title=text(card,'This action is not connected in this version.','Ta akcja nie jest podłączona w tej wersji.');}
-        if(['tariff-edit','tariff-template'].includes(action))b.disabled=s.capabilities?.energy_tariff?.execute!==true;
-        if(action==='tariff-history')b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;
+        // 4.1.1: actions an account cannot use are left out (not shown disabled); the shown grant keeps them steady during a re-read.
+        if(['tariff-edit','tariff-template'].includes(action)){b.hidden=grants?.energy_tariff?.execute!==true;b.disabled=s.capabilities?.energy_tariff?.execute!==true;}
+        if(action==='tariff-history'){b.hidden=grants?.energy_tariff?.visible!==true||grants?.energy_tariff?.read!==true;b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;}
+        // Configuring Energy is an administrator page.
+        if(action==='configure-energy')b.hidden=card._hass?.user?.is_admin!==true;
         if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
-        b.onclick=()=>{if(!b.disabled&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
+        b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
+      for(const group of root.querySelectorAll('.hat-acts'))group.hidden=[...group.children].every(child=>child.hidden);
       if(replaced&&memory.focus&&(!root.activeElement||root.activeElement===focused)){
         const hint=memory.focus;let target;
         if(hint.action)target=[...panel.querySelectorAll('[data-energy-build1]')].find(b=>b.dataset.energyBuild1===hint.action&&b.dataset.value===hint.value);
@@ -201,7 +205,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='preview-theme'){card._build1ThemeV53=value;paint(card);}
     else if(action==='more'){card._build1OverflowV53=!card._build1OverflowV53;paint(card);}
     else if(['tariff-edit','tariff-history','tariff-template'].includes(action)){const grant=s.capabilities?.energy_tariff;if(grant?.visible!==true||grant?.read!==true||action!=='tariff-history'&&grant.execute!==true)return;card._tariffSettingsOpen=true;paint(card);await card._getTariffHostV3().openProfile(action==='tariff-history'?'history':action==='tariff-template'?'templates':'edit');}
-    else if(action==='configure-energy'){history.pushState(null,'','/energy');window.dispatchEvent(new CustomEvent('location-changed'));}
+    else if(action==='configure-energy'){if(card._hass?.user?.is_admin!==true)return;history.pushState(null,'','/energy');window.dispatchEvent(new CustomEvent('location-changed'));}
   }
   // Keep native rendering and forms during negotiation, but start only the
   // selected protocol's automatic Recorder reads. Three eager legacy mail

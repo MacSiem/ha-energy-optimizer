@@ -104,8 +104,9 @@ for (const type of ['ha-energy-optimizer', 'ha-energy-insights', 'ha-energy-emai
       card._config.show_support = false; card._schedule = () => {}; card._render();
       const details = card.shadowRoot.querySelector('[data-tariff-details]'); assert.ok(details);
       details.open = true; details.dispatchEvent(new dom.window.Event('toggle'));
-      const currency = card.shadowRoot.querySelector('[data-path="currency"]'); assert.ok(currency);
-      assert.equal(currency.value, 'CHF'); assert.equal(currency.disabled, true);
+      const read = card.shadowRoot.querySelector('[data-tariff-read]'); assert.ok(read);
+      assert.match(read.textContent, /CHF/); assert.equal(card.shadowRoot.querySelector('[data-path]'), null);
+      assert.equal(card.shadowRoot.querySelector('.ht-tariff-v3 :is(input,select,textarea):disabled'), null);
       assert.equal(card.shadowRoot.querySelector('[data-action="save"]'), null); assert.equal(calls.length, 0);
     } finally { dom.window.close(); }
   });
@@ -174,8 +175,13 @@ for (const admin of [true, false]) test(`an unedited editor opened before the sh
     details.open = true; details.dispatchEvent(new dom.window.Event('toggle'));
     resolve({ profile: profile(), revision: 3, updated_at: '2026-10-12T10:00:00Z' }); await pending;
     card._render();
-    assert.equal(card.shadowRoot.querySelector('[data-path="currency"]').value, 'CHF');
-    assert.equal(card.shadowRoot.querySelector('[data-path="zones.0.energyRate"]').value, '1');
+    if (admin) {
+      assert.equal(card.shadowRoot.querySelector('[data-path="currency"]').value, 'CHF');
+      assert.equal(card.shadowRoot.querySelector('[data-path="zones.0.energyRate"]').value, '1');
+    } else {
+      const read = card.shadowRoot.querySelector('[data-tariff-read]').parentElement.textContent;
+      assert.match(read, /CHF/); assert.match(read, /: 1 \/ /); assert.equal(card.shadowRoot.querySelector('[data-path]'), null);
+    }
     assert.equal(card.shadowRoot.querySelector('[data-action="save"]') === null, !admin);
   } finally { dom.window.close(); }
 });

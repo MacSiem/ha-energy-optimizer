@@ -75,7 +75,7 @@ test('G12w requires explicit holiday review and every template price; no holiday
 });
 test('read-only household history contains only actual saved versions and allows fresh selected-version reads',async()=>{
  const f=fixture({execute:false});try{await f.editor.openMode('history');assert.deepEqual([...f.root.querySelector('[data-wire-history]').options].map(o=>o.value),['','v1','v2']);
-  assert.equal(f.root.querySelector('[data-path="name"]').disabled,true);assert.equal(f.root.querySelector('[data-wire-history]').disabled,false);
+  assert.equal(f.root.querySelector('[data-path]'),null);assert.ok(f.root.querySelector('[data-tariff-read]'));assert.equal(f.root.querySelector('[data-wire-history]').disabled,false);
   f.choose('data-wire-history','v1');await tick();assert.equal(f.state.draft.name,'Old');assert.equal(f.state.draft.validTo,'2026-01-01');assert.equal(f.writes.length,0);
   assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/get_tariff_profile').at(-1).version_id,'v1');
  }finally{f.close();}
@@ -90,13 +90,13 @@ test('switching versions and templates retains separate dirty drafts and arbitra
 });
 test('schema1 migration_required stays read-only and does not choose legacy combined semantics',async()=>{
  const f=fixture({migration:true});try{await f.editor.openMode('templates');assert.match(f.root.textContent,/explicit migration/);assert.equal(f.state.wireMigrationRequired,true);
-  assert.equal(f.root.querySelector('[data-path="name"]').disabled,true);assert.equal(f.writes.length,0);
+  assert.equal(f.root.querySelector('[data-path]'),null);assert.ok(f.root.querySelector('[data-tariff-read]'));assert.equal(f.writes.length,0);
   assert.equal(f.calls.some(q=>Object.hasOwn(q,'legacy_combined')),false);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/list_tariff_templates'),false);
  }finally{f.close();}
 });
 test('fresh execute revocation prevents a final write while preserving readable user draft',async()=>{
  const f=fixture();try{await f.editor.openMode('history');f.input('name','User draft');f.grant={visible:true,read:true,execute:false};f.click('save');await tick();
-  assert.equal(f.writes.length,0);assert.equal(f.state.draft.name,'User draft');assert.equal(f.root.querySelector('[data-path="name"]').disabled,true);
+  assert.equal(f.writes.length,0);assert.equal(f.state.draft.name,'User draft');assert.equal(f.root.querySelector('[data-path]'),null);assert.match(f.root.querySelector('[data-tariff-read]').textContent,/User draft/);
  }finally{f.close();}
 });
 test('fresh read revocation erases visible history and drafts rather than retaining household data',async()=>{
@@ -214,7 +214,7 @@ for(const choice of ['components','combined'])test('explicit '+choice+' preview 
   const reads=f.calls.filter(q=>q.type==='ha_tools_email/get_tariff_profile'&&Object.hasOwn(q,'legacy_combined'));assert.equal(reads.length,1);assert.equal(reads[0].legacy_combined,choice==='combined');
   assert.deepEqual(f.state.draft,before);assert.equal(f.state.profile,null);assert.equal(f.state.wireMigrationRequired,true);assert.equal(f.writes.length,0);
   assert.deepEqual(f.state.wireMigrationPreview.envelope.profile,f.migrationPreview(choice==='combined'));assert.equal(f.state.wireMigrationPreview.envelope.profile.validFrom,null);
-  assert.ok(f.root.querySelector('[data-wire-migration-preview]'));assert.equal(f.root.querySelector('[data-path="name"]').disabled,true);
+  assert.ok(f.root.querySelector('[data-wire-migration-preview]'));assert.equal(f.root.querySelector('[data-path]'),null);assert.ok(f.root.querySelector('[data-tariff-read]'));
   assert.equal(f.root.querySelector('[data-wire-history]').options.length,1,'preview versions must not be labelled as saved history');
  }finally{f.close();}
 });
