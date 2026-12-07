@@ -4,9 +4,9 @@ const path=require('node:path'),root=path.resolve(__dirname,'..');
 const helper=fs.readFileSync(path.join(root,'shared/ha-tools-energy-card-options.js'),'utf8').trimEnd();
 const placement=fs.readFileSync(path.join(root,'shared/ha-tools-dashboard-placement.js'),'utf8').trimEnd();
 // DB1 card layout: byte copy of ha-tools-shared shared/ha-tools-card-layout.js; never edited here.
-const LAYOUT_VERSION='1.0.0';
-// ha-tools-shared b75c925 (shared-manifest.json); a different copy fails before anything is written.
-const LAYOUT_SHA256='63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617';
+const LAYOUT_VERSION='1.0.3';
+// ha-tools-shared d057bff (shared-manifest.json); a different copy fails before anything is written.
+const LAYOUT_SHA256='23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5';
 const layoutRaw=fs.readFileSync(path.join(root,'shared/ha-tools-card-layout.js'));
 const layoutInline=layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
 const manifestPath=path.join(root,'generated-sources.json'),manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));

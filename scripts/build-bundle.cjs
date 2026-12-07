@@ -43,7 +43,7 @@ for (const source of sources.slice(0, 3)) {
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutRaw = fs.readFileSync(path.join(root, layoutPath));
 const layoutInline = layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
-const layoutProvenance = { path: layoutPath, version: '1.0.0', sha256: digest(layoutRaw) };
+const layoutProvenance = { path: layoutPath, version: '1.0.3', sha256: digest(layoutRaw) };
 if (JSON.stringify(manifest.sharedCardLayout) !== JSON.stringify(layoutProvenance)) throw new Error('Card layout provenance mismatch; run scripts/sync-card-options.cjs --write');
 for (const source of sources.slice(0, 3)) {
   const matches = [...source.matchAll(/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js (\S+) SHA256 ([0-9a-f]{64})\n\/\/ HA_CARD_LAYOUT_START\n([\s\S]*?)\n\/\/ HA_CARD_LAYOUT_END\n\/\/ HA_DASHBOARD_PLACEMENT_V53_START$/gm)];
