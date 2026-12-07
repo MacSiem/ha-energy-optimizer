@@ -94,12 +94,14 @@ for(const [name,config] of [['ha-energy-optimizer',{}],['ha-energy-insights',{}]
 test('compact and tile surfaces ignore unrelated entity updates but follow language changes',async()=>{
  for(const variant of ['compact','tile'])for(const name of ['ha-energy-optimizer','ha-energy-email']){
   const f=mount(name,{variant});try{
-   await tick();const surface=f.card.shadowRoot.querySelector('[data-energy-simple]');assert.ok(surface);
+   // 4.1.1: the tile is the shared module's surface, the compact keeps its 4.0 surface.
+   const selector=variant==='tile'?'.hat-l[data-variant=tile]':'[data-energy-simple]';
+   await tick();const surface=f.card.shadowRoot.querySelector(selector);assert.ok(surface);
    const original=f.card._render;let renders=0;f.card._render=function(...args){renders++;return original.apply(this,args);};
    let hass=f.hass;for(let i=0;i<4;i++){hass=withStates(hass,{[`sensor.other_${i}`]:{state:'1',attributes:{}}});f.card.hass=hass;}
    await tick();
    assert.equal(renders,0,`${name} ${variant}: unrelated states do not repaint`);
-   assert.equal(f.card.shadowRoot.querySelector('[data-energy-simple]'),surface);
+   assert.equal(f.card.shadowRoot.querySelector(selector),surface);
    f.card.hass={...hass,language:'pl',locale:{language:'pl',time_format:'24'}};await tick();
    assert.ok(renders>0,'language change repaints');
   }finally{f.close();}

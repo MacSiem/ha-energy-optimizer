@@ -190,20 +190,22 @@ test('tap_target energy and navigate keep their routes on the button',async()=>{
  }finally{dom.window.close();}
 });
 
-test('4.0 tile and compact keep their markup; new options add the appearance style only when set',async()=>{
+test('the tile is drawn by the shared module like the button; appearance options go through the module (4.1.1)',async()=>{
  const {dom,w}=env();try{
   const {hass}=hassFor();
   const plain=mount(w,'ha-energy-insights',{variant:'tile'},hass);await tick();
-  assert.ok(plain.shadowRoot.querySelector('[data-energy-simple="tile"]'));
-  assert.equal(plain.shadowRoot.querySelector('style[data-energy-appearance-style]'),null);
-  assert.equal(plain.shadowRoot.querySelector('[data-energy-simple]').hasAttribute('data-energy-appearance'),false);
+  const surface=plain.shadowRoot.querySelector('.hat-l');
+  assert.equal(surface?.dataset.variant,'tile');
+  assert.equal(surface.dataset.appearance,'card');
+  assert.equal(plain.shadowRoot.querySelector('[data-energy-simple]'),null,'no 4.0 tile markup');
+  assert.ok(surface.querySelector('.hat-l-icon ha-icon'));
   const pill=mount(w,'ha-energy-insights',{variant:'tile',appearance:'pill',show_icon:false},hass);await tick();
-  const section=pill.shadowRoot.querySelector('[data-energy-simple]');
-  assert.equal(section.dataset.energyAppearance,'pill');
-  assert.equal(section.dataset.energyHide,'icon');
-  assert.ok(pill.shadowRoot.querySelector('style[data-energy-appearance-style]'));
-  const narrow=mount(w,'ha-energy-insights',{variant:'tile',grid_options:{columns:3}},hass);await tick();
-  assert.ok(narrow.shadowRoot.querySelector('style[data-energy-appearance-style]'),'narrow tile gets the small-width rules');
+  const round=pill.shadowRoot.querySelector('.hat-l');
+  assert.equal(round.dataset.appearance,'pill');
+  assert.equal(round.querySelector('.hat-l-icon'),null);
+  // Compact keeps the 4.0 surface and its appearance attributes.
+  const compact=mount(w,'ha-energy-insights',{variant:'compact',appearance:'pill'},hass);await tick();
+  assert.equal(compact.shadowRoot.querySelector('[data-energy-simple="compact"]').dataset.energyAppearance,'pill');
  }finally{dom.window.close();}
 });
 
@@ -283,10 +285,10 @@ test('button, tile and compact on one page show the same kWh and cost from the e
    await tick();
    const buttonText=button.shadowRoot.querySelector('.hat-l-value').textContent;
    assert.equal(buttonText,'4,4 kWh · 4,86 zł');
-   const tileText=tile.shadowRoot.querySelector('[data-energy-state-long]').textContent;
-   assert.match(tileText,/^4,4 kWh · 4,86 zł · Taryfa Dzienna/);
-   assert.equal(tile.shadowRoot.querySelector('[data-energy-state-short]').textContent,buttonText);
-   assert.ok(tile.shadowRoot.querySelector('[data-energy-simple="tile"] [data-energy-primary]'),'tile markup unchanged');
+   // The tile without its own tariff reading shows the button's line; the cost is the part a narrow tile drops.
+   assert.equal(tile.shadowRoot.querySelector('.hat-l[data-variant=tile] .hat-l-value').textContent,buttonText);
+   assert.equal(tile.shadowRoot.querySelector('.hat-l-value [data-energy-rest]').textContent,' · 4,86 zł');
+   assert.match(tile.shadowRoot.querySelector('.hat-l-secondary').textContent,/^Taryfa Dzienna/);
    const primary=compact.shadowRoot.querySelector('[data-energy-primary]'),cost=compact.shadowRoot.querySelector('[data-energy-cost]');
    assert.equal(primary.textContent.replace(/\s+/g,' ').trim(),'4,4 kWh');
    assert.equal(primary.querySelector('[data-energy-unit]').textContent,'kWh');
@@ -298,7 +300,7 @@ test('button, tile and compact on one page show the same kWh and cost from the e
    const b2=mount(w,name,{variant:'button'},hass),t2=mount(w,name,{variant:'tile'},hass),c2=mount(w,name,{variant:'compact'},hass);await tick();
    for(const card of [b2,t2,c2])card.hass=next;await tick();
    assert.equal(b2.shadowRoot.querySelector('.hat-l-value').textContent,'5,1 kWh · 5,62 zł');
-   assert.equal(t2.shadowRoot.querySelector('[data-energy-state-short]').textContent,'5,1 kWh · 5,62 zł');
+   assert.equal(t2.shadowRoot.querySelector('.hat-l-value').textContent,'5,1 kWh · 5,62 zł');
    assert.equal(c2.shadowRoot.querySelector('[data-energy-primary]').textContent.replace(/\s+/g,' ').trim(),'5,1 kWh');
    assert.equal(c2.shadowRoot.querySelector('[data-energy-cost]').textContent.replace(/\s+/g,' ').trim(),'5,62 PLN');
    for(const card of [b2,t2,c2])card.remove();
@@ -307,7 +309,7 @@ test('button, tile and compact on one page show the same kWh and cost from the e
   const button=mount(w,'ha-energy-insights',{variant:'button'},hass),tile=mount(w,'ha-energy-insights',{variant:'tile'},hass),compact=mount(w,'ha-energy-insights',{variant:'compact'},hass);
   await tick();
   assert.equal(button.shadowRoot.querySelector('.hat-l-value').textContent,'Brak danych');
-  assert.match(tile.shadowRoot.querySelector('[data-energy-state-long]').textContent,/^Brak danych · /);
+  assert.match(tile.shadowRoot.querySelector('.hat-l-value').textContent,/^Brak danych · /);
   assert.equal(compact.shadowRoot.querySelector('[data-energy-primary]').textContent,'Brak danych');
   assert.equal(compact.shadowRoot.querySelector('[data-energy-cost]').textContent,'Brak danych');
  }finally{dom.window.close();}

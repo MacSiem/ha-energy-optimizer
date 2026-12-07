@@ -6803,7 +6803,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const issues=list(m.issues),double=m.unmeasured?.status==='double_counting'||issues.some(i=>i.code==='double_counting');
     const partial=m.coverage?.complete!==true,missing=issues.some(i=>i.code==='no_grid_meter');
     const currentPeriod=Object.hasOwn(periods,m.period?.kind)?m.period.kind:Object.hasOwn(periods,o.period)?o.period:'day';
-    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt"><div class="t">${esc(o.title||t('Energy','Energia'))}</div><div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
+    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
     const tabs=`<nav class="tabs2" aria-label="${t('Energy sections','Sekcje energii')}">${Object.entries(sections).map(([key,label])=>action('section',label,key,`aria-current="${key===section?'page':'false'}"`)).join('')}${action('more','⋯','',`aria-label="${t('More sections','Więcej sekcji')}"`)}</nav>`;
     const missingRange=r=>{
       const a=Date.parse(r.start),b=Date.parse(r.end),start=Date.parse(m.period?.start),end=Date.parse(m.period?.end);
@@ -6948,7 +6948,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -6961,10 +6961,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
-      if(['tile','compact'].includes(c.variant)&&card._optionsExpandedV5){
-        let back=root.querySelector('[data-energy-back]');if(!back){back=document.createElement('button');back.type='button';back.setAttribute('data-energy-back','');root.querySelector('ha-card').prepend(back);}back.textContent=text(card,'Back','Wróć');back.style.cssText='min-height:44px';
-        back.onclick=()=>{card._optionsExpandedV5=false;card._build1MountedV53=false;ctl.stop();card._domBuilt=false;card._render();card.shadowRoot.querySelector('[data-energy-open]')?.focus({preventScroll:true});};
-      }else root.querySelector('[data-energy-back]')?.remove();
+      // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
+      root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
@@ -8294,6 +8292,22 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     legacyCompact:{grid:{columns:6,min_columns:3,min_rows:2},cardSize:3},
     fullGrid:{columns:12,min_columns:3,min_rows:3}, compactCardSize:4,
   };
+  // 4.1.1: the view chosen on a small card (section, period, group, tab) crosses into
+  // the full card of its dialog as plain values, and back when the dialog closes.
+  // The dialog creates and configures its card synchronously inside
+  // openFullCardDialog, so the seed is handed over for that one setConfig.
+  const PERIODS = ['day','week','month','year'];
+  const viewSelection = (card, value = {}) => {
+    const out = {};
+    if (build1Tabs.includes(value.section)) out.section = value.section;
+    const s = value.selection;
+    if (s && PERIODS.includes(s.period)) out.selection = {period:s.period,mode:'full',...(typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? {date:s.date} : {})};
+    if (typeof value.group === 'string' && value.group.length <= 64) out.group = value.group;
+    if (typeof value.tab === 'string' && visible(card?._config || {}).includes(value.tab)) out.tab = value.tab;
+    return out;
+  };
+  const viewOf = card => ({section:card._build1SectionV53,selection:card._build1SelectionV53,group:card._build1GroupV53,tab:card[key]});
+  let dialogSeed = null;
   const layoutOf = host => {
     if (host._layoutV41) return host._layoutV41;
     try { return LAYOUT.normalizeCardLayoutConfig(host._config || {},SPEC); } catch (_) { return LAYOUT.normalizeCardLayoutConfig({},SPEC); }
@@ -8361,7 +8375,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (zoneLabel) secondary.push(`${t(host,'Tariff','Taryfa')} ${zoneLabel}`);
     if (classification !== 'cheap' && nextCheap && Date.parse(nextCheap) > Date.now()) secondary.push(`${t(host,'cheap from','tania od')} ${format.clock(nextCheap)}`);
     const any = parts.length || zoneLabel;
-    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, secondary:secondary.join(' · '),
+    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, narrow:parts.length > 1 ? parts[0] : null, secondary:secondary.join(' · '),
       state:classification === 'expensive' ? 'warn' : any ? 'ok' : 'idle', actions:[]};
   };
   const outcomeLabels = host => ({
@@ -8384,19 +8398,47 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       if (Number.isFinite(at) && at > latest && result) { latest = at; outcome = known(states[result.entity_id])?.state || null; }
     }
     const problem = known(states[index?.reports_problem]);
-    if (!rows.length && hass?.user?.is_admin === true && host.preview !== true) {
+    // The tile keeps its 4.0 source: the bounded report status read (energy_reports read), for every user.
+    if (!rows.length && (hass?.user?.is_admin === true || variant(host._config || {}) === 'tile') && host.preview !== true) {
       const report = emailStatusFor(host).state();
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
     }
-    const value = next ? `${t(host,'Next','Następny')} ${format.date(next,true)} ${format.clock(next)}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
+    const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
+    const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
     const label = outcome ? outcomeLabels(host)[outcome] || unknown : '';
     const failed = ['preparation_failed','authentication_failed','recipients_refused','tls_failed','send_failed'].includes(outcome);
-    return {icon:'mdi:email-fast-outline', name:heading, value, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
+    return {icon:'mdi:email-fast-outline', name:heading, value, narrow:when, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
       state:problem?.state === 'on' || failed ? 'error' : ['transport_outcome_unknown','cancelled_outcome_unknown','outcome_unknown','partial_acceptance'].includes(outcome) ? 'warn' : next || outcome ? 'ok' : 'idle', actions:[]};
   };
-  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : energySummary(host);
+  // The energy tile keeps its 4.0 content (tariff zone and the next cheap window from
+  // the bounded shared-tariff read, else the button's line from the entities); since
+  // 4.1.1 the shared module draws it like the button. Under 280 px "Cheap from" is
+  // dropped, at 140 px or less only the zone stays, so nothing is cut.
+  const tileSummary = host => {
+    const format = createFormatUi.forHass(host._hass), unknown = t(host,'Unknown','Brak danych');
+    const snapshot = tileFor(host).state(), ready = snapshot && snapshot.status !== 'unavailable';
+    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
+    const tone = ready && snapshot.current?.available === true ? snapshot.current.zone_class : null;
+    const zone = zones[tone] || unknown, next = ready ? snapshot.next_cheap : null;
+    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
+    if (zone === unknown && !nextKnown) {
+      const line = energySummary(host);
+      if (line.state !== 'idle') return line;
+    }
+    const clock = nextKnown ? format.clock(next.start) || unknown : null;
+    const tail = nextKnown ? null : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
+    const cheapFrom = t(host,'Cheap from','Tania od');
+    const value = `${zone} · ${nextKnown ? `${cheapFrom} ${clock}` : tail}`;
+    const valueHtml = `${escapeHtml(zone)}<span data-energy-rest> · ${nextKnown ? `<span data-energy-long>${escapeHtml(cheapFrom)} </span>${escapeHtml(clock)}` : escapeHtml(tail)}</span>`;
+    // The full calendar date of the next cheap window stays in the tooltip and the spoken label.
+    const name = layoutOf(host).name || surfaceTitle(host,t(host,'Energy','Energia'));
+    const spoken = `${name}, ${zone} · ${nextKnown ? `${cheapFrom} ${format.pointLabel(next.start) || clock}` : tail}`;
+    return {icon:'mdi:lightning-bolt',name:surfaceTitle(host,t(host,'Energy','Energia')),value,valueHtml,spoken,secondary:'',
+      state:tone === 'expensive' ? 'warn' : tone || nextKnown ? 'ok' : 'idle',actions:[]};
+  };
+  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : variant(host._config || {}) === 'tile' ? tileSummary(host) : energySummary(host);
 
   // Placement retains its raw lane. A native dialog can take ownership of an
   // already-sent transaction across the expected Lovelace source remount.
@@ -8504,12 +8546,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (config.default_tab !== undefined && !visible(config).includes(config.default_tab)) throw new Error('default_tab must be a visible tab / domyślna zakładka musi być widoczna');
     if(config.period_default!==undefined&&!['day','week','month','year'].includes(config.period_default))throw new Error('period_default: day / week / month / year');
     if(config.show_alternatives!==undefined&&typeof config.show_alternatives!=='boolean')throw new Error('show_alternatives: boolean');
-    for (const option of ['compact', 'show_help', 'show_support']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
+    for (const option of ['compact', 'show_help', 'show_support', 'show_title']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
     if (config.chart_hours !== undefined && (!Number.isInteger(config.chart_hours) || config.chart_hours < 1 || config.chart_hours > 744)) throw new Error('chart_hours: 1–744 whole hours / pełnych godzin');
     // New 4.1.0 keys (appearance, icon, name, hold/double tap, navigation path…) throw from the shared module.
     return LAYOUT.normalizeCardLayoutConfig(config,SPEC);
   };
-  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','tap_entity','navigation_path','hold_action','double_tap_action'];
+  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','show_title','tap_entity','navigation_path','hold_action','double_tap_action'];
   const navigationButtons = host => [...host.shadowRoot.querySelectorAll('.tabs [data-tab]')]
     .filter(button => !button.hidden && !button.disabled && visible(host._config || {}).includes(button.dataset.tab));
   const syncNavigation = host => {
@@ -8542,6 +8584,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       for (const option of ['default_tab','tabs','compact','variant','tap_target','entity','show_help','show_support','chart_hours',...LAYOUT_KEYS]) if (!(option in config)) delete this._config[option];
     }
     if (changed || !visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
+    // The full card of a dialog starts on the small card's view (see openDialog).
+    if (dialogSeed && config.variant === 'full') {
+      const seed = viewSelection(this,dialogSeed); dialogSeed = null;
+      if (seed.section) this._build1SectionV53 = seed.section;
+      if (seed.selection) this._build1SelectionV53 = seed.selection;
+      if (seed.group) this._build1GroupV53 = seed.group;
+      if (seed.tab) this[key] = seed.tab;
+    }
     // Existing integrations own their complete configuration and backend context.
     try {
       const result = originalSet.call(this, config);
@@ -8588,7 +8638,38 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const action = LAYOUT.tapAction(layoutOf(host),which);
     return guard.available(token) && guard.current(token) && action.kind !== 'none' && (action.kind !== 'more-info' || !!host._hass?.states?.[action.entityId]);
   };
-  const open = (host, which = 'tap') => {
+  // Dialog title: the small card's name, then its title, then the size's own name.
+  const dialogTitle = host => {
+    const layout = layoutOf(host), config = host._optionsConfigV5 || {};
+    if (typeof layout.name === 'string' && layout.name) return layout.name;
+    if ((typeof config.title === 'string' && config.title) || typeof config.title === 'number') return String(config.title);
+    return email ? t(host,'Energy report','Raport energii') : variant(host._config || {}) === 'compact' ? t(host,'Energy today','Energia dziś') : t(host,'Energy','Energia');
+  };
+  // 4.1.1: button, tile and compact open the full card in the shared dialog; the
+  // small card never grows in place. What is chosen there carries back on close.
+  const openDialog = (host, opener) => {
+    if (host._fullDialogV41?.isConnected) return;
+    dialogSeed = viewSelection(host,viewOf(host));
+    let dialog;
+    try {
+      dialog = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
+        {hass:host._hass,title:dialogTitle(host),language:host._hass?.language,opener:opener || host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]') || undefined});
+    } finally { dialogSeed = null; }
+    host._fullDialogV41 = dialog;
+    dialog.addEventListener('closed', () => {
+      if (host._fullDialogV41 === dialog) host._fullDialogV41 = null;
+      const child = dialog.card;
+      if (!child) return;
+      const view = viewSelection(host,viewOf(child));
+      if (view.section) host._build1SectionV53 = view.section;
+      if (view.selection) host._build1SelectionV53 = view.selection;
+      if (view.group) host._build1GroupV53 = view.group;
+      if (view.tab) host[key] = view.tab;
+      // The small card may have been rebuilt while the dialog was open.
+      if (host.isConnected && !host.shadowRoot?.activeElement) host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]')?.focus({preventScroll:true});
+    }, {once:true});
+  };
+  const open = (host, which = 'tap', opener = null) => {
     if (!canOpen(host,which)) return;
     const config = host._config || {}, action = LAYOUT.tapAction(layoutOf(host),which);
     if (which === 'tap' && config.tap_target === 'energy') {
@@ -8600,16 +8681,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       return;
     }
     if (action.kind === 'navigate') { LAYOUT.fireTapAction(host,action,null); return; }
-    // The button opens the full card in the shared dialog; tile and compact expand in place as in 4.0.
-    if (variant(config) === 'button') {
-      host._fullDialogV41 = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
-        {hass:host._hass,title:SPEC.summary(host._hass,layoutOf(host),host).name,language:host._hass?.language});
-      return;
-    }
-    host._optionsExpandedV5 = true; host._domBuilt = false;
-    if (host._hass && hassDescriptor?.set) hassDescriptor.set.call(host,host._hass);
-    host._render();
-    host.shadowRoot.querySelector('[data-energy-back]')?.focus({preventScroll:true});
+    openDialog(host,opener);
   };
   // Reuse one real controller across context changes and remounts: disconnect()
   // clears authority/cache while its occupied raw request survives until settlement.
@@ -8824,13 +8896,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     // navigation; they never become a prerequisite of the compact status DTO.
     void host._loadEmailBackendConfig?.().catch(() => {});
   };
+  // Compact surface (button and tile are drawn by the shared module, see renderButton).
   const renderSimple = host => {
     const root = host.shadowRoot, config = host._config || {}, mode = variant(config);
     const unknown = t(host,'Unknown','Brak danych'), email = name === 'ha-energy-email';
-    const tariffTile = !email && mode === 'tile';
     const summary = !email && mode === 'compact' ? summaryFor(host).state() : null;
     const analysis = summary?.status === 'ready' ? summary.snapshot : null;
-    const snapshot = !email && mode === 'tile' ? tileFor(host).state() : null;
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
@@ -8862,12 +8933,6 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       ? `${brief(total.usage_cost,2)} ${total.currency}` : nativeReady ? `${brief(native.amount,2)} ${native.currency}` : unknown;
     const difference = elapsed ? `${format.number(elapsed.percent,{maximumFractionDigits:1,signDisplay:'exceptZero'})}%` : unknown;
     const comparisonName = elapsed ? `${t(host,'vs yesterday through','vs wczoraj do')} ${format.clock(elapsed.cutoff)}` : t(host,'Yesterday at same hour','Wczoraj o tej samej godzinie');
-    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
-    const zone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? zones[snapshot.current.zone_class] || unknown : unknown;
-    const next = snapshot?.status !== 'unavailable' ? snapshot?.next_cheap : null;
-    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
-    const nextLabel = nextKnown
-      ? format.pointLabel(next.start) || unknown : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
     let section = root.querySelector(`[data-energy-simple="${mode}"]`);
     if (!section) {
       host._unbindButtonV41?.(); host._unbindButtonV41 = null; host._buttonHtmlV41 = null;
@@ -8878,21 +8943,20 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section = root.querySelector('[data-energy-simple]');
       section.addEventListener('click', event => {
         if (event.target.closest?.('button,a,input,select,textarea')) return;
-        open(host);
+        open(host,'tap',section);
       });
       section.addEventListener('keydown', event => {
         if (event.target !== section || !['Enter',' '].includes(event.key)) return;
         event.preventDefault();
-        if (!event.repeat) open(host);
+        if (!event.repeat) open(host,'tap',section);
       });
       const openButton = section.querySelector('[data-energy-open]');
-      openButton?.addEventListener('click', () => open(host));
+      openButton?.addEventListener('click', () => open(host,'tap',openButton === section ? section : openButton));
       openButton?.addEventListener('keydown', event => {
         if (['Enter',' '].includes(event.key) && !event.repeat) { event.preventDefault(); event.currentTarget.click(); }
       });
     }
     if (email) section.dataset.energyReportStatus = '';
-    if (tariffTile) section.dataset.energyTariffTile = '';
     const grant = reportState?.capabilities;
     const showSend = email && mode === 'compact' && visible(config).includes('send') && host.preview !== true && host._hass?.user?.is_admin === true && grant?.visible === true;
     let send = section.querySelector('[data-energy-send-now]');
@@ -8911,8 +8975,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     const icon = section.querySelector('ha-icon');
     icon.setAttribute('icon', email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt');
-    const tone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? snapshot.current.zone_class : null;
-    icon.style.color = {cheap:'var(--energy-simple-cheap)',expensive:'var(--energy-simple-expensive)',mixed:'var(--warning-color,var(--primary-color))'}[tone] || 'var(--primary-color)';
+    icon.style.color = 'var(--primary-color)';
     const layout = layoutOf(host);
     if (layout.accent === 'theme') icon.style.color = 'var(--ha-tools-accent,var(--primary-color))';
     if (layout.icon) icon.setAttribute('icon',layout.icon);
@@ -8920,37 +8983,16 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
-    let tileLine = null;
     // Compact falls back to the entities the button reads when the analysis has no value.
     const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
     const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
     const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
-    const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
-    if (mode === 'tile') {
-      let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
-      if (!long || !short) {
-        long = document.createElement('span'); long.dataset.energyStateLong = '';
-        short = document.createElement('span'); short.dataset.energyStateShort = '';
-        primary.replaceChildren(long,short);
-      }
-      const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
-      long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
-      short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
-      // Without its own tariff reading the tile shows the button's line from the same entities.
-      if (!email && zone === unknown && !nextKnown) {
-        const line = energySummary(host);
-        if (line.state !== 'idle') {
-          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
-          short.textContent = line.value !== unknown ? line.value : line.secondary;
-          tileLine = long.textContent;
-        }
-      }
-    } else if (email) primary.textContent = nextReport;
+    if (email) primary.textContent = nextReport;
     else {
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -9010,7 +9052,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.setAttribute('aria-label',[surfaceName,primary.title,section.querySelector('[data-energy-cost]')?.getAttribute('aria-label'),section.querySelector('[data-energy-comparison]')?.textContent].filter(Boolean).join('. '));
     const button = section.querySelector('[data-energy-open]');
     if (button) {
-      button.textContent = mode === 'tile' ? '✉' : t(host,'Open','Otwórz');
+      button.textContent = t(host,'Open','Otwórz');
       button.setAttribute('aria-label',`${t(host,'Open','Otwórz')} ${surfaceName}`);
       button.disabled = !available;
     }
@@ -9038,9 +9080,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section.before(style);
     } else if (!needed && style) style.remove();
   };
-  // variant: button — the shared module's one-row surface, like the owner's bubble buttons.
+  // variant: button and (4.1.1) tile — the shared module's one-row surface with
+  // Bubble Card's button metrics. A surface 140 px wide or less keeps only the
+  // main value ("12,4 kWh", the report date), never a cut line.
   const buttonStyle = `:host{display:block;block-size:100%;min-width:0;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
 [data-energy-button]{block-size:100%}
+.hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
+@container (max-width:279px){.hat-l[data-variant=tile] [data-energy-long]{display:none}}
+@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
 .hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
   const renderButton = host => {
     const root = host.shadowRoot;
@@ -9056,21 +9103,36 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const layout = layoutOf(host);
     let summary = null;
     try { summary = SPEC.summary(host._hass,layout,host); } catch (_) { summary = null; }
-    const html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    // The part a narrow surface drops sits in its own span: the cost after the
+    // energy, or the word before the report date. The spoken label stays whole.
+    const value = typeof summary?.value === 'string' ? summary.value : '', narrow = typeof summary?.narrow === 'string' ? summary.narrow : '';
+    const at = narrow ? value.indexOf(narrow) : -1;
+    if (typeof summary?.spoken === 'string') {
+      const name = typeof layout.name === 'string' && layout.name ? layout.name : summary.name;
+      const spoken = escapeHtml(summary.spoken);
+      html = html.replace(`aria-label="${escapeHtml([name,value,summary.secondary].filter(Boolean).join(', '))}"`,`aria-label="${spoken}" title="${spoken}"`);
+    }
+    if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
+    else if (at >= 0 && narrow !== value) {
+      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
+        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+    }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');
       host._unbindButtonV41?.();
       mount.innerHTML = html; host._buttonHtmlV41 = html;
       const target = mount.querySelector('[data-hat-open]');
-      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which) : undefined;
-      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap'),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
+      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which,target) : undefined;
+      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap',target),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
       if (focused) target?.focus({preventScroll:true});
     }
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
     const size = variant(host._config || {});
-    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
+    if (!['button','tile'].includes(size) && !(name !== 'ha-energy-email' && size === 'compact')) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];
@@ -9145,7 +9207,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (!simple(this) || variant(config) !== 'compact') this._simpleSummaryV95?.stop();
     if (!simple(this) || !['tile','button'].includes(variant(config))) this._simpleTileV95?.stop();
     if (!visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
-    if (simple(this) && variant(config) === 'button') { renderButton(this); return; }
+    if (simple(this) && ['button','tile'].includes(variant(config))) { renderButton(this); return; }
     if (this._unbindButtonV41) { this._unbindButtonV41(); this._unbindButtonV41 = null; this._buttonHtmlV41 = null; }
     if (simple(this)) { renderSimple(this); return; }
     if (variant(config) === 'legacy' && !this._optionsExpandedV5) {
@@ -9202,6 +9264,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const titleBlock = root.querySelector('.panel-header, .header, .card-title');
     if (titleBlock && config.show_header === false) titleBlock.style.display = 'none';
     else if (titleBlock?.style.display === 'none') titleBlock.style.removeProperty('display');
+    // show_title: false (4.1.1, set by the full-card dialog) hides only the title text;
+    // the icon, status line and header actions stay.
+    const titleText = root.querySelector('h2.card-title, h1.panel-title, .header-title');
+    if (titleText && this._optionsConfigV5?.show_title === false) titleText.style.display = 'none';
+    else if (titleText?.style.display === 'none' && titleText !== titleBlock) titleText.style.removeProperty('display');
     for (const button of root.querySelectorAll('.tabs [data-tab]')) { button.hidden = !allowed.includes(button.dataset.tab); button.style.display = button.hidden ? 'none' : ''; }
     for (const option of root.querySelectorAll('.energy-tab-picker option, #email-tab-select option')) { option.hidden = !allowed.includes(option.value); option.disabled = option.hidden; }
     for (const select of root.querySelectorAll('.energy-tab-picker select, #email-tab-select')) select.value = this[key];
@@ -9328,7 +9395,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const names = {period_default:t(this,'Default period','Domyślny okres'),show_alternatives:t(this,'Show tariff comparison','Pokaż porównanie taryf'),entity:t(this,'Existing entity for details','Istniejąca encja do szczegółów'),entity_search:t(this,'Find entity','Znajdź encję'),variant:t(this,'Variant','Wariant'),tap_target:t(this,'Open destination','Cel otwarcia'),default_tab:t(this,'Default tab','Domyślna zakładka'),tabs:t(this,'Visible tabs','Widoczne zakładki'),compact:t(this,'Compact view','Widok kompaktowy'),show_help:t(this,'Show help','Pokaż pomoc'),show_support:t(this,'Show project support','Pokaż wsparcie projektu'),chart_hours:t(this,'Hourly chart range (1–744 hours; empty = full range)','Zakres wykresów godzinowych (1–744 godz.; puste = cały zakres)')};
     const variants = {legacy:t(this,'Existing configuration (unchanged)','Istniejąca konfiguracja (bez zmian)'),button:t(this,'Button','Przycisk'),tile:t(this,'Tile','Kafelek'),compact:t(this,'Compact','Kompaktowy'),full:t(this,'Full','Pełny')};
     fields.querySelectorAll('[data-variant-label]').forEach(node => node.textContent = variants[node.dataset.variantLabel]);
-    const targets = {full:t(this,'Full card','Pełna karta'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
+    const targets = {full:t(this,'Window over the dashboard','Okno nad dashboardem'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
     fields.querySelectorAll('[data-target-label]').forEach(node => node.textContent = targets[node.dataset.targetLabel]);
     fields.querySelectorAll('[data-option-label]').forEach(node=>node.textContent=names[node.dataset.optionLabel]);
     // Native select: at most 200 matching existing entities, plus the selected
@@ -9358,7 +9425,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const layoutSchema = (config, language) => {
     const size = variant(config), small = ['button','tile','compact'].includes(size), out = [];
     for (const item of LAYOUT.editorSchema(SPEC,{language,config})) {
-      if (item.name === 'content_group') out.push({...item,schema:item.schema.filter(field => field.name === 'show_header')});
+      // show_title (4.1.1) is this card's own key: false hides only its title text.
+      if (item.name === 'content_group') out.push({...item,schema:[...item.schema.filter(field => field.name === 'show_header'),{name:'show_title',selector:{boolean:{}}}]});
       else if (item.name === 'appearance_group' && small) out.push(item);
       else if (item.name === 'interactions_group') {
         const fields = item.schema.filter(field => field.name === 'navigation_path' || size === 'button' && ['hold_action','double_tap_action'].includes(field.name));
@@ -9378,6 +9446,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       form.addEventListener('value-changed', event => {
         event.stopPropagation();
         const candidate = LAYOUT.mergeEditorValue(this._config,event.detail?.value || {},SPEC);
+        if (candidate.show_title === true || candidate.show_title === null || candidate.show_title === '') delete candidate.show_title;
         const error = fields.querySelector('[data-config-error]');
         try { validate(candidate); } catch (problem) { if (error) error.textContent = problem.message; this._syncLayoutFormV41(); return; }
         if (error) error.textContent = '';
@@ -9391,7 +9460,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     try { normalized = LAYOUT.normalizeCardLayoutConfig(this._config,SPEC); } catch (_) { /* Invalid YAML keeps its own message. */ }
     const data = {...this._config};
     for (const option of LAYOUT_FORM_DEFAULTS) if (data[option] === undefined && normalized[option] !== undefined && typeof normalized[option] !== 'object') data[option] = normalized[option];
-    const names = LAYOUT.editorLabels(language);
+    if (data.show_title === undefined) data.show_title = true;
+    const names = {...LAYOUT.editorLabels(language),show_title:language === 'pl' ? 'Pokaż tytuł' : 'Show title'};
     form.hass = this._hass; form.data = data; form.schema = layoutSchema(this._config,language); form.computeLabel = item => names[item.name] ?? item.name;
   };
 }
@@ -15260,7 +15330,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const issues=list(m.issues),double=m.unmeasured?.status==='double_counting'||issues.some(i=>i.code==='double_counting');
     const partial=m.coverage?.complete!==true,missing=issues.some(i=>i.code==='no_grid_meter');
     const currentPeriod=Object.hasOwn(periods,m.period?.kind)?m.period.kind:Object.hasOwn(periods,o.period)?o.period:'day';
-    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt"><div class="t">${esc(o.title||t('Energy','Energia'))}</div><div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
+    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
     const tabs=`<nav class="tabs2" aria-label="${t('Energy sections','Sekcje energii')}">${Object.entries(sections).map(([key,label])=>action('section',label,key,`aria-current="${key===section?'page':'false'}"`)).join('')}${action('more','⋯','',`aria-label="${t('More sections','Więcej sekcji')}"`)}</nav>`;
     const missingRange=r=>{
       const a=Date.parse(r.start),b=Date.parse(r.end),start=Date.parse(m.period?.start),end=Date.parse(m.period?.end);
@@ -15405,7 +15475,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -15418,10 +15488,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
-      if(['tile','compact'].includes(c.variant)&&card._optionsExpandedV5){
-        let back=root.querySelector('[data-energy-back]');if(!back){back=document.createElement('button');back.type='button';back.setAttribute('data-energy-back','');root.querySelector('ha-card').prepend(back);}back.textContent=text(card,'Back','Wróć');back.style.cssText='min-height:44px';
-        back.onclick=()=>{card._optionsExpandedV5=false;card._build1MountedV53=false;ctl.stop();card._domBuilt=false;card._render();card.shadowRoot.querySelector('[data-energy-open]')?.focus({preventScroll:true});};
-      }else root.querySelector('[data-energy-back]')?.remove();
+      // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
+      root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
@@ -16019,6 +16087,22 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     legacyCompact:{grid:{columns:6,min_columns:3,min_rows:2},cardSize:3},
     fullGrid:{columns:12,min_columns:3,min_rows:3}, compactCardSize:4,
   };
+  // 4.1.1: the view chosen on a small card (section, period, group, tab) crosses into
+  // the full card of its dialog as plain values, and back when the dialog closes.
+  // The dialog creates and configures its card synchronously inside
+  // openFullCardDialog, so the seed is handed over for that one setConfig.
+  const PERIODS = ['day','week','month','year'];
+  const viewSelection = (card, value = {}) => {
+    const out = {};
+    if (build1Tabs.includes(value.section)) out.section = value.section;
+    const s = value.selection;
+    if (s && PERIODS.includes(s.period)) out.selection = {period:s.period,mode:'full',...(typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? {date:s.date} : {})};
+    if (typeof value.group === 'string' && value.group.length <= 64) out.group = value.group;
+    if (typeof value.tab === 'string' && visible(card?._config || {}).includes(value.tab)) out.tab = value.tab;
+    return out;
+  };
+  const viewOf = card => ({section:card._build1SectionV53,selection:card._build1SelectionV53,group:card._build1GroupV53,tab:card[key]});
+  let dialogSeed = null;
   const layoutOf = host => {
     if (host._layoutV41) return host._layoutV41;
     try { return LAYOUT.normalizeCardLayoutConfig(host._config || {},SPEC); } catch (_) { return LAYOUT.normalizeCardLayoutConfig({},SPEC); }
@@ -16086,7 +16170,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (zoneLabel) secondary.push(`${t(host,'Tariff','Taryfa')} ${zoneLabel}`);
     if (classification !== 'cheap' && nextCheap && Date.parse(nextCheap) > Date.now()) secondary.push(`${t(host,'cheap from','tania od')} ${format.clock(nextCheap)}`);
     const any = parts.length || zoneLabel;
-    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, secondary:secondary.join(' · '),
+    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, narrow:parts.length > 1 ? parts[0] : null, secondary:secondary.join(' · '),
       state:classification === 'expensive' ? 'warn' : any ? 'ok' : 'idle', actions:[]};
   };
   const outcomeLabels = host => ({
@@ -16109,19 +16193,47 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       if (Number.isFinite(at) && at > latest && result) { latest = at; outcome = known(states[result.entity_id])?.state || null; }
     }
     const problem = known(states[index?.reports_problem]);
-    if (!rows.length && hass?.user?.is_admin === true && host.preview !== true) {
+    // The tile keeps its 4.0 source: the bounded report status read (energy_reports read), for every user.
+    if (!rows.length && (hass?.user?.is_admin === true || variant(host._config || {}) === 'tile') && host.preview !== true) {
       const report = emailStatusFor(host).state();
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
     }
-    const value = next ? `${t(host,'Next','Następny')} ${format.date(next,true)} ${format.clock(next)}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
+    const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
+    const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
     const label = outcome ? outcomeLabels(host)[outcome] || unknown : '';
     const failed = ['preparation_failed','authentication_failed','recipients_refused','tls_failed','send_failed'].includes(outcome);
-    return {icon:'mdi:email-fast-outline', name:heading, value, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
+    return {icon:'mdi:email-fast-outline', name:heading, value, narrow:when, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
       state:problem?.state === 'on' || failed ? 'error' : ['transport_outcome_unknown','cancelled_outcome_unknown','outcome_unknown','partial_acceptance'].includes(outcome) ? 'warn' : next || outcome ? 'ok' : 'idle', actions:[]};
   };
-  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : energySummary(host);
+  // The energy tile keeps its 4.0 content (tariff zone and the next cheap window from
+  // the bounded shared-tariff read, else the button's line from the entities); since
+  // 4.1.1 the shared module draws it like the button. Under 280 px "Cheap from" is
+  // dropped, at 140 px or less only the zone stays, so nothing is cut.
+  const tileSummary = host => {
+    const format = createFormatUi.forHass(host._hass), unknown = t(host,'Unknown','Brak danych');
+    const snapshot = tileFor(host).state(), ready = snapshot && snapshot.status !== 'unavailable';
+    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
+    const tone = ready && snapshot.current?.available === true ? snapshot.current.zone_class : null;
+    const zone = zones[tone] || unknown, next = ready ? snapshot.next_cheap : null;
+    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
+    if (zone === unknown && !nextKnown) {
+      const line = energySummary(host);
+      if (line.state !== 'idle') return line;
+    }
+    const clock = nextKnown ? format.clock(next.start) || unknown : null;
+    const tail = nextKnown ? null : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
+    const cheapFrom = t(host,'Cheap from','Tania od');
+    const value = `${zone} · ${nextKnown ? `${cheapFrom} ${clock}` : tail}`;
+    const valueHtml = `${escapeHtml(zone)}<span data-energy-rest> · ${nextKnown ? `<span data-energy-long>${escapeHtml(cheapFrom)} </span>${escapeHtml(clock)}` : escapeHtml(tail)}</span>`;
+    // The full calendar date of the next cheap window stays in the tooltip and the spoken label.
+    const name = layoutOf(host).name || surfaceTitle(host,t(host,'Energy','Energia'));
+    const spoken = `${name}, ${zone} · ${nextKnown ? `${cheapFrom} ${format.pointLabel(next.start) || clock}` : tail}`;
+    return {icon:'mdi:lightning-bolt',name:surfaceTitle(host,t(host,'Energy','Energia')),value,valueHtml,spoken,secondary:'',
+      state:tone === 'expensive' ? 'warn' : tone || nextKnown ? 'ok' : 'idle',actions:[]};
+  };
+  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : variant(host._config || {}) === 'tile' ? tileSummary(host) : energySummary(host);
 
   // Placement retains its raw lane. A native dialog can take ownership of an
   // already-sent transaction across the expected Lovelace source remount.
@@ -16229,12 +16341,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (config.default_tab !== undefined && !visible(config).includes(config.default_tab)) throw new Error('default_tab must be a visible tab / domyślna zakładka musi być widoczna');
     if(config.period_default!==undefined&&!['day','week','month','year'].includes(config.period_default))throw new Error('period_default: day / week / month / year');
     if(config.show_alternatives!==undefined&&typeof config.show_alternatives!=='boolean')throw new Error('show_alternatives: boolean');
-    for (const option of ['compact', 'show_help', 'show_support']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
+    for (const option of ['compact', 'show_help', 'show_support', 'show_title']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
     if (config.chart_hours !== undefined && (!Number.isInteger(config.chart_hours) || config.chart_hours < 1 || config.chart_hours > 744)) throw new Error('chart_hours: 1–744 whole hours / pełnych godzin');
     // New 4.1.0 keys (appearance, icon, name, hold/double tap, navigation path…) throw from the shared module.
     return LAYOUT.normalizeCardLayoutConfig(config,SPEC);
   };
-  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','tap_entity','navigation_path','hold_action','double_tap_action'];
+  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','show_title','tap_entity','navigation_path','hold_action','double_tap_action'];
   const navigationButtons = host => [...host.shadowRoot.querySelectorAll('.tabs [data-tab]')]
     .filter(button => !button.hidden && !button.disabled && visible(host._config || {}).includes(button.dataset.tab));
   const syncNavigation = host => {
@@ -16267,6 +16379,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       for (const option of ['default_tab','tabs','compact','variant','tap_target','entity','show_help','show_support','chart_hours',...LAYOUT_KEYS]) if (!(option in config)) delete this._config[option];
     }
     if (changed || !visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
+    // The full card of a dialog starts on the small card's view (see openDialog).
+    if (dialogSeed && config.variant === 'full') {
+      const seed = viewSelection(this,dialogSeed); dialogSeed = null;
+      if (seed.section) this._build1SectionV53 = seed.section;
+      if (seed.selection) this._build1SelectionV53 = seed.selection;
+      if (seed.group) this._build1GroupV53 = seed.group;
+      if (seed.tab) this[key] = seed.tab;
+    }
     // Existing integrations own their complete configuration and backend context.
     try {
       const result = originalSet.call(this, config);
@@ -16313,7 +16433,38 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const action = LAYOUT.tapAction(layoutOf(host),which);
     return guard.available(token) && guard.current(token) && action.kind !== 'none' && (action.kind !== 'more-info' || !!host._hass?.states?.[action.entityId]);
   };
-  const open = (host, which = 'tap') => {
+  // Dialog title: the small card's name, then its title, then the size's own name.
+  const dialogTitle = host => {
+    const layout = layoutOf(host), config = host._optionsConfigV5 || {};
+    if (typeof layout.name === 'string' && layout.name) return layout.name;
+    if ((typeof config.title === 'string' && config.title) || typeof config.title === 'number') return String(config.title);
+    return email ? t(host,'Energy report','Raport energii') : variant(host._config || {}) === 'compact' ? t(host,'Energy today','Energia dziś') : t(host,'Energy','Energia');
+  };
+  // 4.1.1: button, tile and compact open the full card in the shared dialog; the
+  // small card never grows in place. What is chosen there carries back on close.
+  const openDialog = (host, opener) => {
+    if (host._fullDialogV41?.isConnected) return;
+    dialogSeed = viewSelection(host,viewOf(host));
+    let dialog;
+    try {
+      dialog = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
+        {hass:host._hass,title:dialogTitle(host),language:host._hass?.language,opener:opener || host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]') || undefined});
+    } finally { dialogSeed = null; }
+    host._fullDialogV41 = dialog;
+    dialog.addEventListener('closed', () => {
+      if (host._fullDialogV41 === dialog) host._fullDialogV41 = null;
+      const child = dialog.card;
+      if (!child) return;
+      const view = viewSelection(host,viewOf(child));
+      if (view.section) host._build1SectionV53 = view.section;
+      if (view.selection) host._build1SelectionV53 = view.selection;
+      if (view.group) host._build1GroupV53 = view.group;
+      if (view.tab) host[key] = view.tab;
+      // The small card may have been rebuilt while the dialog was open.
+      if (host.isConnected && !host.shadowRoot?.activeElement) host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]')?.focus({preventScroll:true});
+    }, {once:true});
+  };
+  const open = (host, which = 'tap', opener = null) => {
     if (!canOpen(host,which)) return;
     const config = host._config || {}, action = LAYOUT.tapAction(layoutOf(host),which);
     if (which === 'tap' && config.tap_target === 'energy') {
@@ -16325,16 +16476,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       return;
     }
     if (action.kind === 'navigate') { LAYOUT.fireTapAction(host,action,null); return; }
-    // The button opens the full card in the shared dialog; tile and compact expand in place as in 4.0.
-    if (variant(config) === 'button') {
-      host._fullDialogV41 = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
-        {hass:host._hass,title:SPEC.summary(host._hass,layoutOf(host),host).name,language:host._hass?.language});
-      return;
-    }
-    host._optionsExpandedV5 = true; host._domBuilt = false;
-    if (host._hass && hassDescriptor?.set) hassDescriptor.set.call(host,host._hass);
-    host._render();
-    host.shadowRoot.querySelector('[data-energy-back]')?.focus({preventScroll:true});
+    openDialog(host,opener);
   };
   // Reuse one real controller across context changes and remounts: disconnect()
   // clears authority/cache while its occupied raw request survives until settlement.
@@ -16549,13 +16691,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     // navigation; they never become a prerequisite of the compact status DTO.
     void host._loadEmailBackendConfig?.().catch(() => {});
   };
+  // Compact surface (button and tile are drawn by the shared module, see renderButton).
   const renderSimple = host => {
     const root = host.shadowRoot, config = host._config || {}, mode = variant(config);
     const unknown = t(host,'Unknown','Brak danych'), email = name === 'ha-energy-email';
-    const tariffTile = !email && mode === 'tile';
     const summary = !email && mode === 'compact' ? summaryFor(host).state() : null;
     const analysis = summary?.status === 'ready' ? summary.snapshot : null;
-    const snapshot = !email && mode === 'tile' ? tileFor(host).state() : null;
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
@@ -16587,12 +16728,6 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       ? `${brief(total.usage_cost,2)} ${total.currency}` : nativeReady ? `${brief(native.amount,2)} ${native.currency}` : unknown;
     const difference = elapsed ? `${format.number(elapsed.percent,{maximumFractionDigits:1,signDisplay:'exceptZero'})}%` : unknown;
     const comparisonName = elapsed ? `${t(host,'vs yesterday through','vs wczoraj do')} ${format.clock(elapsed.cutoff)}` : t(host,'Yesterday at same hour','Wczoraj o tej samej godzinie');
-    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
-    const zone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? zones[snapshot.current.zone_class] || unknown : unknown;
-    const next = snapshot?.status !== 'unavailable' ? snapshot?.next_cheap : null;
-    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
-    const nextLabel = nextKnown
-      ? format.pointLabel(next.start) || unknown : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
     let section = root.querySelector(`[data-energy-simple="${mode}"]`);
     if (!section) {
       host._unbindButtonV41?.(); host._unbindButtonV41 = null; host._buttonHtmlV41 = null;
@@ -16603,21 +16738,20 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section = root.querySelector('[data-energy-simple]');
       section.addEventListener('click', event => {
         if (event.target.closest?.('button,a,input,select,textarea')) return;
-        open(host);
+        open(host,'tap',section);
       });
       section.addEventListener('keydown', event => {
         if (event.target !== section || !['Enter',' '].includes(event.key)) return;
         event.preventDefault();
-        if (!event.repeat) open(host);
+        if (!event.repeat) open(host,'tap',section);
       });
       const openButton = section.querySelector('[data-energy-open]');
-      openButton?.addEventListener('click', () => open(host));
+      openButton?.addEventListener('click', () => open(host,'tap',openButton === section ? section : openButton));
       openButton?.addEventListener('keydown', event => {
         if (['Enter',' '].includes(event.key) && !event.repeat) { event.preventDefault(); event.currentTarget.click(); }
       });
     }
     if (email) section.dataset.energyReportStatus = '';
-    if (tariffTile) section.dataset.energyTariffTile = '';
     const grant = reportState?.capabilities;
     const showSend = email && mode === 'compact' && visible(config).includes('send') && host.preview !== true && host._hass?.user?.is_admin === true && grant?.visible === true;
     let send = section.querySelector('[data-energy-send-now]');
@@ -16636,8 +16770,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     const icon = section.querySelector('ha-icon');
     icon.setAttribute('icon', email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt');
-    const tone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? snapshot.current.zone_class : null;
-    icon.style.color = {cheap:'var(--energy-simple-cheap)',expensive:'var(--energy-simple-expensive)',mixed:'var(--warning-color,var(--primary-color))'}[tone] || 'var(--primary-color)';
+    icon.style.color = 'var(--primary-color)';
     const layout = layoutOf(host);
     if (layout.accent === 'theme') icon.style.color = 'var(--ha-tools-accent,var(--primary-color))';
     if (layout.icon) icon.setAttribute('icon',layout.icon);
@@ -16645,37 +16778,16 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
-    let tileLine = null;
     // Compact falls back to the entities the button reads when the analysis has no value.
     const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
     const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
     const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
-    const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
-    if (mode === 'tile') {
-      let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
-      if (!long || !short) {
-        long = document.createElement('span'); long.dataset.energyStateLong = '';
-        short = document.createElement('span'); short.dataset.energyStateShort = '';
-        primary.replaceChildren(long,short);
-      }
-      const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
-      long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
-      short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
-      // Without its own tariff reading the tile shows the button's line from the same entities.
-      if (!email && zone === unknown && !nextKnown) {
-        const line = energySummary(host);
-        if (line.state !== 'idle') {
-          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
-          short.textContent = line.value !== unknown ? line.value : line.secondary;
-          tileLine = long.textContent;
-        }
-      }
-    } else if (email) primary.textContent = nextReport;
+    if (email) primary.textContent = nextReport;
     else {
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -16735,7 +16847,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.setAttribute('aria-label',[surfaceName,primary.title,section.querySelector('[data-energy-cost]')?.getAttribute('aria-label'),section.querySelector('[data-energy-comparison]')?.textContent].filter(Boolean).join('. '));
     const button = section.querySelector('[data-energy-open]');
     if (button) {
-      button.textContent = mode === 'tile' ? '✉' : t(host,'Open','Otwórz');
+      button.textContent = t(host,'Open','Otwórz');
       button.setAttribute('aria-label',`${t(host,'Open','Otwórz')} ${surfaceName}`);
       button.disabled = !available;
     }
@@ -16763,9 +16875,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section.before(style);
     } else if (!needed && style) style.remove();
   };
-  // variant: button — the shared module's one-row surface, like the owner's bubble buttons.
+  // variant: button and (4.1.1) tile — the shared module's one-row surface with
+  // Bubble Card's button metrics. A surface 140 px wide or less keeps only the
+  // main value ("12,4 kWh", the report date), never a cut line.
   const buttonStyle = `:host{display:block;block-size:100%;min-width:0;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
 [data-energy-button]{block-size:100%}
+.hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
+@container (max-width:279px){.hat-l[data-variant=tile] [data-energy-long]{display:none}}
+@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
 .hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
   const renderButton = host => {
     const root = host.shadowRoot;
@@ -16781,21 +16898,36 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const layout = layoutOf(host);
     let summary = null;
     try { summary = SPEC.summary(host._hass,layout,host); } catch (_) { summary = null; }
-    const html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    // The part a narrow surface drops sits in its own span: the cost after the
+    // energy, or the word before the report date. The spoken label stays whole.
+    const value = typeof summary?.value === 'string' ? summary.value : '', narrow = typeof summary?.narrow === 'string' ? summary.narrow : '';
+    const at = narrow ? value.indexOf(narrow) : -1;
+    if (typeof summary?.spoken === 'string') {
+      const name = typeof layout.name === 'string' && layout.name ? layout.name : summary.name;
+      const spoken = escapeHtml(summary.spoken);
+      html = html.replace(`aria-label="${escapeHtml([name,value,summary.secondary].filter(Boolean).join(', '))}"`,`aria-label="${spoken}" title="${spoken}"`);
+    }
+    if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
+    else if (at >= 0 && narrow !== value) {
+      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
+        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+    }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');
       host._unbindButtonV41?.();
       mount.innerHTML = html; host._buttonHtmlV41 = html;
       const target = mount.querySelector('[data-hat-open]');
-      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which) : undefined;
-      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap'),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
+      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which,target) : undefined;
+      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap',target),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
       if (focused) target?.focus({preventScroll:true});
     }
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
     const size = variant(host._config || {});
-    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
+    if (!['button','tile'].includes(size) && !(name !== 'ha-energy-email' && size === 'compact')) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];
@@ -16870,7 +17002,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (!simple(this) || variant(config) !== 'compact') this._simpleSummaryV95?.stop();
     if (!simple(this) || !['tile','button'].includes(variant(config))) this._simpleTileV95?.stop();
     if (!visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
-    if (simple(this) && variant(config) === 'button') { renderButton(this); return; }
+    if (simple(this) && ['button','tile'].includes(variant(config))) { renderButton(this); return; }
     if (this._unbindButtonV41) { this._unbindButtonV41(); this._unbindButtonV41 = null; this._buttonHtmlV41 = null; }
     if (simple(this)) { renderSimple(this); return; }
     if (variant(config) === 'legacy' && !this._optionsExpandedV5) {
@@ -16927,6 +17059,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const titleBlock = root.querySelector('.panel-header, .header, .card-title');
     if (titleBlock && config.show_header === false) titleBlock.style.display = 'none';
     else if (titleBlock?.style.display === 'none') titleBlock.style.removeProperty('display');
+    // show_title: false (4.1.1, set by the full-card dialog) hides only the title text;
+    // the icon, status line and header actions stay.
+    const titleText = root.querySelector('h2.card-title, h1.panel-title, .header-title');
+    if (titleText && this._optionsConfigV5?.show_title === false) titleText.style.display = 'none';
+    else if (titleText?.style.display === 'none' && titleText !== titleBlock) titleText.style.removeProperty('display');
     for (const button of root.querySelectorAll('.tabs [data-tab]')) { button.hidden = !allowed.includes(button.dataset.tab); button.style.display = button.hidden ? 'none' : ''; }
     for (const option of root.querySelectorAll('.energy-tab-picker option, #email-tab-select option')) { option.hidden = !allowed.includes(option.value); option.disabled = option.hidden; }
     for (const select of root.querySelectorAll('.energy-tab-picker select, #email-tab-select')) select.value = this[key];
@@ -17053,7 +17190,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const names = {period_default:t(this,'Default period','Domyślny okres'),show_alternatives:t(this,'Show tariff comparison','Pokaż porównanie taryf'),entity:t(this,'Existing entity for details','Istniejąca encja do szczegółów'),entity_search:t(this,'Find entity','Znajdź encję'),variant:t(this,'Variant','Wariant'),tap_target:t(this,'Open destination','Cel otwarcia'),default_tab:t(this,'Default tab','Domyślna zakładka'),tabs:t(this,'Visible tabs','Widoczne zakładki'),compact:t(this,'Compact view','Widok kompaktowy'),show_help:t(this,'Show help','Pokaż pomoc'),show_support:t(this,'Show project support','Pokaż wsparcie projektu'),chart_hours:t(this,'Hourly chart range (1–744 hours; empty = full range)','Zakres wykresów godzinowych (1–744 godz.; puste = cały zakres)')};
     const variants = {legacy:t(this,'Existing configuration (unchanged)','Istniejąca konfiguracja (bez zmian)'),button:t(this,'Button','Przycisk'),tile:t(this,'Tile','Kafelek'),compact:t(this,'Compact','Kompaktowy'),full:t(this,'Full','Pełny')};
     fields.querySelectorAll('[data-variant-label]').forEach(node => node.textContent = variants[node.dataset.variantLabel]);
-    const targets = {full:t(this,'Full card','Pełna karta'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
+    const targets = {full:t(this,'Window over the dashboard','Okno nad dashboardem'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
     fields.querySelectorAll('[data-target-label]').forEach(node => node.textContent = targets[node.dataset.targetLabel]);
     fields.querySelectorAll('[data-option-label]').forEach(node=>node.textContent=names[node.dataset.optionLabel]);
     // Native select: at most 200 matching existing entities, plus the selected
@@ -17083,7 +17220,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const layoutSchema = (config, language) => {
     const size = variant(config), small = ['button','tile','compact'].includes(size), out = [];
     for (const item of LAYOUT.editorSchema(SPEC,{language,config})) {
-      if (item.name === 'content_group') out.push({...item,schema:item.schema.filter(field => field.name === 'show_header')});
+      // show_title (4.1.1) is this card's own key: false hides only its title text.
+      if (item.name === 'content_group') out.push({...item,schema:[...item.schema.filter(field => field.name === 'show_header'),{name:'show_title',selector:{boolean:{}}}]});
       else if (item.name === 'appearance_group' && small) out.push(item);
       else if (item.name === 'interactions_group') {
         const fields = item.schema.filter(field => field.name === 'navigation_path' || size === 'button' && ['hold_action','double_tap_action'].includes(field.name));
@@ -17103,6 +17241,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       form.addEventListener('value-changed', event => {
         event.stopPropagation();
         const candidate = LAYOUT.mergeEditorValue(this._config,event.detail?.value || {},SPEC);
+        if (candidate.show_title === true || candidate.show_title === null || candidate.show_title === '') delete candidate.show_title;
         const error = fields.querySelector('[data-config-error]');
         try { validate(candidate); } catch (problem) { if (error) error.textContent = problem.message; this._syncLayoutFormV41(); return; }
         if (error) error.textContent = '';
@@ -17116,7 +17255,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     try { normalized = LAYOUT.normalizeCardLayoutConfig(this._config,SPEC); } catch (_) { /* Invalid YAML keeps its own message. */ }
     const data = {...this._config};
     for (const option of LAYOUT_FORM_DEFAULTS) if (data[option] === undefined && normalized[option] !== undefined && typeof normalized[option] !== 'object') data[option] = normalized[option];
-    const names = LAYOUT.editorLabels(language);
+    if (data.show_title === undefined) data.show_title = true;
+    const names = {...LAYOUT.editorLabels(language),show_title:language === 'pl' ? 'Pokaż tytuł' : 'Show title'};
     form.hass = this._hass; form.data = data; form.schema = layoutSchema(this._config,language); form.computeLabel = item => names[item.name] ?? item.name;
   };
 }
@@ -25239,7 +25379,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const issues=list(m.issues),double=m.unmeasured?.status==='double_counting'||issues.some(i=>i.code==='double_counting');
     const partial=m.coverage?.complete!==true,missing=issues.some(i=>i.code==='no_grid_meter');
     const currentPeriod=Object.hasOwn(periods,m.period?.kind)?m.period.kind:Object.hasOwn(periods,o.period)?o.period:'day';
-    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt"><div class="t">${esc(o.title||t('Energy','Energia'))}</div><div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
+    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
     const tabs=`<nav class="tabs2" aria-label="${t('Energy sections','Sekcje energii')}">${Object.entries(sections).map(([key,label])=>action('section',label,key,`aria-current="${key===section?'page':'false'}"`)).join('')}${action('more','⋯','',`aria-label="${t('More sections','Więcej sekcji')}"`)}</nav>`;
     const missingRange=r=>{
       const a=Date.parse(r.start),b=Date.parse(r.end),start=Date.parse(m.period?.start),end=Date.parse(m.period?.end);
@@ -25384,7 +25524,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -25397,10 +25537,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
-      if(['tile','compact'].includes(c.variant)&&card._optionsExpandedV5){
-        let back=root.querySelector('[data-energy-back]');if(!back){back=document.createElement('button');back.type='button';back.setAttribute('data-energy-back','');root.querySelector('ha-card').prepend(back);}back.textContent=text(card,'Back','Wróć');back.style.cssText='min-height:44px';
-        back.onclick=()=>{card._optionsExpandedV5=false;card._build1MountedV53=false;ctl.stop();card._domBuilt=false;card._render();card.shadowRoot.querySelector('[data-energy-open]')?.focus({preventScroll:true});};
-      }else root.querySelector('[data-energy-back]')?.remove();
+      // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
+      root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
@@ -25998,6 +26136,22 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     legacyCompact:{grid:{columns:6,min_columns:3,min_rows:2},cardSize:3},
     fullGrid:{columns:12,min_columns:3,min_rows:3}, compactCardSize:4,
   };
+  // 4.1.1: the view chosen on a small card (section, period, group, tab) crosses into
+  // the full card of its dialog as plain values, and back when the dialog closes.
+  // The dialog creates and configures its card synchronously inside
+  // openFullCardDialog, so the seed is handed over for that one setConfig.
+  const PERIODS = ['day','week','month','year'];
+  const viewSelection = (card, value = {}) => {
+    const out = {};
+    if (build1Tabs.includes(value.section)) out.section = value.section;
+    const s = value.selection;
+    if (s && PERIODS.includes(s.period)) out.selection = {period:s.period,mode:'full',...(typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? {date:s.date} : {})};
+    if (typeof value.group === 'string' && value.group.length <= 64) out.group = value.group;
+    if (typeof value.tab === 'string' && visible(card?._config || {}).includes(value.tab)) out.tab = value.tab;
+    return out;
+  };
+  const viewOf = card => ({section:card._build1SectionV53,selection:card._build1SelectionV53,group:card._build1GroupV53,tab:card[key]});
+  let dialogSeed = null;
   const layoutOf = host => {
     if (host._layoutV41) return host._layoutV41;
     try { return LAYOUT.normalizeCardLayoutConfig(host._config || {},SPEC); } catch (_) { return LAYOUT.normalizeCardLayoutConfig({},SPEC); }
@@ -26065,7 +26219,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (zoneLabel) secondary.push(`${t(host,'Tariff','Taryfa')} ${zoneLabel}`);
     if (classification !== 'cheap' && nextCheap && Date.parse(nextCheap) > Date.now()) secondary.push(`${t(host,'cheap from','tania od')} ${format.clock(nextCheap)}`);
     const any = parts.length || zoneLabel;
-    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, secondary:secondary.join(' · '),
+    return {icon:'mdi:lightning-bolt', name:heading, value:parts.length ? parts.join(' · ') : unknown, narrow:parts.length > 1 ? parts[0] : null, secondary:secondary.join(' · '),
       state:classification === 'expensive' ? 'warn' : any ? 'ok' : 'idle', actions:[]};
   };
   const outcomeLabels = host => ({
@@ -26088,19 +26242,47 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       if (Number.isFinite(at) && at > latest && result) { latest = at; outcome = known(states[result.entity_id])?.state || null; }
     }
     const problem = known(states[index?.reports_problem]);
-    if (!rows.length && hass?.user?.is_admin === true && host.preview !== true) {
+    // The tile keeps its 4.0 source: the bounded report status read (energy_reports read), for every user.
+    if (!rows.length && (hass?.user?.is_admin === true || variant(host._config || {}) === 'tile') && host.preview !== true) {
       const report = emailStatusFor(host).state();
       const snapshot = report?.status === 'ready' ? report.snapshot : null;
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
     }
-    const value = next ? `${t(host,'Next','Następny')} ${format.date(next,true)} ${format.clock(next)}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
+    const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
+    const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
     const label = outcome ? outcomeLabels(host)[outcome] || unknown : '';
     const failed = ['preparation_failed','authentication_failed','recipients_refused','tls_failed','send_failed'].includes(outcome);
-    return {icon:'mdi:email-fast-outline', name:heading, value, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
+    return {icon:'mdi:email-fast-outline', name:heading, value, narrow:when, secondary:label ? `${t(host,'Last','Ostatni')}: ${label}` : '',
       state:problem?.state === 'on' || failed ? 'error' : ['transport_outcome_unknown','cancelled_outcome_unknown','outcome_unknown','partial_acceptance'].includes(outcome) ? 'warn' : next || outcome ? 'ok' : 'idle', actions:[]};
   };
-  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : energySummary(host);
+  // The energy tile keeps its 4.0 content (tariff zone and the next cheap window from
+  // the bounded shared-tariff read, else the button's line from the entities); since
+  // 4.1.1 the shared module draws it like the button. Under 280 px "Cheap from" is
+  // dropped, at 140 px or less only the zone stays, so nothing is cut.
+  const tileSummary = host => {
+    const format = createFormatUi.forHass(host._hass), unknown = t(host,'Unknown','Brak danych');
+    const snapshot = tileFor(host).state(), ready = snapshot && snapshot.status !== 'unavailable';
+    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
+    const tone = ready && snapshot.current?.available === true ? snapshot.current.zone_class : null;
+    const zone = zones[tone] || unknown, next = ready ? snapshot.next_cheap : null;
+    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
+    if (zone === unknown && !nextKnown) {
+      const line = energySummary(host);
+      if (line.state !== 'idle') return line;
+    }
+    const clock = nextKnown ? format.clock(next.start) || unknown : null;
+    const tail = nextKnown ? null : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
+    const cheapFrom = t(host,'Cheap from','Tania od');
+    const value = `${zone} · ${nextKnown ? `${cheapFrom} ${clock}` : tail}`;
+    const valueHtml = `${escapeHtml(zone)}<span data-energy-rest> · ${nextKnown ? `<span data-energy-long>${escapeHtml(cheapFrom)} </span>${escapeHtml(clock)}` : escapeHtml(tail)}</span>`;
+    // The full calendar date of the next cheap window stays in the tooltip and the spoken label.
+    const name = layoutOf(host).name || surfaceTitle(host,t(host,'Energy','Energia'));
+    const spoken = `${name}, ${zone} · ${nextKnown ? `${cheapFrom} ${format.pointLabel(next.start) || clock}` : tail}`;
+    return {icon:'mdi:lightning-bolt',name:surfaceTitle(host,t(host,'Energy','Energia')),value,valueHtml,spoken,secondary:'',
+      state:tone === 'expensive' ? 'warn' : tone || nextKnown ? 'ok' : 'idle',actions:[]};
+  };
+  SPEC.summary = (hass, normalized, host) => email ? emailSummary(host) : variant(host._config || {}) === 'tile' ? tileSummary(host) : energySummary(host);
 
   // Placement retains its raw lane. A native dialog can take ownership of an
   // already-sent transaction across the expected Lovelace source remount.
@@ -26208,12 +26390,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (config.default_tab !== undefined && !visible(config).includes(config.default_tab)) throw new Error('default_tab must be a visible tab / domyślna zakładka musi być widoczna');
     if(config.period_default!==undefined&&!['day','week','month','year'].includes(config.period_default))throw new Error('period_default: day / week / month / year');
     if(config.show_alternatives!==undefined&&typeof config.show_alternatives!=='boolean')throw new Error('show_alternatives: boolean');
-    for (const option of ['compact', 'show_help', 'show_support']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
+    for (const option of ['compact', 'show_help', 'show_support', 'show_title']) if (config[option] !== undefined && typeof config[option] !== 'boolean') throw new Error(`${option}: expected true or false`);
     if (config.chart_hours !== undefined && (!Number.isInteger(config.chart_hours) || config.chart_hours < 1 || config.chart_hours > 744)) throw new Error('chart_hours: 1–744 whole hours / pełnych godzin');
     // New 4.1.0 keys (appearance, icon, name, hold/double tap, navigation path…) throw from the shared module.
     return LAYOUT.normalizeCardLayoutConfig(config,SPEC);
   };
-  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','tap_entity','navigation_path','hold_action','double_tap_action'];
+  const LAYOUT_KEYS = ['appearance','accent','icon','name','show_icon','show_name','show_state','show_header','show_title','tap_entity','navigation_path','hold_action','double_tap_action'];
   const navigationButtons = host => [...host.shadowRoot.querySelectorAll('.tabs [data-tab]')]
     .filter(button => !button.hidden && !button.disabled && visible(host._config || {}).includes(button.dataset.tab));
   const syncNavigation = host => {
@@ -26246,6 +26428,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       for (const option of ['default_tab','tabs','compact','variant','tap_target','entity','show_help','show_support','chart_hours',...LAYOUT_KEYS]) if (!(option in config)) delete this._config[option];
     }
     if (changed || !visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
+    // The full card of a dialog starts on the small card's view (see openDialog).
+    if (dialogSeed && config.variant === 'full') {
+      const seed = viewSelection(this,dialogSeed); dialogSeed = null;
+      if (seed.section) this._build1SectionV53 = seed.section;
+      if (seed.selection) this._build1SelectionV53 = seed.selection;
+      if (seed.group) this._build1GroupV53 = seed.group;
+      if (seed.tab) this[key] = seed.tab;
+    }
     // Existing integrations own their complete configuration and backend context.
     try {
       const result = originalSet.call(this, config);
@@ -26292,7 +26482,38 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const action = LAYOUT.tapAction(layoutOf(host),which);
     return guard.available(token) && guard.current(token) && action.kind !== 'none' && (action.kind !== 'more-info' || !!host._hass?.states?.[action.entityId]);
   };
-  const open = (host, which = 'tap') => {
+  // Dialog title: the small card's name, then its title, then the size's own name.
+  const dialogTitle = host => {
+    const layout = layoutOf(host), config = host._optionsConfigV5 || {};
+    if (typeof layout.name === 'string' && layout.name) return layout.name;
+    if ((typeof config.title === 'string' && config.title) || typeof config.title === 'number') return String(config.title);
+    return email ? t(host,'Energy report','Raport energii') : variant(host._config || {}) === 'compact' ? t(host,'Energy today','Energia dziś') : t(host,'Energy','Energia');
+  };
+  // 4.1.1: button, tile and compact open the full card in the shared dialog; the
+  // small card never grows in place. What is chosen there carries back on close.
+  const openDialog = (host, opener) => {
+    if (host._fullDialogV41?.isConnected) return;
+    dialogSeed = viewSelection(host,viewOf(host));
+    let dialog;
+    try {
+      dialog = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
+        {hass:host._hass,title:dialogTitle(host),language:host._hass?.language,opener:opener || host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]') || undefined});
+    } finally { dialogSeed = null; }
+    host._fullDialogV41 = dialog;
+    dialog.addEventListener('closed', () => {
+      if (host._fullDialogV41 === dialog) host._fullDialogV41 = null;
+      const child = dialog.card;
+      if (!child) return;
+      const view = viewSelection(host,viewOf(child));
+      if (view.section) host._build1SectionV53 = view.section;
+      if (view.selection) host._build1SelectionV53 = view.selection;
+      if (view.group) host._build1GroupV53 = view.group;
+      if (view.tab) host[key] = view.tab;
+      // The small card may have been rebuilt while the dialog was open.
+      if (host.isConnected && !host.shadowRoot?.activeElement) host.shadowRoot?.querySelector('[data-hat-open],[data-energy-open]')?.focus({preventScroll:true});
+    }, {once:true});
+  };
+  const open = (host, which = 'tap', opener = null) => {
     if (!canOpen(host,which)) return;
     const config = host._config || {}, action = LAYOUT.tapAction(layoutOf(host),which);
     if (which === 'tap' && config.tap_target === 'energy') {
@@ -26304,16 +26525,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       return;
     }
     if (action.kind === 'navigate') { LAYOUT.fireTapAction(host,action,null); return; }
-    // The button opens the full card in the shared dialog; tile and compact expand in place as in 4.0.
-    if (variant(config) === 'button') {
-      host._fullDialogV41 = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
-        {hass:host._hass,title:SPEC.summary(host._hass,layoutOf(host),host).name,language:host._hass?.language});
-      return;
-    }
-    host._optionsExpandedV5 = true; host._domBuilt = false;
-    if (host._hass && hassDescriptor?.set) hassDescriptor.set.call(host,host._hass);
-    host._render();
-    host.shadowRoot.querySelector('[data-energy-back]')?.focus({preventScroll:true});
+    openDialog(host,opener);
   };
   // Reuse one real controller across context changes and remounts: disconnect()
   // clears authority/cache while its occupied raw request survives until settlement.
@@ -26528,13 +26740,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     // navigation; they never become a prerequisite of the compact status DTO.
     void host._loadEmailBackendConfig?.().catch(() => {});
   };
+  // Compact surface (button and tile are drawn by the shared module, see renderButton).
   const renderSimple = host => {
     const root = host.shadowRoot, config = host._config || {}, mode = variant(config);
     const unknown = t(host,'Unknown','Brak danych'), email = name === 'ha-energy-email';
-    const tariffTile = !email && mode === 'tile';
     const summary = !email && mode === 'compact' ? summaryFor(host).state() : null;
     const analysis = summary?.status === 'ready' ? summary.snapshot : null;
-    const snapshot = !email && mode === 'tile' ? tileFor(host).state() : null;
     const format = createFormatUi.forHass(host._hass);
     const reportState = email ? emailStatusFor(host).state() : null;
     const report = reportState?.status === 'ready' ? reportState.snapshot : null;
@@ -26566,12 +26777,6 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       ? `${brief(total.usage_cost,2)} ${total.currency}` : nativeReady ? `${brief(native.amount,2)} ${native.currency}` : unknown;
     const difference = elapsed ? `${format.number(elapsed.percent,{maximumFractionDigits:1,signDisplay:'exceptZero'})}%` : unknown;
     const comparisonName = elapsed ? `${t(host,'vs yesterday through','vs wczoraj do')} ${format.clock(elapsed.cutoff)}` : t(host,'Yesterday at same hour','Wczoraj o tej samej godzinie');
-    const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
-    const zone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? zones[snapshot.current.zone_class] || unknown : unknown;
-    const next = snapshot?.status !== 'unavailable' ? snapshot?.next_cheap : null;
-    const nextKnown = next?.status === 'known' && typeof next.start === 'string' && Number.isFinite(Date.parse(next.start));
-    const nextLabel = nextKnown
-      ? format.pointLabel(next.start) || unknown : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
     let section = root.querySelector(`[data-energy-simple="${mode}"]`);
     if (!section) {
       host._unbindButtonV41?.(); host._unbindButtonV41 = null; host._buttonHtmlV41 = null;
@@ -26582,21 +26787,20 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section = root.querySelector('[data-energy-simple]');
       section.addEventListener('click', event => {
         if (event.target.closest?.('button,a,input,select,textarea')) return;
-        open(host);
+        open(host,'tap',section);
       });
       section.addEventListener('keydown', event => {
         if (event.target !== section || !['Enter',' '].includes(event.key)) return;
         event.preventDefault();
-        if (!event.repeat) open(host);
+        if (!event.repeat) open(host,'tap',section);
       });
       const openButton = section.querySelector('[data-energy-open]');
-      openButton?.addEventListener('click', () => open(host));
+      openButton?.addEventListener('click', () => open(host,'tap',openButton === section ? section : openButton));
       openButton?.addEventListener('keydown', event => {
         if (['Enter',' '].includes(event.key) && !event.repeat) { event.preventDefault(); event.currentTarget.click(); }
       });
     }
     if (email) section.dataset.energyReportStatus = '';
-    if (tariffTile) section.dataset.energyTariffTile = '';
     const grant = reportState?.capabilities;
     const showSend = email && mode === 'compact' && visible(config).includes('send') && host.preview !== true && host._hass?.user?.is_admin === true && grant?.visible === true;
     let send = section.querySelector('[data-energy-send-now]');
@@ -26615,8 +26819,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     const icon = section.querySelector('ha-icon');
     icon.setAttribute('icon', email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt');
-    const tone = snapshot?.status !== 'unavailable' && snapshot?.current?.available === true ? snapshot.current.zone_class : null;
-    icon.style.color = {cheap:'var(--energy-simple-cheap)',expensive:'var(--energy-simple-expensive)',mixed:'var(--warning-color,var(--primary-color))'}[tone] || 'var(--primary-color)';
+    icon.style.color = 'var(--primary-color)';
     const layout = layoutOf(host);
     if (layout.accent === 'theme') icon.style.color = 'var(--ha-tools-accent,var(--primary-color))';
     if (layout.icon) icon.setAttribute('icon',layout.icon);
@@ -26624,37 +26827,16 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.querySelector('[data-energy-name]').textContent = surfaceName;
     section.querySelector('[data-energy-name]').title = surfaceName;
     const primary = section.querySelector('[data-energy-primary]');
-    let tileLine = null;
     // Compact falls back to the entities the button reads when the analysis has no value.
     const facts = !email && mode === 'compact' && (energy === unknown || money === unknown) ? energyFacts(host,false) : null;
     const shownKwh = energy !== unknown ? total.kwh : facts?.kwh ?? null;
     const factCost = money === unknown && facts?.cost !== null && facts?.cost !== undefined ? facts : null;
-    const shortReport = report?.schedule_state === 'enabled' && report.next_report_at ? `${format.date(report.next_report_at,true)} · ${format.clock(report.next_report_at)}` : unknown;
-    if (mode === 'tile') {
-      let long = primary.querySelector('[data-energy-state-long]'), short = primary.querySelector('[data-energy-state-short]');
-      if (!long || !short) {
-        long = document.createElement('span'); long.dataset.energyStateLong = '';
-        short = document.createElement('span'); short.dataset.energyStateShort = '';
-        primary.replaceChildren(long,short);
-      }
-      const nextShort = nextKnown ? `${t(host,'Cheap from','Tania od')} ${format.clock(next.start) || unknown}` : nextLabel;
-      long.textContent = email ? shortReport : `${zone} · ${nextShort}`;
-      short.textContent = email ? shortReport : nextKnown ? `${zone} · ${format.clock(next.start) || unknown}` : `${zone} · ${nextLabel}`;
-      // Without its own tariff reading the tile shows the button's line from the same entities.
-      if (!email && zone === unknown && !nextKnown) {
-        const line = energySummary(host);
-        if (line.state !== 'idle') {
-          long.textContent = [line.value !== unknown ? line.value : '',line.secondary].filter(Boolean).join(' · ');
-          short.textContent = line.value !== unknown ? line.value : line.secondary;
-          tileLine = long.textContent;
-        }
-      }
-    } else if (email) primary.textContent = nextReport;
+    if (email) primary.textContent = nextReport;
     else {
       primary.replaceChildren(document.createTextNode(shownKwh !== null ? brief(shownKwh,1) + ' ' : unknown));
       if (shownKwh !== null) { const unit = document.createElement('span'); unit.dataset.energyUnit = ''; unit.textContent = 'kWh'; primary.append(unit); }
     }
-    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : tileLine ? tileLine : mode === 'tile' ? `${zone} · ${nextKnown ? t(host,'Cheap from','Tania od') + ' ' : ''}${nextLabel}` : primary.textContent;
+    primary.title = email ? `${t(host,'Scheduled report','Zaplanowany raport')}: ${nextReport}` : primary.textContent;
     primary.setAttribute('aria-label',primary.title);
     if (mode === 'compact') {
       const primaryLabel=section.querySelector('[data-energy-primary-label]');
@@ -26714,7 +26896,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     section.setAttribute('aria-label',[surfaceName,primary.title,section.querySelector('[data-energy-cost]')?.getAttribute('aria-label'),section.querySelector('[data-energy-comparison]')?.textContent].filter(Boolean).join('. '));
     const button = section.querySelector('[data-energy-open]');
     if (button) {
-      button.textContent = mode === 'tile' ? '✉' : t(host,'Open','Otwórz');
+      button.textContent = t(host,'Open','Otwórz');
       button.setAttribute('aria-label',`${t(host,'Open','Otwórz')} ${surfaceName}`);
       button.disabled = !available;
     }
@@ -26742,9 +26924,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       section.before(style);
     } else if (!needed && style) style.remove();
   };
-  // variant: button — the shared module's one-row surface, like the owner's bubble buttons.
+  // variant: button and (4.1.1) tile — the shared module's one-row surface with
+  // Bubble Card's button metrics. A surface 140 px wide or less keeps only the
+  // main value ("12,4 kWh", the report date), never a cut line.
   const buttonStyle = `:host{display:block;block-size:100%;min-width:0;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
 [data-energy-button]{block-size:100%}
+.hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
+@container (max-width:279px){.hat-l[data-variant=tile] [data-energy-long]{display:none}}
+@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
 .hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
   const renderButton = host => {
     const root = host.shadowRoot;
@@ -26760,21 +26947,36 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const layout = layoutOf(host);
     let summary = null;
     try { summary = SPEC.summary(host._hass,layout,host); } catch (_) { summary = null; }
-    const html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    // The part a narrow surface drops sits in its own span: the cost after the
+    // energy, or the word before the report date. The spoken label stays whole.
+    const value = typeof summary?.value === 'string' ? summary.value : '', narrow = typeof summary?.narrow === 'string' ? summary.narrow : '';
+    const at = narrow ? value.indexOf(narrow) : -1;
+    if (typeof summary?.spoken === 'string') {
+      const name = typeof layout.name === 'string' && layout.name ? layout.name : summary.name;
+      const spoken = escapeHtml(summary.spoken);
+      html = html.replace(`aria-label="${escapeHtml([name,value,summary.secondary].filter(Boolean).join(', '))}"`,`aria-label="${spoken}" title="${spoken}"`);
+    }
+    if (value && typeof summary?.valueHtml === 'string') html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,`<span class="hat-l-value">${summary.valueHtml}</span>`);
+    else if (at >= 0 && narrow !== value) {
+      const rest = text => text ? `<span data-energy-rest>${escapeHtml(text)}</span>` : '';
+      html = html.replace(`<span class="hat-l-value">${escapeHtml(value)}</span>`,
+        `<span class="hat-l-value">${rest(value.slice(0,at))}${escapeHtml(narrow)}${rest(value.slice(at + narrow.length))}</span>`);
+    }
     if (html !== host._buttonHtmlV41 || !host._unbindButtonV41) {
       const focused = root.activeElement?.hasAttribute?.('data-hat-open');
       host._unbindButtonV41?.();
       mount.innerHTML = html; host._buttonHtmlV41 = html;
       const target = mount.querySelector('[data-hat-open]');
-      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which) : undefined;
-      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap'),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
+      const gesture = which => LAYOUT.tapAction(layout,which).kind !== 'none' ? () => open(host,which,target) : undefined;
+      host._unbindButtonV41 = target ? LAYOUT.bindCardActions(target,{tap:() => open(host,'tap',target),hold:gesture('hold'),doubleTap:gesture('double_tap')}) : null;
       if (focused) target?.focus({preventScroll:true});
     }
     mount.querySelector('[data-hat-open]')?.setAttribute('aria-disabled',String(!canOpen(host)));
   };
   const buttonHassKey = (host, value) => {
     const size = variant(host._config || {});
-    if (size !== 'button' && !(name !== 'ha-energy-email' && ['tile','compact'].includes(size))) return [null];
+    if (!['button','tile'].includes(size) && !(name !== 'ha-energy-email' && size === 'compact')) return [null];
     const index = toolEntities(value), states = value?.states || {};
     const ids = [...(index?.ids || []),...(typeof host._config?.power_entity === 'string' ? [host._config.power_entity] : [])];
     return [value?.entities,ids.length,...ids.map(id => states[id])];
@@ -26849,7 +27051,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (!simple(this) || variant(config) !== 'compact') this._simpleSummaryV95?.stop();
     if (!simple(this) || !['tile','button'].includes(variant(config))) this._simpleTileV95?.stop();
     if (!visible(config).includes(this[key])) this[key] = config.default_tab || visible(config)[0];
-    if (simple(this) && variant(config) === 'button') { renderButton(this); return; }
+    if (simple(this) && ['button','tile'].includes(variant(config))) { renderButton(this); return; }
     if (this._unbindButtonV41) { this._unbindButtonV41(); this._unbindButtonV41 = null; this._buttonHtmlV41 = null; }
     if (simple(this)) { renderSimple(this); return; }
     if (variant(config) === 'legacy' && !this._optionsExpandedV5) {
@@ -26906,6 +27108,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const titleBlock = root.querySelector('.panel-header, .header, .card-title');
     if (titleBlock && config.show_header === false) titleBlock.style.display = 'none';
     else if (titleBlock?.style.display === 'none') titleBlock.style.removeProperty('display');
+    // show_title: false (4.1.1, set by the full-card dialog) hides only the title text;
+    // the icon, status line and header actions stay.
+    const titleText = root.querySelector('h2.card-title, h1.panel-title, .header-title');
+    if (titleText && this._optionsConfigV5?.show_title === false) titleText.style.display = 'none';
+    else if (titleText?.style.display === 'none' && titleText !== titleBlock) titleText.style.removeProperty('display');
     for (const button of root.querySelectorAll('.tabs [data-tab]')) { button.hidden = !allowed.includes(button.dataset.tab); button.style.display = button.hidden ? 'none' : ''; }
     for (const option of root.querySelectorAll('.energy-tab-picker option, #email-tab-select option')) { option.hidden = !allowed.includes(option.value); option.disabled = option.hidden; }
     for (const select of root.querySelectorAll('.energy-tab-picker select, #email-tab-select')) select.value = this[key];
@@ -27032,7 +27239,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const names = {period_default:t(this,'Default period','Domyślny okres'),show_alternatives:t(this,'Show tariff comparison','Pokaż porównanie taryf'),entity:t(this,'Existing entity for details','Istniejąca encja do szczegółów'),entity_search:t(this,'Find entity','Znajdź encję'),variant:t(this,'Variant','Wariant'),tap_target:t(this,'Open destination','Cel otwarcia'),default_tab:t(this,'Default tab','Domyślna zakładka'),tabs:t(this,'Visible tabs','Widoczne zakładki'),compact:t(this,'Compact view','Widok kompaktowy'),show_help:t(this,'Show help','Pokaż pomoc'),show_support:t(this,'Show project support','Pokaż wsparcie projektu'),chart_hours:t(this,'Hourly chart range (1–744 hours; empty = full range)','Zakres wykresów godzinowych (1–744 godz.; puste = cały zakres)')};
     const variants = {legacy:t(this,'Existing configuration (unchanged)','Istniejąca konfiguracja (bez zmian)'),button:t(this,'Button','Przycisk'),tile:t(this,'Tile','Kafelek'),compact:t(this,'Compact','Kompaktowy'),full:t(this,'Full','Pełny')};
     fields.querySelectorAll('[data-variant-label]').forEach(node => node.textContent = variants[node.dataset.variantLabel]);
-    const targets = {full:t(this,'Full card','Pełna karta'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
+    const targets = {full:t(this,'Window over the dashboard','Okno nad dashboardem'),energy:t(this,'Home Assistant Energy','Energia Home Assistant'),'more-info':t(this,'Entity details (existing entity required)','Szczegóły encji (wymagana istniejąca encja)'),navigate:t(this,'Open view (navigation path below)','Otwórz widok (ścieżka poniżej)')};
     fields.querySelectorAll('[data-target-label]').forEach(node => node.textContent = targets[node.dataset.targetLabel]);
     fields.querySelectorAll('[data-option-label]').forEach(node=>node.textContent=names[node.dataset.optionLabel]);
     // Native select: at most 200 matching existing entities, plus the selected
@@ -27062,7 +27269,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const layoutSchema = (config, language) => {
     const size = variant(config), small = ['button','tile','compact'].includes(size), out = [];
     for (const item of LAYOUT.editorSchema(SPEC,{language,config})) {
-      if (item.name === 'content_group') out.push({...item,schema:item.schema.filter(field => field.name === 'show_header')});
+      // show_title (4.1.1) is this card's own key: false hides only its title text.
+      if (item.name === 'content_group') out.push({...item,schema:[...item.schema.filter(field => field.name === 'show_header'),{name:'show_title',selector:{boolean:{}}}]});
       else if (item.name === 'appearance_group' && small) out.push(item);
       else if (item.name === 'interactions_group') {
         const fields = item.schema.filter(field => field.name === 'navigation_path' || size === 'button' && ['hold_action','double_tap_action'].includes(field.name));
@@ -27082,6 +27290,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       form.addEventListener('value-changed', event => {
         event.stopPropagation();
         const candidate = LAYOUT.mergeEditorValue(this._config,event.detail?.value || {},SPEC);
+        if (candidate.show_title === true || candidate.show_title === null || candidate.show_title === '') delete candidate.show_title;
         const error = fields.querySelector('[data-config-error]');
         try { validate(candidate); } catch (problem) { if (error) error.textContent = problem.message; this._syncLayoutFormV41(); return; }
         if (error) error.textContent = '';
@@ -27095,7 +27304,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     try { normalized = LAYOUT.normalizeCardLayoutConfig(this._config,SPEC); } catch (_) { /* Invalid YAML keeps its own message. */ }
     const data = {...this._config};
     for (const option of LAYOUT_FORM_DEFAULTS) if (data[option] === undefined && normalized[option] !== undefined && typeof normalized[option] !== 'object') data[option] = normalized[option];
-    const names = LAYOUT.editorLabels(language);
+    if (data.show_title === undefined) data.show_title = true;
+    const names = {...LAYOUT.editorLabels(language),show_title:language === 'pl' ? 'Pokaż tytuł' : 'Show title'};
     form.hass = this._hass; form.data = data; form.schema = layoutSchema(this._config,language); form.computeLabel = item => names[item.name] ?? item.name;
   };
 }

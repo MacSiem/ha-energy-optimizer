@@ -31,8 +31,16 @@ for(const language of ['en','pl'])test('actual generated Email compact formats b
   const button=root.querySelector('[data-energy-open]');button.focus();const count=f.calls.length;f.update({...f.hass,locale:{...f.hass.locale,language:language==='pl'?'en':'pl',time_format:'12'}});assert.equal(root.activeElement,button);assert.equal(root.querySelector('[data-energy-open]'),button);assert.equal(f.calls.length,count);f.quiet();
  }finally{f.close();}
 });
-test('actual generated Email tile keeps a readable short profile date and a named icon action',async()=>{
- const f=setup();try{await f.mount();const retained=f.card._emailStatusV100;f.card.setConfig({variant:'tile'});await tick();assert.equal(f.card._emailStatusV100,retained);const root=f.card.shadowRoot;assert.equal(f.card.getGridOptions().rows,1);const fmt=createFormatUi.forHass(f.hass),primary=root.querySelector('[data-energy-primary]');for(const state of primary.querySelectorAll('[data-energy-state-long],[data-energy-state-short]'))assert.equal(state.textContent,`${fmt.date(facts().next_report_at,true)} · ${fmt.clock(facts().next_report_at)}`);assert.equal(primary.querySelectorAll('[data-energy-state-long],[data-energy-state-short]').length,2);assert.equal(primary.title,`Scheduled report: ${fmt.dateTime(facts().next_report_at)}`);assert.equal(primary.getAttribute('aria-label'),primary.title);assert.equal(root.querySelector('[data-energy-open]').textContent,'✉');assert.equal(root.querySelector('[data-energy-open]').getAttribute('aria-label'),'Open Energy report');assert.equal(root.querySelector('[data-energy-secondary]'),null);assert.equal(root.querySelectorAll('button').length,1);assert.doesNotMatch(root.textContent,/delivered|sent successfully/);f.quiet();}finally{f.close();}
+// 4.1.1: the tile is the shared module's surface; the whole tile is the one open action.
+test('actual generated Email tile keeps a readable short profile date and opens from the whole surface',async()=>{
+ const f=setup();try{await f.mount();const retained=f.card._emailStatusV100;f.card.setConfig({variant:'tile'});await tick();assert.equal(f.card._emailStatusV100,retained);const root=f.card.shadowRoot;assert.equal(f.card.getGridOptions().rows,1);const fmt=createFormatUi.forHass(f.hass);
+  const value=root.querySelector('.hat-l[data-variant=tile] .hat-l-value'),when=`${fmt.date(facts().next_report_at,true)} ${fmt.clock(facts().next_report_at)}`;
+  assert.equal(value.textContent,`Next ${when}`);
+  // A narrow tile drops only "Next", never the date or the clock.
+  assert.equal(value.querySelector('[data-energy-rest]').textContent,'Next ');
+  assert.equal([...value.childNodes].filter(node=>node.nodeType===3).map(node=>node.textContent).join(''),when);
+  const open=root.querySelector('[data-hat-open]');assert.match(open.getAttribute('aria-label'),new RegExp(`^Energy report, Next ${when.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`));
+  assert.equal(root.querySelectorAll('button').length,0);assert.doesNotMatch(root.textContent,/delivered|sent successfully/);f.quiet();}finally{f.close();}
 });
 for(const problem of ['unconfigured','unknown-command','denied','no-ACK'])test('actual generated Email '+problem+' stays Unknown without private fallback',async()=>{
  const options=problem==='unconfigured'?{reply:()=>({...facts(),schedule_state:'unconfigured',next_report_at:null,history_state:'ready',last_attempt:null})}:problem==='no-ACK'?{ackError:{code:'unknown_command'}}:{reply:()=>Promise.reject({code:problem==='denied'?'unauthorized':'unknown_command'})};

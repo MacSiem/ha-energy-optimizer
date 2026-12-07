@@ -34,29 +34,34 @@ for(const name of ['ha-energy-optimizer','ha-energy-insights']){
   const f=setup(name,legacy);try{
    await f.mount();const requests=f.calls.filter(q=>q.type==='ha_tools_email/energy_snapshot');
    assert.equal(requests.length,1,'one bounded shared snapshot');assert.equal(Object.hasOwn(requests[0],'profile'),false,'book authority must not become an explicit legacy override');
-   assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Expensive/,'current canonical book state reaches the actual mounted tile');
+   assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Expensive/,'current canonical book state reaches the actual mounted tile');
    assert.deepEqual(f.errors,[]);
   }finally{f.close();}
  });
  for(const own of ['null','invalid'])test(`${name}: explicit ${own} profile never falls back to the book`,async()=>{
-  const f=setup(name,null,own);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(Object.hasOwn(q,'profile'),true);assert.deepEqual(q.profile,own==='null'?null:{schema:0});assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/get_tariff'),false);assert.deepEqual(f.errors,[]);}finally{f.close();}
+  const f=setup(name,null,own);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(Object.hasOwn(q,'profile'),true);assert.deepEqual(q.profile,own==='null'?null:{schema:0});assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/get_tariff'),false);assert.deepEqual(f.errors,[]);}finally{f.close();}
  });
  test(`${name}: shared book revision mismatch cannot publish a current-looking tile`,async()=>{
   const f=setup(name,null),read=f.hass.callWS;f.hass.callWS=async q=>{const r=await read(q);return q.type==='ha_tools_email/energy_snapshot'?{...r,tariff_revision:5}:r;};
-  try{await f.mount();assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/energy_snapshot').length,1);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/get_tariff').length,2);assert.deepEqual(f.errors,[]);}finally{f.close();}
+  try{await f.mount();assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/energy_snapshot').length,1);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/get_tariff').length,2);assert.deepEqual(f.errors,[]);}finally{f.close();}
  });
  test(`${name}: explicit card profile keeps its independent legacy override`,async()=>{
-  const f=setup(name,null,true);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(q.profile.currency,'PLN');assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Cheap/);assert.deepEqual(f.errors,[]);}finally{f.close();}
+  const f=setup(name,null,true);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(q.profile.currency,'PLN');assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Cheap/);assert.deepEqual(f.errors,[]);}finally{f.close();}
  });
 }
 
 for(const name of ['ha-energy-optimizer','ha-energy-insights'])for(const language of ['en','pl'])test(`${name}: tile shows the cheap-period clock without hiding it behind a long date (${language})`,async()=>{
  const f=setup(name,null);f.hass.language=language;f.hass.locale.language=language;
  try{
-  await f.mount();const primary=f.card.shadowRoot.querySelector('[data-energy-primary]');
-  assert.equal(primary.querySelector('[data-energy-state-short]').textContent,`${language==='pl'?'Droga':'Expensive'} · 20:00`,'the narrow visible status retains the current zone and next cheap clock');assert.equal(primary.querySelector('[data-energy-state-long]').textContent,`${language==='pl'?'Droga · Tania od':'Expensive · Cheap from'} 20:00`);
-  assert.match(primary.getAttribute('aria-label'),language==='pl'?/Tania od.*2026.*20:00/:/Cheap from.*2026.*20:00/,'the full calendar date remains available to assistive technology');
-  assert.equal(primary.title,primary.getAttribute('aria-label'));
+  // 4.1.1: the tile is drawn by the shared module. Under 280 px "Cheap from" is dropped, at 140 px or less only the zone stays.
+  await f.mount();const value=f.card.shadowRoot.querySelector('.hat-l[data-variant=tile] .hat-l-value'),zone=language==='pl'?'Droga':'Expensive';
+  const without=selector=>{const copy=value.cloneNode(true);copy.querySelectorAll(selector).forEach(node=>node.remove());return copy.textContent;};
+  assert.equal(value.textContent,`${language==='pl'?'Droga · Tania od':'Expensive · Cheap from'} 20:00`);
+  assert.equal(without('[data-energy-long]'),`${zone} · 20:00`,'the narrow visible status retains the current zone and next cheap clock');
+  assert.equal(without('[data-energy-rest]'),zone,'a 3-column tile keeps the zone whole');
+  const open=f.card.shadowRoot.querySelector('[data-hat-open]');
+  assert.match(open.getAttribute('aria-label'),language==='pl'?/Tania od.*2026.*20:00/:/Cheap from.*2026.*20:00/,'the full calendar date remains available to assistive technology');
+  assert.equal(open.title,open.getAttribute('aria-label'));
   assert.deepEqual(f.errors,[]);
  }finally{f.close();}
 });

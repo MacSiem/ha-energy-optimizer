@@ -15,6 +15,8 @@ function setup(name,{config,manualAck=false,ackError=null,reply=()=>clone(produc
  w.ResizeObserver=class{observe(){}disconnect(){}};w.HTMLCanvasElement.prototype.getContext=()=>({});
  w.HTMLElement.prototype.getClientRects=function(){return this.isConnected?[{width:390,height:44}]:[];};
  w.fetch=(...a)=>{network.push(a);throw Error('network forbidden');};
+ w.HTMLDialogElement.prototype.showModal??=function(){this.setAttribute('open','');};
+ w.HTMLDialogElement.prototype.close??=function(){this.removeAttribute('open');};
  const helper=fs.readFileSync('shared/ha-tools-energy-card-options.js','utf8'),sources=[];
  for(const file of ['optimizer','energy-insights','energy-email']){
   let source=fs.readFileSync(`src/${file}.js`,'utf8');
@@ -85,21 +87,26 @@ for(const name of names){
    f.update({...f.hass,locale:{...f.hass.locale,language:language==='pl'?'en':'pl'}});assert.equal(root.activeElement,button);assert.equal(f.reads().length,count);f.quiet();
   }finally{f.close();}
  });
- test(`${name}: real Enter/Space/click opens full; Back restores focus, switch/remove options reset expanded state`,async()=>{
+ // 4.1.1: compact and tile open the full card in the shared dialog; the small card never grows in place.
+ test(`${name}: real Enter/Space/click opens the full card in a dialog; closing returns focus; the small card stays small`,async()=>{
   const f=setup(name);try{
-   await f.mount();const root=f.card.shadowRoot;
+   await f.mount();const root=f.card.shadowRoot,dialogs=()=>f.w.document.querySelectorAll('ha-tools-full-card-dialog-v1');
    for(const key of ['Enter',' ']){
-    const before=f.subscriptions.filter(s=>s.active),button=root.querySelector('[data-energy-open]');button.focus();button.dispatchEvent(new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
-    assert.equal(f.card._optionsExpandedV5,true);const back=root.querySelector('[data-energy-back]');assert.ok(back);assert.equal(root.activeElement,back);assert.ok(before.every(row=>!row.active),'summary subscription stops on full');
-    back.click();assert.equal(f.card._optionsExpandedV5,false);assert.equal(root.activeElement,root.querySelector('[data-energy-open]'));await tick();
+    const button=root.querySelector('[data-energy-open]');button.focus();button.dispatchEvent(new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    assert.equal(dialogs().length,1,'one dialog');assert.ok(!f.card._optionsExpandedV5,'never expanded in place');
+    assert.ok(root.querySelector('[data-energy-simple="compact"]'),'the small card stays compact');assert.equal(root.querySelector('[data-energy-back]'),null);
+    const inner=dialogs()[0].card;assert.equal(inner.localName,name);assert.equal(inner._optionsConfigV5.variant,'full');assert.equal(inner._optionsConfigV5.show_title,false);
+    dialogs()[0].shadowRoot.querySelector('[data-close]').click();await tick();
+    assert.equal(dialogs().length,0);assert.equal(root.activeElement,root.querySelector('[data-energy-open]'));
    }
-   root.querySelector('[data-energy-open]').click();f.card.setConfig({variant:'tile'});f.card._render();assert.equal(f.card._optionsExpandedV5,false);assert.ok(root.querySelector('[data-energy-simple="tile"]'));
-   f.card.setConfig({});f.card._render();assert.equal(f.card._config.variant,undefined);assert.equal(root.querySelector('[data-energy-simple]'),null);assert.equal(root.querySelector('[data-energy-back]'),null);
+   root.querySelector('[data-energy-open]').click();assert.equal(dialogs().length,1);dialogs()[0].close();await tick();
+   f.card.setConfig({variant:'tile'});f.card._render();assert.equal(f.card._optionsExpandedV5,false);assert.ok(root.querySelector('.hat-l[data-variant=tile]'));
+   f.card.setConfig({});f.card._render();assert.equal(f.card._config.variant,undefined);assert.equal(root.querySelector('[data-energy-simple]'),null);assert.equal(root.querySelector('.hat-l'),null);assert.equal(root.querySelector('[data-energy-back]'),null);
   }finally{f.close();}
  });
  test(`${name}: fixed Energy navigation and more-info require an entity in the current hass state`,async()=>{
   const f=setup(name,{config:{variant:'tile',tap_target:'energy'}});try{
-   await f.mount();f.card.shadowRoot.querySelector('[data-energy-open]').click();assert.equal(f.w.location.pathname,'/energy');
+   await f.mount();f.card.shadowRoot.querySelector('[data-hat-open]').click();assert.equal(f.w.location.pathname,'/energy');
    f.card.setConfig({variant:'compact',tap_target:'more-info'});f.card._render();assert.equal(f.card.shadowRoot.querySelector('[data-energy-simple]').getAttribute('aria-disabled'),'true');
    f.card.setConfig({variant:'compact',tap_target:'more-info',entity:'sensor.grid'});let seen=[];f.card.addEventListener('hass-more-info',e=>seen.push(e.detail.entityId));
    f.update({...f.hass,states:{'sensor.grid':{state:'0'}}});f.card.shadowRoot.querySelector('[data-energy-simple]').click();assert.deepEqual(seen,['sensor.grid']);
@@ -139,10 +146,10 @@ for(const name of names.slice(0,2)){
   const f=setup(name,{config:{variant:'tile'}});try{
    await f.mount();await new Promise(resolve=>setTimeout(resolve,0));await tick();assert.equal(Object.hasOwn(f.card._config,'tariff_profile'),false);
    assert.ok(f.requests.some(q=>q.type==='ha_tools_email/get_tariff'));assert.ok(f.requests.some(q=>q.type==='ha_tools_email/energy_snapshot'));
-   assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Cheap/);assert.equal(f.card.getGridOptions().rows,1);assert.equal(f.subscriptions.length,0);f.quiet();
+   assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Cheap/);assert.equal(f.card.getGridOptions().rows,1);assert.equal(f.subscriptions.length,0);f.quiet();
   }finally{f.close();}
   const denied=setup(name,{config:{variant:'tile'},tariffError:{code:'unauthorized'}});try{
-   await denied.mount();assert.match(denied.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);
+   await denied.mount();assert.match(denied.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);
    denied.card.setConfig({variant:'compact'});await tick();assert.match(denied.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);assert.equal(denied.reads().length,1);denied.quiet();
   }finally{denied.close();}
  });
@@ -181,31 +188,28 @@ test('Email never infers metadata from energy snapshots/config or old identity; 
 });
 
 for (const name of names) {
- test(`${name}: theme card surface opens from content and keyboard, with current navigation authority`,async()=>{
+ // 4.1.1: the tile is the shared module's surface ([data-hat-open]); the whole tile is its one action.
+ test(`${name}: tile surface opens from content and keyboard, with current navigation authority`,async()=>{
   const f=setup(name,{config:{variant:'tile',tap_target:'more-info',entity:'sensor.grid'}});
   try {
-   await f.mount();const root=f.card.shadowRoot,surface=root.querySelector('[data-energy-simple]');
-   assert.equal(surface.localName,'ha-card');assert.equal(surface.getAttribute('role'),'button');
-   assert.equal(surface.getAttribute('aria-disabled'),'true');
+   await f.mount();const root=f.card.shadowRoot,surface=()=>root.querySelector('[data-hat-open]');
+   assert.equal(surface().getAttribute('role'),'button');assert.equal(surface().tabIndex,0);
+   assert.equal(surface().getAttribute('aria-disabled'),'true');
    let events=0;f.card.addEventListener('hass-more-info',()=>events++);
-   surface.click();assert.equal(events,0);
-   f.update({...f.hass,states:{'sensor.grid':{state:'0'}}});assert.equal(surface.tabIndex,0);
-   surface.querySelector('[data-energy-name]').click();assert.equal(events,1,'the name opens the tile once');
+   surface().click();assert.equal(events,0);
+   f.update({...f.hass,states:{'sensor.grid':{state:'0'}}});assert.equal(surface().getAttribute('aria-disabled'),'false');
+   surface().querySelector('.hat-l-name').click();assert.equal(events,1,'the name opens the tile once');
    for(const key of ['Enter',' ']){
-    const event=new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});surface.dispatchEvent(event);assert.equal(event.defaultPrevented,true);
+    const event=new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});surface().dispatchEvent(event);assert.equal(event.defaultPrevented,true);
    }
    assert.equal(events,3);
-   surface.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true}));assert.equal(events,3);
-   if(name==='ha-energy-email'){
-    root.querySelector('button').dispatchEvent(new f.w.KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));assert.equal(events,4,'nested action does not trigger the surface twice');
-   }else{
-    assert.equal(root.querySelector('button'),null,'Energy has no tile action');
-    assert.equal(surface.querySelector('[data-energy-name]').textContent,'Energy');
-    assert.ok(surface.querySelector('[data-energy-state-short]'));assert.ok(surface.querySelector('[data-energy-state-long]'));
-   }
+   surface().dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true}));assert.equal(events,3);
+   assert.equal(root.querySelector('button'),null,'the tile has no separate action');
+   assert.equal(surface().querySelector('.hat-l-name').textContent,name==='ha-energy-email'?'Energy report':'Energy');
+   if(name!=='ha-energy-email')assert.ok(surface().querySelector('[data-energy-rest]'),'a narrow tile drops the rest, not the zone');
    const expected=events;
-   f.card.preview=true;surface.click();assert.equal(events,expected,'preview is inert even before repaint');f.card.preview=false;
-   f.update({...f.hass,user:{...f.hass.user,is_active:false}});surface.click();assert.equal(events,expected,'revoked account cannot reuse the painted action');
+   f.card.preview=true;surface().click();assert.equal(events,expected,'preview is inert even before repaint');f.card.preview=false;
+   f.update({...f.hass,user:{...f.hass.user,is_active:false}});surface().click();assert.equal(events,expected,'revoked account cannot reuse the painted action');
    f.quiet();
   }finally{f.close();}
  });

@@ -27,7 +27,8 @@ function frozenWindow(bundle){
  w.eval(bundle);
  return {dom,w};
 }
-function readyHass({admin=true,language='en'}={}){
+// legacy: an HA Tools Email without the energy model (every ha_tools_email command is unknown).
+function readyHass({admin=true,language='en',legacy=false}={}){
  const calls=[];
  const caps={status:'ready',revision:1,energy_model_schema:'ha_tools.energy_report/1',capabilities:admin
   ?{energy_analysis:{visible:true,read:true,execute:true},energy_tariff:{visible:true,read:true,execute:true},energy_reports:{visible:true,read:true,execute:true}}
@@ -40,6 +41,7 @@ function readyHass({admin=true,language='en'}={}){
  const entities={},states={};
  for(const [id,key,state,attributes,device] of rows){entities[id]={entity_id:id,platform:'ha_tools_email',translation_key:key,device_id:device||'dev-energy'};states[id]={entity_id:id,state,attributes,last_changed:at(-60000),last_updated:at(-60000)};}
  const reply=q=>{
+  if(legacy&&q.type.startsWith('ha_tools_email/'))return undefined;
   if(q.type==='ha_tools_email/feature_capabilities')return caps;
   if(q.type==='ha_tools_email/energy_report'&&q.representation==='model')return model;
   if(q.type==='ha_tools_email/energy_analysis')return analysis;
@@ -80,7 +82,7 @@ async function renderNoVariant(bundlePath){
  }
  return out;
 }
-module.exports={renderNoVariant,SCENARIOS,CARDS};
+module.exports={renderNoVariant,SCENARIOS,CARDS,frozenWindow,readyHass};
 if(require.main===module){
  renderNoVariant(path.resolve(process.argv[2])).then(r=>{fs.writeFileSync(process.argv[3],JSON.stringify(r,null,1)+'\n');console.log(r.map(x=>[x.name,x.html.length]));process.exit(0);});
 }
