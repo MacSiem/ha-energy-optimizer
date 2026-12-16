@@ -190,3 +190,18 @@ test('send history module matches HA Tools Email Reports dcdcfa4 and labels unkn
   assert.doesNotMatch(text,/'Unknown'|'Nieznane'/);
   assert.match(read('src/energy-email.js'),/unknown: 'Brak danych' \} :\n\s+\{ manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' \}/);
 });
+
+// D4 and EN 360 section tabs (kit state matrix on 93a2e2e).
+test('Reports actions host has the card side padding, so Refresh starts where the content starts',()=>{
+  const source=read('shared/ha-tools-energy-reports-actions.js');
+  assert.match(source,/let html='<style>\[data-build1-reports-host\]\{padding:0 16px\}/);
+  assert.match(read('shared/ha-tools-energy-build1-view.js'),/\.build1\{[^}]*padding:16px/);
+  for(const file of ['src/optimizer.js','src/energy-insights.js','src/energy-email.js'])assert.match(read(file),/\[data-build1-reports-host\]\{padding:0 16px\}/);
+});
+test('section tabs keep their natural width and use a 12 px gap at 400 px or less',()=>{
+  const styles=createEnergyBuild1ViewV53({language:'en'}).styles();
+  assert.match(styles,/\.build1 \.tabs2 button\{[^}]*flex:0 0 auto;max-width:none\}/);
+  const narrow=styles.indexOf('@container(max-width:400px){.build1 .tabs2{gap:12px}}'),wide=styles.indexOf('@container(max-width:520px){');
+  // The narrower rule must come after the 520 px block, which sets the 16 px gap again.
+  assert.ok(wide>=0&&narrow>wide);assert.ok(styles.slice(wide,narrow).includes('.build1 .tabs2{gap:16px}'));
+});
