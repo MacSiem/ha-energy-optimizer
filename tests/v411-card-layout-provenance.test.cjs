@@ -10,7 +10,8 @@ const root=path.join(__dirname,'..');
 const SHARED_SHA='23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5';
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const BLOCK=/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js (\S+) SHA256 ([0-9a-f]{64})\n\/\/ HA_CARD_LAYOUT_START\n([\s\S]*?)\n\/\/ HA_CARD_LAYOUT_END$/gm;
-const read=file=>fs.readFileSync(path.join(root,file),'utf8');
+// ha-energy-optimizer.js is minified (4.1.2); its readable form keeps the markers.
+const read=file=>file==='ha-energy-optimizer.js'?require('./helpers/readable-bundle.cjs')():fs.readFileSync(path.join(root,file),'utf8');
 const inline=()=>read('shared/ha-tools-card-layout.js').split('// Node tests use the canonical factory;')[0].trimEnd();
 
 test('shared/ha-tools-card-layout.js is the pinned ha-tools-shared 1.0.3 copy, recorded in the manifest',()=>{

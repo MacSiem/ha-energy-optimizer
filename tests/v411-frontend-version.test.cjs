@@ -28,7 +28,8 @@ test('the served asset declares exactly one frontend version, the release versio
 });
 
 test('the vendored card layout keeps its version under a different name',()=>{
- const card=fs.readFileSync(path.join(root,'ha-energy-optimizer.js'),'utf8');
+ // Readable form of the minified asset (4.1.2); the minified asset itself is checked above.
+ const card=require('./helpers/readable-bundle.cjs')();
  const blocks=card.split('// HA_CARD_LAYOUT_START\n').slice(1).map(part=>part.split('\n// HA_CARD_LAYOUT_END')[0]);
  assert.ok(blocks.length>=1);
  for(const block of blocks){

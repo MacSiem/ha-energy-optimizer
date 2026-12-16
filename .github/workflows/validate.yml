@@ -46,6 +46,10 @@ jobs:
           npm ci >/dev/null 2>&1
           node .github/smoke.cjs
           node --test tests/*.test.cjs
+      - name: Served bundle matches its sources (minified with the pinned esbuild)
+        run: |
+          node scripts/build-bundle.cjs
+          node scripts/embed-chart.cjs --check
       - name: HA frontend review hints
         continue-on-error: true
         run: |

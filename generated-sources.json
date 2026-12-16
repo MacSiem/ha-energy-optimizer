@@ -135,5 +135,9 @@
     "path": "shared/ha-tools-card-layout.js",
     "version": "1.0.3",
     "sha256": "23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5"
+  },
+  "minifier": {
+    "name": "esbuild",
+    "version": "0.25.12"
   }
 }

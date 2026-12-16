@@ -66,6 +66,69 @@ const bundleBlocks = [...bundle.matchAll(/^\/\/ Provenance: ha-tools-shared shar
 if (bundleBlocks.length !== 1 || bundleBlocks[0][1] !== layoutProvenance.version || bundleBlocks[0][2] !== layoutProvenance.sha256 || bundleBlocks[0][3] !== layoutInline
   || bundle.split('// HA_CARD_LAYOUT_START').length !== 2 || bundle.split('function createCardLayoutV1(').length !== 2)
   throw new Error('The bundle must hold exactly one card layout block');
+
+// 4.1.2 (V8): the served file holds every shared block once and is minified.
+//
+// 1. Blocks the three cards vendor at their outer scope (format, Build1, dashboard
+//    placement, card options) are byte-identical; the optimizer copy runs at the
+//    bundle's top level, so the insights and email copies are left out, as the
+//    card layout block already was. tests/v412-bundle-size.test.cjs proves the
+//    blocks only use their own names, globals or other shared blocks.
+// 2. The tariff block is declared inside each card's _getTariffHostV3(). Its
+//    declarations are byte-identical, so they are written once as a top-level
+//    factory that the method calls; every card instance still gets its own
+//    closures, as before. Only the two closing statements (they name the card
+//    kind) stay in each card.
+// 3. The result (readable bundle) is minified with the pinned esbuild. The header
+//    with the release version literal and the vendored Chart.js are kept byte for byte.
+const OUTER_BLOCKS = ['HA_FORMAT_UI', 'HA_ENERGY_BUILD1_V53', 'HA_DASHBOARD_PLACEMENT_V53', 'HA_ENERGY_CARD_OPTIONS_V5'];
+const blockOf = (source, name) => {
+  const start = source.indexOf(`// ${name}_START`), end = source.indexOf(`// ${name}_END`);
+  if (start < 0 || end < start || source.indexOf(`// ${name}_START`, start + 1) >= 0) throw new Error(`Block ${name} must appear once`);
+  const stop = source.indexOf('\n', end) + 1;
+  return { start, end: stop, text: source.slice(start, stop) };
+};
+for (const name of OUTER_BLOCKS) {
+  const texts = sources.slice(0, 3).map(source => blockOf(source, name).text);
+  if (texts[1] !== texts[0] || texts[2] !== texts[0]) throw new Error(`Shared block ${name} differs between the cards`);
+}
+const TARIFF_TAIL = /\nthis\._tariffHostController = createTariffHostV3\(\{ card: this, kind: '(optimizer|insights|email)', [^\n]*\nthis\._installTariffConsumerV3\(\);\n\/\/ HA_TARIFF_V3_END\n$/;
+const tariffParts = source => {
+  const block = blockOf(source, 'HA_TARIFF_V3');
+  const open = block.text.indexOf('\n') + 1, tail = block.text.match(TARIFF_TAIL);
+  if (!tail) throw new Error('Tariff block must end with the card host statements');
+  return { ...block, head: block.text.slice(0, open), declarations: block.text.slice(open, tail.index + 1), tail: block.text.slice(tail.index + 1) };
+};
+const tariff = sources.slice(0, 3).map(tariffParts);
+if (tariff[1].declarations !== tariff[0].declarations || tariff[2].declarations !== tariff[0].declarations) throw new Error('Tariff declarations differ between the cards');
+const declared = [...tariff[0].declarations.matchAll(/^(?:async )?function (\w+)\(/gm)].map(match => match[1]);
+const tailNames = [...new Set(tariff.flatMap(part => declared.filter(name => new RegExp(`\\b${name}\\b`).test(part.tail))))];
+if (!tailNames.length) throw new Error('Tariff host statements use no tariff declarations');
+const TARIFF_SCOPE = 'haEnergyTariffScopeV3';
+if (sources.some(source => source.includes(TARIFF_SCOPE))) throw new Error(`${TARIFF_SCOPE} is reserved for the bundle`);
+const tariffScope = `// HA_TARIFF_V3_SCOPE_START: the tariff declarations of the three cards, called once per card instance\n`
+  + `function ${TARIFF_SCOPE}() {\n'use strict';\n${tariff[0].declarations}return { ${tailNames.join(', ')} };\n}\n// HA_TARIFF_V3_SCOPE_END\n`;
+const useTariffScope = (source, part) => source.slice(0, part.start) + part.head
+  + `const { ${tailNames.join(', ')} } = ${TARIFF_SCOPE}();\n` + part.tail + source.slice(part.end);
+const withoutOuterBlocks = source => OUTER_BLOCKS.reduce((text, name) => { const block = blockOf(text, name); return text.slice(0, block.start) + text.slice(block.end); }, source);
+const HEADER = /^(\/\/ HA Energy Optimizer Bundle v\S+\n(?:\/\/[^\n]*\n)*)(const HA_ENERGY_OPTIMIZER_VERSION = \(\(\) => \{ const VERSION = '[0-9]+\.[0-9]+\.[0-9]+'; return VERSION; \}\)\(\);\n)/;
+const header = sources[0].match(HEADER);
+if (!header) throw new Error('The optimizer source must start with the banner and the version literal');
+const optimizerBody = useTariffScope(sources[0], tariff[0]).slice(header[0].length);
+const cards = [optimizerBody + tariffScope,
+  withoutOuterBlocks(withoutLayout(useTariffScope(sources[1], tariffParts(sources[1])))),
+  withoutOuterBlocks(withoutLayout(useTariffScope(sources[2], tariffParts(sources[2]))))].join('');
+// Readable form of the served file: one strict script, as Home Assistant runs a module.
+const readable = `${header[1]}'use strict';\n${header[2]}${cards}${sources[3]}`;
+const esbuildVersion = require('esbuild/package.json').version;
+if (!manifest.minifier || manifest.minifier.name !== 'esbuild' || manifest.minifier.version !== esbuildVersion)
+  throw new Error(`generated-sources.json minifier must name the installed esbuild ${esbuildVersion}; run npm ci`);
+const minified = require('esbuild').transformSync(`'use strict';\n${cards}`, { minify: true, legalComments: 'inline', charset: 'utf8' }).code;
+if (!minified.startsWith('"use strict";')) throw new Error('Minified code lost its strict directive');
+const shipped = `${header[1]}'use strict';\n${header[2]}${minified.slice('"use strict";'.length).replace(/^\n/, '')}${minified.endsWith('\n') ? '' : '\n'}${sources[3]}`;
+module.exports = { readable, shipped, legacy: bundle };
 const artifact = path.join(root, 'ha-energy-optimizer.js');
-if (process.argv.includes('--write')) fs.writeFileSync(artifact, bundle);
-else if (fs.readFileSync(artifact, 'utf8') !== bundle) throw new Error('Bundle does not match canonical component sources');
+if (require.main === module) {
+  if (process.argv.includes('--write')) fs.writeFileSync(artifact, shipped);
+  else if (fs.readFileSync(artifact, 'utf8') !== shipped) throw new Error('Bundle does not match canonical component sources; run node scripts/build-bundle.cjs --write');
+}

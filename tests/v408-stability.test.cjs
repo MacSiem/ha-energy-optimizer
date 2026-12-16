@@ -4,6 +4,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {JSDOM,VirtualConsole}=require('jsdom'),{readFileSync}=require('node:fs'),path=require('node:path');
 const bundle=readFileSync(path.join(__dirname,'../ha-energy-optimizer.js'),'utf8');
+// CSS text checks read the readable bundle the shipped file is minified from.
+const readable=require('./helpers/readable-bundle.cjs')();
 const fixture=JSON.parse(readFileSync(path.join(__dirname,'fixtures/build1/golden-energy-2026-10-17.json'),'utf8')).model;
 const tick=async()=>{for(let i=0;i<200;i++)await Promise.resolve();};
 
@@ -204,12 +206,12 @@ test('card picker registration tolerates foreign entries and stays unique; descr
 
 test('narrow layout: prose breaks between words, actions wrap and pills stay whole',()=>{
  // Remaining 'anywhere' is limited to code, IDs and timestamps (JSON, YAML, schedule IDs, ISO bounds).
- for(const match of bundle.matchAll(/overflow-wrap:\s*anywhere/g)){
-  const context=bundle.slice(Math.max(0,match.index-90),match.index+match[0].length+40);
+ for(const match of readable.matchAll(/overflow-wrap:\s*anywhere/g)){
+  const context=readable.slice(Math.max(0,match.index-90),match.index+match[0].length+40);
   assert.match(context,/JSON\.stringify\(p|\.power-setup pre|legacy-schedule-ids|data\.period\?\.start/,`unexpected anywhere on prose: ${context}`);
  }
- assert.doesNotMatch(bundle,/word-break:\s*break-all/);
- const css=bundle.match(/const BUILD1_STYLES_V53=`([\s\S]*?)`;/)[1];
+ assert.doesNotMatch(readable,/word-break:\s*break-all/);
+ const css=readable.match(/const BUILD1_STYLES_V53=`([\s\S]*?)`;/)[1];
  assert.match(css,/\.build1\{[^}]*overflow-wrap:break-word/);
  assert.match(css,/\.build1 button\{[^}]*white-space:normal;overflow-wrap:break-word/);
  assert.match(css,/\.build1 \.seg2 button\{[^}]*white-space:nowrap;flex:0 0 auto/);
@@ -217,5 +219,5 @@ test('narrow layout: prose breaks between words, actions wrap and pills stay who
  assert.match(css,/\.build1 \.list \.it\{display:flex;flex-wrap:wrap/);
  assert.match(css,/\.build1 \.list \.it>\.status\{white-space:nowrap;flex:0 0 auto\}/);
  assert.match(css,/@container\(max-width:520px\)\{[^`]*\.build1 \.hat-acts>button,\.build1 \.preview-controls>button\{flex:1 1 140px\}/);
- assert.match(bundle,/\[data-energy-simple\] button,\[data-energy-back\]\{[^}]*max-width:100%;overflow-wrap:break-word/);
+ assert.match(readable,/\[data-energy-simple\] button,\[data-energy-back\]\{[^}]*max-width:100%;overflow-wrap:break-word/);
 });

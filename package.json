@@ -3,12 +3,17 @@
   "version": "0.0.0-private",
   "private": true,
   "scripts": {
+    "build": "node scripts/build-bundle.cjs --write",
+    "check:bundle": "node scripts/build-bundle.cjs",
     "build:chart": "node scripts/embed-chart.cjs --write",
     "check:chart": "node scripts/embed-chart.cjs --check",
     "test:smoke": "node .github/smoke.cjs"
   },
   "devDependencies": {
+    "acorn": "8.15.0",
     "chart.js": "4.5.1",
+    "esbuild": "0.25.12",
+    "eslint-scope": "8.4.0",
     "jsdom": "24.1.3"
   }
 }
