@@ -3,7 +3,7 @@
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false;
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false,timeouts=0;
   let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -15,6 +15,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
   const current=e=>e===epoch&&available()&&same(identity,context());
   function invalidate(){if(!enabled)return;refreshPreview=refreshPreview||refreshing||!!view.preview||raw?.preview===true;refreshing=refreshPreview;
+    // A server update during a read of the same selection lets that read finish and
+    // show (a yearly read takes about a minute), then reads once more. Dropping it
+    // would restart the long read and keep the card empty twice as long.
+    if(raw&&!raw.preview&&raw.epoch===epoch&&raw.key===JSON.stringify(selection)&&available()&&same(identity,context())){pending=true;return;}
     // Stale-while-revalidate: a same-context server update keeps the current
     // model visible until its replacement arrives. Grants are re-read before any
     // action: capabilities clear now, and the earlier grant only keeps the
@@ -55,11 +59,11 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   const validModel=(m,s)=>m?.schema==='ha_tools.energy_report/1'&&m.period?.kind===s.period&&m.period?.timezone===card._hass?.config?.time_zone&&Number.isFinite(Date.parse(m.period.start))&&Number.isFinite(Date.parse(m.period.end))&&m.totals&&typeof m.totals==='object'&&m.coverage&&Array.isArray(m.hourly);
   async function pump(){
     if(!observe()||!pending||raw||guard.occupied())return;
-    pending=false;const e=epoch,s={...selection},token=guard.snapshot();
+    pending=false;const e=epoch,s={...selection},token=guard.snapshot(),key=JSON.stringify(s);
     // Reserve the complete read sequence; snapshot/report listeners share this guard.
     const reservation=guard.reserve?.(token);
     const call=request=>guard.call(token,request,false,reservation);
-    const lane={};raw=lane;view.status='loading';emit();
+    const lane={epoch:e,key};raw=lane;view.status='loading';emit();
     try {
       const caps=await call({type:'ha_tools_email/feature_capabilities'});
       if(!current(e)||!capabilities(caps))return;
@@ -75,13 +79,17 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
       if(!current(e))return;
       if(!validModel(model,s))throw Error('invalid_energy_model');
-      view.model=clone(model);view.status='ready';emit();
+      timeouts=0;view.model=clone(model);view.status='ready';view.error=null;emit();
       // Independent today snapshot. Do not infer current zone/price from a full period.
       let live=null;try{live=await call({type:'ha_tools_email/energy_report',period:'day',mode:'so_far',representation:'model'});}catch(error){if(['unauthorized','not_allowed'].includes(error?.code))throw error;}
       if(!current(e))return;
       if(validModel(live,{period:'day'}))view.current=clone(live.current||null);
       emit();
-    } catch(error){if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+    } catch(error){
+      // The newest read timed out while HA Tools Email still works on it: stay loading and
+      // read the newest selection again once the wire settles (once per selection).
+      if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
+      else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   function update(next=selection){
@@ -91,7 +99,8 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const starting=!enabled;
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
-    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;clear();pending=true;}else if(starting||!was)pending=available();
+    // The newest selection shows loading while an older read still holds the wire.
+    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   async function preview(){

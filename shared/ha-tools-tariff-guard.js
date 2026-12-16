@@ -56,7 +56,9 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
     } };
     reservation = owner; return owner;
   };
-  const annualReportTimeoutMs = 240000;
+  // HA Tools Email builds a yearly report in about 64 s and serializes report reads,
+  // so a day/week/month model read can wait behind one yearly scan.
+  const annualReportTimeoutMs = 240000, periodModelTimeoutMs = 120000;
   const call = (token, payload, admin = false, owner = null) => {
     if (!current(token, admin)) return Promise.reject({ code: 'authority_changed' });
     if (raw || reservation && reservation !== owner) return Promise.reject({ code: 'wire_occupied' });
@@ -69,7 +71,10 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
       payload.period === 'year' && (payload.representation === 'model' ||
         payload.representation === undefined && typeof payload.language === 'string' &&
         typeof payload.date_language === 'string' && typeof payload.timezone === 'string' && ['12','24'].includes(payload.hour_cycle));
-    const timer = setTimeout(() => { finished = true; rejectPublic({ code: 'timeout' }); }, yearlyRead ? annualReportTimeoutMs : timeoutMs);
+    const periodModelRead = !yearlyRead && !!owner && owner === reservation && !admin && payload?.type === 'ha_tools_email/energy_report' &&
+      ['day','week','month'].includes(payload.period) && payload.representation === 'model';
+    const timer = setTimeout(() => { finished = true; rejectPublic({ code: 'timeout' }); },
+      yearlyRead ? annualReportTimeoutMs : periodModelRead ? Math.max(timeoutMs, periodModelTimeoutMs) : timeoutMs);
     let request;
     try { request = Promise.resolve(token.callWS.call(getHass(), payload)); }
     catch (error) { request = Promise.reject(error); }

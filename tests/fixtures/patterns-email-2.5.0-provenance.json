@@ -1,0 +1,23 @@
+{
+  "backend_tag": "v2.5.0",
+  "backend_head": "8875b4f1cfe43ce467da9d066a7dfce55bb9313f",
+  "scope": "HA Tools Email 2.5.0 EnergyAnalysisAccumulator patterns projection (energy_patterns.build_patterns_projection with ZoneBreakdown) on synthetic 1 kWh/h readings and the synthetic tariff book from its own tests; context fields as in EnergyAnalysisService._capture_patterns. No native HA or production data.",
+  "generator": {
+    "now": "2026-05-06T12:34:00+00:00",
+    "timezone": "Europe/Warsaw",
+    "days": 7,
+    "tariff": "tests.test_tariff_history.book()",
+    "readings": "tests.test_energy_weighted_comparison.readings(value=1, sources=(sensor.grid,))"
+  },
+  "snapshot_id": "7e704645dfd2f9dccabc699cb1ffa4e10a0b42369acf2cba37e308edc8507fcb",
+  "sha256": "cf3d7217ecc3530936cd2c38714d9295de38ae791533888d51504a4a90e281f5",
+  "days": 7,
+  "hours": 158,
+  "status": "partial",
+  "boolean_proofs": [
+    "patterns.days[].zone_breakdown.reconciles_recorded_kwh",
+    "patterns.hours[].zone_breakdown.reconciles_recorded_kwh",
+    "patterns.days[].zone_breakdown.reconciles_known_costs",
+    "patterns.hours[].zone_breakdown.reconciles_known_costs"
+  ]
+}

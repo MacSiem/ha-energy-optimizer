@@ -93,15 +93,18 @@ test('yearly model can cross 45 seconds while navigation waits for raw settlemen
  }finally{release?.();f.close();t.mock.timers.reset();}
 });
 
-test('240 seconds applies only to reserved annual reports, not other reads or writes',async t=>{
+test('240 seconds applies only to reserved annual reports and 120 seconds to reserved period models, not other reads or writes',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});let release;const hass={user:{id:'test',is_active:true},connection:{connected:true},config:{},callWS:()=>new Promise(r=>release=r)};
  const guard=createTariffGuardV3({getHass:()=>hass,browser:null});
  try{for(const payload of [
-  {type:'ha_tools_email/energy_report',period:'day',representation:'model'},
   {type:'ha_tools_email/energy_report',period:'year'},
   {type:'ha_tools_email/energy_report',period:'day',language:'en',date_language:'en',timezone:'UTC',hour_cycle:'24'},
   {type:'ha_tools_email/send_now',period:'year',representation:'model'},
  ]){const token=guard.snapshot(),owner=guard.reserve(token),result=guard.call(token,payload,false,owner);const rejected=assert.rejects(result,e=>e.code==='timeout');t.mock.timers.tick(15000);await rejected;assert.equal(guard.occupied(),true);release({});await Promise.resolve();owner.release();}
+  // 4.1.2: a day/week/month model read can queue behind a ~64 s yearly scan in HA Tools Email.
+  for(const period of ['day','week','month']){const token=guard.snapshot(),owner=guard.reserve(token),result=guard.call(token,{type:'ha_tools_email/energy_report',period,representation:'model'},false,owner),rejected=assert.rejects(result,e=>e.code==='timeout');
+   t.mock.timers.tick(119999);await Promise.resolve();assert.equal(guard.occupied(),true);t.mock.timers.tick(1);await rejected;release({});await Promise.resolve();owner.release();}
+  {const token=guard.snapshot(),result=guard.call(token,{type:'ha_tools_email/energy_report',period:'day',representation:'model'}),rejected=assert.rejects(result,e=>e.code==='timeout');t.mock.timers.tick(15000);await rejected;release({});await Promise.resolve();}
   const token=guard.snapshot(),owner=guard.reserve(token),result=guard.call(token,{type:'ha_tools_email/energy_report',period:'year',representation:'model'},false,owner),rejected=assert.rejects(result,e=>e.code==='timeout');
   t.mock.timers.tick(45000);await Promise.resolve();assert.equal(guard.occupied(),true);t.mock.timers.tick(194999);await Promise.resolve();assert.equal(guard.occupied(),true);t.mock.timers.tick(1);await rejected;release({});await Promise.resolve();owner.release();
  }finally{release?.({});guard.dispose();t.mock.timers.reset();}

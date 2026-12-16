@@ -160,7 +160,7 @@ function createEnergyReportV53({card, format}) {
     if(report&&enabled){
       const output=root.querySelector('[data-energy-report="output"]'),doc=root.ownerDocument;
       const frame=doc.createElement('iframe');frame.dataset.energyReport='html';frame.title=text('Energy report','Raport energii');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.style.cssText='width:100%;height:560px;border:0;display:block;';
-      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'; navigate-to \'none\'">'+report.html;
+      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'+report.html;
       output.append(frame);
       const details=doc.createElement('details'),summary=doc.createElement('summary'),pre=doc.createElement('pre');summary.textContent=text('Text and full numbers','Tekst i pełne liczby');pre.dataset.energyReport='text';pre.textContent=report.text;pre.style.cssText='white-space:pre-wrap;overflow-wrap:break-word;font:inherit;';details.append(summary,pre);output.append(details);
       for(const [kind,label] of [['csv','CSV'],['text',text('Text','Tekst')],['html','HTML']]){const button=doc.createElement('button');button.type='button';button.dataset.energyReport='download-'+kind;button.textContent=text('Download ','Pobierz ')+label;output.append(button);}

@@ -17,6 +17,11 @@
 - At 520 px or less the date arrows stay in one row with the date instead of "›" dropping below "‹".
 - A name that is cut off on a button or tile shows in full when you point at it. (The same change goes to the shared card layout module, ha-tools-shared 1.0.4.)
 - A greyed **Send now** for a household member looks unavailable (faded, no pointer) and still gives the reason when you point at it.
+- **Patterns** shows your days and hours again with HA Tools Email 2.5.0 instead of always saying "Patterns are unavailable". The card now accepts the yes/no check HA Tools Email adds to each day's and hour's tariff-zone breakdown; every other value is checked as strictly as before.
+- The schedule list under **Reports** names each schedule **Daily**, **Weekly** or **Monthly** (Polish: **Dzienny**, **Tygodniowy**, **Miesięczny**), like the delivery history, instead of the raw "daily", "weekly" or "monthly".
+- **Load preview** no longer writes a "Content-Security-Policy directive 'navigate-to'" warning to the browser console. The preview is still shown in a fully sandboxed frame that cannot run scripts, open pages or submit forms.
+- Switching quickly between Day, Week, Month and Year shows "Loading…" until the period you chose last has loaded, then shows that period. An older answer, error or time-out no longer leaves the card on "Energy report unavailable" or "No data" until the next click. A year, which HA Tools Email takes about a minute to calculate, shows "Loading…" and then appears on its own; day, week and month reads now wait up to 2 minutes, because they can queue behind a yearly calculation. If a read runs out of time while HA Tools Email is still working on it, the card reads the chosen period once more when that work ends. An energy update that arrives while a year is loading no longer restarts the year from the beginning.
+- The send history shows **No data** (Polish: **Brak danych**) for an attempt of unknown origin instead of "Unknown"; the history module is the same file as in HA Tools Email Reports.
 
 ## 4.1.1 (2026-12-07)
 

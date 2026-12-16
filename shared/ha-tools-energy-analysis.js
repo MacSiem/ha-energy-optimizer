@@ -197,13 +197,15 @@ function createEnergyAnalysisV53({card, onChange = () => {}, refreshMs = 300000}
         !decimal(row.kwh)||row.count===0&&row.kwh!==null||row.count>0&&row.kwh===null)return false;weekdays.add(row.weekday);}
     }catch(_){return false;}
     let count=0;
-    const walk=(value,key='',depth=0)=>{
+    const walk=(value,key='',depth=0,parent='')=>{
       if(++count>500000||depth>24)return false;
+      // HA Tools Email zone_breakdown proof flag (days[] and hours[]): boolean, not a kWh amount.
+      if(key==='reconciles_recorded_kwh'&&parent==='zone_breakdown')return typeof value==='boolean';
       if(value===null)return true;
       if(typeof value==='number')return Number.isFinite(value);
       if((/(?:^|_)(?:kwh|cost|rate|price)$/.test(key)||['energyRate','variableRate','subscription','capacity','distribution','other','legacy_combined_monthly','fixedMonthly'].includes(key))&&!object(value)&&!Array.isArray(value))return decimal(value)&&String(value).length<=1024;
       if(Array.isArray(value))return value.length<=10000&&value.every(v=>walk(v,'',depth+1));
-      if(object(value))return Object.entries(value).every(([k,v])=>k.length<=256&&walk(v,k,depth+1));
+      if(object(value))return Object.entries(value).every(([k,v])=>k.length<=256&&walk(v,k,depth+1,key));
       return typeof value==='boolean'||typeof value==='string'&&value.length<=16384;
     };
     return ['kwh','energy_cost','variable_cost','usage_cost','fixed_cost','total_cost','effective_price'].every(k=>Object.hasOwn(dto.totals,k)&&decimal(dto.totals[k]))&&walk(dto);
