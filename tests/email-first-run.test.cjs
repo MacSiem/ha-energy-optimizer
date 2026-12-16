@@ -41,6 +41,7 @@ for (const language of ['en', 'pl']) {
         email._render();
         const section = email.shadowRoot.querySelector('.smtp-section');
         const text = section.textContent;
+        if (language === 'pl') assert.doesNotMatch(text, /Urządzenia i usługi/);
         if (state === 'missing') {
           assert.match(text, language === 'pl' ? /integracja.*nie.*(?:zainstalowana|dodana)/i : /integration.*not.*(?:installed|added)/i);
           assert.match(text, /HACS/);
@@ -48,10 +49,12 @@ for (const language of ['en', 'pl']) {
           assert.ok(text.indexOf('HACS') < text.indexOf(language === 'pl' ? 'Dodaj' : 'Add'));
           assert.ok(text.indexOf(language === 'pl' ? 'Dodaj' : 'Add') < text.indexOf(language === 'pl' ? 'Konfiguruj' : 'Configure'));
           assert.doesNotMatch(text, /SMTP Not Configured|SMTP nie skonfigurowany/);
+          if (language === 'pl') assert.match(text, /Ustawienia → Urządzenia oraz usługi → Dodaj integrację → HA Tools Email/);
           assert.equal(email.shadowRoot.querySelectorAll('a[href="/config/integrations/integration/ha_tools_email"]').length, 0);
         } else if (state === 'unconfigured') {
           assert.match(text, language === 'pl' ? /SMTP nie skonfigurowany/ : /SMTP Not Configured/);
           assert.equal(section.querySelector('a')?.getAttribute('href'), '/config/integrations/integration/ha_tools_email');
+          if (language === 'pl') assert.equal(section.querySelector('a').textContent, 'Ustawienia → Urządzenia oraz usługi → HA Tools Email → Konfiguruj');
           assert.doesNotMatch(text, /HACS/);
         } else if (state === 'configured' || state === 'legacy') {
           assert.match(text, state === 'legacy' ? (language === 'pl' ? /Usługi HA Tools Email dostępne/ : /HA Tools Email services available/) : (language === 'pl' ? /SMTP skonfigurowany/ : /SMTP Configured/));
