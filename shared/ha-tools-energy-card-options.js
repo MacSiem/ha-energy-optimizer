@@ -36,6 +36,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (s && PERIODS.includes(s.period)) out.selection = {period:s.period,mode:'full',...(typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? {date:s.date} : {})};
     if (typeof value.group === 'string' && value.group.length <= 64) out.group = value.group;
     if (typeof value.tab === 'string' && visible(card?._config || {}).includes(value.tab)) out.tab = value.tab;
+    if (value.send === true && email) out.send = true;
     return out;
   };
   const viewOf = card => ({section:card._build1SectionV53,selection:card._build1SelectionV53,group:card._build1GroupV53,tab:card[key]});
@@ -262,7 +263,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (host._dashboardPlacementMountV53 && host._dashboardPlacementMountV53.parentNode !== root) root.append(host._dashboardPlacementMountV53);
     host._dashboardPlacementV53?.update();
   };
-  Card.prototype._syncDashboardPlacementV53 = function() { syncPlacement(this); };
+  Card.prototype._syncDashboardPlacementV53 = function() { syncPlacement(this); syncMissingEntity(this); };
 
   // Only the picker stub opts new cards in. Existing YAML is never migrated.
   Card.getStubConfig = () => ({type: `custom:${name}`, title, variant: 'compact'});
@@ -325,6 +326,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       if (seed.selection) this._build1SelectionV53 = seed.selection;
       if (seed.group) this._build1GroupV53 = seed.group;
       if (seed.tab) this[key] = seed.tab;
+      // 4.1.2: opened by the compact Send now; Build1 opens the send form once Reports can send.
+      if (seed.send) this._build1SendOnOpenV412 = true;
     }
     // Existing integrations own their complete configuration and backend context.
     try {
@@ -362,7 +365,48 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
 [data-energy-simple=compact]{padding:12px 16px 16px;max-height:248px;overflow:hidden} [data-energy-values]{display:flex;align-items:baseline;gap:8px;min-width:0} [data-energy-cost]{font-size:20px;line-height:26px;font-weight:600;font-variant-numeric:tabular-nums} [data-energy-comparison]{margin-inline-start:auto;max-width:46%;font-size:12px;line-height:16px;text-align:end;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--secondary-text-color)}
 [data-energy-report-status] [data-energy-cost]{font-size:12px;line-height:16px;font-weight:400} [data-energy-report-status] [data-energy-comparison]{margin:0;max-width:none;text-align:start} [data-energy-secondary]{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;line-height:16px} [data-energy-zone-wrapper] p{font-size:12px;line-height:16px;margin:0 0 4px}
 [data-energy-zonebar]{position:relative;height:28px;overflow:hidden;border:1px solid var(--divider-color);border-radius:4px;background:var(--disabled-color,var(--secondary-background-color))} [data-energy-zonebar] span{position:absolute;bottom:0;box-sizing:border-box;border-inline-end:1px solid var(--ha-card-background,var(--card-background-color))}[data-energy-measurement=unknown]{height:100%;background:transparent!important;border:1px dashed var(--secondary-text-color)}[data-energy-zone-axis]{display:flex;justify-content:space-between;font-size:12px;line-height:16px;color:var(--secondary-text-color)} [data-energy-zone=cheap]{background:var(--energy-simple-cheap)} [data-energy-zone=expensive]{background:var(--energy-simple-expensive)} [data-energy-zone=mixed]{background:var(--info-color,var(--primary-color))} [data-energy-zone=unknown]{background:var(--disabled-color,var(--secondary-background-color))}
-[data-energy-zone-legend]{display:flex;gap:12px;flex-wrap:wrap;color:var(--secondary-text-color);font-size:12px;line-height:16px} [data-energy-zone-legend] span:before{content:'';display:inline-block;width:8px;height:8px;margin-inline-end:4px;background:var(--disabled-color)} [data-energy-zone-legend] [data-zone=cheap]:before{background:var(--energy-simple-cheap)} [data-energy-zone-legend] [data-zone=expensive]:before{background:var(--energy-simple-expensive)}`;
+[data-energy-zone-legend]{display:flex;gap:12px;flex-wrap:wrap;color:var(--secondary-text-color);font-size:12px;line-height:16px} [data-energy-zone-legend] span:before{content:'';display:inline-block;width:8px;height:8px;margin-inline-end:4px;background:var(--disabled-color)} [data-energy-zone-legend] [data-zone=cheap]:before{background:var(--energy-simple-cheap)} [data-energy-zone-legend] [data-zone=expensive]:before{background:var(--energy-simple-expensive)}
+[data-energy-missing-entity]{grid-column:1/-1;margin:0;padding:4px 8px;border-inline-start:4px solid var(--warning-color,#b45309);font-size:12px;line-height:16px;overflow-wrap:break-word}`;
+  // 4.1.2: a configured entity that no longer exists (renamed or removed) is named on
+  // the card instead of leaving a card that does nothing. Administrators read how to
+  // choose a new one, household members whom to ask. Only the card's own YAML is read.
+  const ENTITY_REF = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+  const entityRefs = host => {
+    const config = host._optionsConfigV5 || {}, out = [];
+    const add = (key, id) => { if (typeof id === 'string' && ENTITY_REF.test(id) && !out.some(ref => ref.id === id)) out.push({key,id}); };
+    add('entity',config.entity); add('tap_entity',config.tap_entity);
+    if (name === 'ha-energy-optimizer') add('power_entity',config.power_entity);
+    for (const action of ['tap_target','hold_action','double_tap_action'])
+      if (config[action] && typeof config[action] === 'object' && !Array.isArray(config[action])) add(`${action}.entity`,config[action].entity);
+    return out;
+  };
+  const missingEntities = (host, hass = host._hass) => {
+    const states = hass?.states;
+    if (!states || typeof states !== 'object') return [];
+    let loaded = false; for (const _ in states) { loaded = true; break; }
+    return loaded ? entityRefs(host).filter(ref => !Object.hasOwn(states,ref.id)) : [];
+  };
+  const missingText = (host, missing) => {
+    const label = missing.length > 1 ? t(host,'Entities not found','Nie znaleziono encji') : t(host,'Entity not found','Nie znaleziono encji');
+    const list = missing.map(ref => `${ref.id} (${ref.key})`).join(', ');
+    const help = host._hass?.user?.is_admin === true
+      ? t(host,'Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.','Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw identyfikator encji w YAML.')
+      : t(host,'Ask an administrator to update this card.','Poproś administratora o aktualizację tej karty.');
+    return {short:label,long:`${label}: ${list}. ${t(host,'It may have been renamed or removed.','Mogła zostać przemianowana lub usunięta.')} ${help}`};
+  };
+  const missingStyle = 'margin:0 0 8px;padding:8px 12px;border-inline-start:4px solid var(--warning-color,#b45309);border-radius:8px;background:var(--secondary-background-color,#f3f4f6);color:var(--primary-text-color,#111827);font-size:14px;line-height:20px;overflow-wrap:break-word';
+  // Full cards: one notice above the card, kept across the card's own redraws.
+  const syncMissingEntity = host => {
+    const root = host.shadowRoot;
+    if (!root) return;
+    const missing = simple(host) ? [] : missingEntities(host);
+    let note = [...root.children].find(node => node.hasAttribute('data-energy-missing-entity'));
+    if (!missing.length) { note?.remove(); return; }
+    if (!note) { note = document.createElement('div'); note.dataset.energyMissingEntity = ''; note.setAttribute('role','status'); note.style.cssText = missingStyle; }
+    if (root.firstChild !== note) root.prepend(note);
+    const text = missingText(host,missing).long;
+    if (note.textContent !== text) note.textContent = text;
+  };
   const canOpen = (host, which = 'tap') => {
     if (!host.isConnected || host.preview === true || host._hass?.user?.is_active === false || !simple(host)) return false;
     const guard = host._getTariffHostV3().guard, token = guard.snapshot();
@@ -378,9 +422,10 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   };
   // 4.1.1: button, tile and compact open the full card in the shared dialog; the
   // small card never grows in place. What is chosen there carries back on close.
-  const openDialog = (host, opener) => {
+  // 4.1.2: an intent ({section:'reports',send:true}) opens the window on a given view.
+  const openDialog = (host, opener, intent = null) => {
     if (host._fullDialogV41?.isConnected) return;
-    dialogSeed = viewSelection(host,viewOf(host));
+    dialogSeed = viewSelection(host,{...viewOf(host),...(intent || {})});
     let dialog;
     try {
       dialog = LAYOUT.openFullCardDialog(host,name,LAYOUT.fullConfigFor(host._optionsConfigV5 || {}),
@@ -546,15 +591,20 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     bar.setAttribute('aria-label',[note,...descriptions,observed < end ? t(host,'Remaining time: Unknown','Pozostały czas: brak danych') : ''].filter(Boolean).join(' '));
   };
   const compactActionsStyle = '[data-energy-simple=compact] [data-energy-actions]{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}[data-energy-simple=compact] [data-energy-actions] button{flex:1 1 120px;min-width:0}';
-  const reportStatusStyle = '[data-energy-report-status][data-energy-simple=compact] [data-energy-primary]{font-size:14px;line-height:20px}';
+  // 4.1.2: the compact Energy Email card keeps one height for every role and width:
+  // each line is one line (the full text is in its title), the two actions never wrap.
+  const reportStatusStyle = '[data-energy-report-status][data-energy-simple=compact] [data-energy-primary]{font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '[data-energy-report-status] [data-energy-secondary]{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}'
+    + '[data-energy-report-status] [data-energy-secondary]>span{display:block;min-height:16px;margin:0;max-width:none;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset}'
+    + '[data-energy-report-status][data-energy-simple=compact] [data-energy-actions]{flex-wrap:nowrap}'
+    + '[data-energy-report-status][data-energy-simple=compact] [data-energy-actions] button{flex:1 1 0;min-width:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
   const narrowSimpleStyle = `@container energy-simple-card (max-width:279px){
     [data-energy-state-long]{display:none} [data-energy-state-short]{display:inline}
   }
   @container energy-simple-card (max-width:320px){
     [data-energy-values]{flex-wrap:wrap} [data-energy-comparison]{max-width:100%;flex-basis:100%;text-align:start;margin-inline-start:0}
-    [data-energy-report-status][data-energy-simple=compact]{padding:6px;gap:2px}
-    [data-energy-report-status] [data-energy-actions]{flex-wrap:nowrap}
-    [data-energy-report-status] [data-energy-actions] button{flex:1 1 0;min-width:44px;padding-inline:4px}
+    [data-energy-report-status][data-energy-simple=compact]{padding-inline:6px}
+    [data-energy-report-status] [data-energy-actions] button{padding-inline:4px}
   }`;
 
   const narrowEnergyStyle = `
@@ -586,43 +636,22 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       scheduled = true; queueMicrotask(() => { scheduled = false; if (active()) host._render(); });
     }});
   })();
-  const stopCompactSend = (host, purge = true) => {
-    const active = host._emailCompactSendFlowV106;
-    delete host._emailCompactSendFlowV106;
-    host._emailCompactSendUnsubscribeV106?.(); delete host._emailCompactSendUnsubscribeV106;
-    if (!active) return;
-    const prior = host._emailCompactSendPriorV106; delete host._emailCompactSendPriorV106;
-    if (prior) { host._firstRender = prior.firstRender; host._initialDiscoveryStartedV3 = prior.discovery; host._activeTab = prior.tab; }
-    host._optionsExpandedV5 = false; host._domBuilt = false;
-    if (purge) host._clearEmailContext?.();
-  };
-  const openCompactSend = async host => {
+  // 4.1.2: Send now opens the full card in the shared window, on Reports with its
+  // send form, like every other compact action; the compact card no longer turns
+  // into the send form in place. The window's form owns channel, recipients and the
+  // final confirmation; nothing is sent from here.
+  const openCompactSend = async (host, opener) => {
     if (name !== 'ha-energy-email' || host.preview === true || !host.isConnected || !simple(host) || variant(host._config || {}) !== 'compact' || !visible(host._config || {}).includes('send') || host._hass?.user?.is_admin !== true) return;
+    if (host._compactSendPendingV412 || host._fullDialogV41?.isConnected) return;
     const guard = host._getTariffHostV3().guard, token = guard.snapshot();
     const config = JSON.stringify(host._optionsConfigV5);
     if (!guard.current(token,true) || guard.occupied()) return;
-    const permitted = await emailStatusFor(host).authorizeExecute();
-    if (!host.isConnected || host.preview === true || !simple(host) || variant(host._config || {}) !== 'compact' || !visible(host._config || {}).includes('send') || JSON.stringify(host._optionsConfigV5) !== config || !guard.current(token,true)) return;
+    host._compactSendPendingV412 = true;
+    let permitted = false;
+    try { permitted = await emailStatusFor(host).authorizeExecute(); } finally { host._compactSendPendingV412 = false; }
+    if (!host.isConnected || host.preview === true || host._hass?.user?.is_admin !== true || !simple(host) || variant(host._config || {}) !== 'compact' || !visible(host._config || {}).includes('send') || JSON.stringify(host._optionsConfigV5) !== config || !guard.current(token,true)) return;
     if (!permitted) { host.shadowRoot.querySelector('[data-energy-open]')?.focus({preventScroll:true}); return; }
-    // Navigation only. The existing form owns period choice, recipient review and the
-    // final send buttons; neither a cadence nor a dispatch is selected here.
-    host._emailCompactSendPriorV106 = {firstRender:host._firstRender,discovery:host._initialDiscoveryStartedV3,tab:host._activeTab};
-    host._emailCompactSendFlowV106 = true;
-    host._initialDiscoveryStartedV3 = false;
-    host._optionsExpandedV5 = true; host._domBuilt = false;
-    // Initialize the native identity in its existing no-discovery Config route,
-    // then open Send. The send form needs bounded settings/previews, not the
-    // legacy overview's Recorder/device discovery pipeline.
-    host._activeTab = 'config';
-    if (hassDescriptor?.set) hassDescriptor.set.call(host,host._hass);
-    host.setActiveTab('send');
-    host._emailCompactSendUnsubscribeV106 = guard.subscribe(() => {
-      stopCompactSend(host); if (host.isConnected) host._render();
-    });
-    host.shadowRoot.querySelector('#mail-period-mode')?.focus({preventScroll:true});
-    // Private settings are read only after this explicit, freshly authorized
-    // navigation; they never become a prerequisite of the compact status DTO.
-    void host._loadEmailBackendConfig?.().catch(() => {});
+    openDialog(host,opener,{section:'reports',send:true});
   };
   // Compact surface (button and tile are drawn by the shared module, see renderButton).
   const renderSimple = host => {
@@ -687,20 +716,25 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     }
     if (email) section.dataset.energyReportStatus = '';
     const grant = reportState?.capabilities;
-    const showSend = email && mode === 'compact' && visible(config).includes('send') && host.preview !== true && host._hass?.user?.is_admin === true && grant?.visible === true;
+    // 4.1.2: every account sees the same two actions, so the compact card has one
+    // height for every role. Send now is greyed with its reason where the account
+    // cannot send (household members, or no send grant); no request is made for it.
+    const showSend = email && mode === 'compact' && visible(config).includes('send') && host.preview !== true;
     let send = section.querySelector('[data-energy-send-now]');
     if (!showSend) send?.remove();
     else {
       if (!send) {
         send = document.createElement('button'); send.type = 'button'; send.dataset.energySendNow = '';
-        send.addEventListener('click', () => { void openCompactSend(host); });
+        send.addEventListener('click', () => { void openCompactSend(host,send); });
         send.addEventListener('keydown', event => { if (['Enter',' '].includes(event.key) && !event.repeat) { event.preventDefault(); event.currentTarget.click(); } });
         section.querySelector('[data-energy-actions]').append(send);
       }
+      const admin = host._hass?.user?.is_admin === true, canSend = admin && grant?.visible === true && grant.execute === true;
+      const reason = !admin ? t(host,'Sending reports is for the administrator.','Wysyłanie raportów jest dla administratora.') : t(host,'Sending is unavailable for this account.','Wysyłka jest niedostępna dla tego konta.');
       send.textContent = t(host,'Send now','Wyślij teraz');
-      send.title = grant.execute === true ? t(host,'Review the recipient and choose a period in the send form; nothing is sent yet.','Sprawdź odbiorcę i wybierz okres w formularzu; nic nie jest jeszcze wysyłane.') : t(host,'Sending is unavailable for this account.','Wysyłka jest niedostępna dla tego konta.');
-      send.setAttribute('aria-label',t(host,'Send now — open send form','Wyślij teraz — otwórz formularz wysyłki'));
-      send.disabled = grant.execute !== true || reportState.busy || host._getTariffHostV3().guard.occupied();
+      send.title = canSend ? t(host,'Opens the send form in a window; nothing is sent until you confirm there.','Otwiera formularz wysyłki w oknie; nic nie zostanie wysłane, dopóki go tam nie potwierdzisz.') : reason;
+      send.setAttribute('aria-label',canSend ? t(host,'Send now — open the send form in a window','Wyślij teraz — otwórz formularz wysyłki w oknie') : `${t(host,'Send now','Wyślij teraz')} — ${reason}`);
+      send.disabled = !canSend || reportState?.busy === true || host._getTariffHostV3().guard.occupied();
     }
     const icon = section.querySelector('ha-icon');
     icon.setAttribute('icon', email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt');
@@ -774,6 +808,14 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
         }
       }
     }
+    let note = section.querySelector('[data-energy-missing-entity]');
+    const missing = missingEntities(host);
+    if (!missing.length) note?.remove();
+    else {
+      if (!note) { note = document.createElement('p'); note.dataset.energyMissingEntity = ''; note.setAttribute('role','status'); section.querySelector('[data-energy-heading]').after(note); }
+      const text = missingText(host,missing).long;
+      if (note.textContent !== text) note.textContent = text;
+    }
     surfaceOptions(section,layout);
     const available = canOpen(host);
     section.setAttribute('aria-disabled',String(!available));
@@ -830,6 +872,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const layout = layoutOf(host);
     let summary = null;
     try { summary = SPEC.summary(host._hass,layout,host); } catch (_) { summary = null; }
+    const missing = missingEntities(host);
+    if (missing.length) {
+      // The value stays; the line says what is missing and the full text is spoken and in the title.
+      const base = summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'};
+      const text = missingText(host,missing), shown = typeof layout.name === 'string' && layout.name ? layout.name : base.name;
+      summary = {...base,secondary:text.short,state:'warn',spoken:[shown,typeof base.value === 'string' ? base.value : '',text.long].filter(Boolean).join('. ')};
+    }
     let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
     // The part a narrow surface drops sits in its own span: the cost after the
     // energy, or the word before the report date. The spoken label stays whole.
@@ -882,18 +931,15 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const user = value?.user || {}, config = host._config || {};
     return [value?.connection,value?.callWS,user.id,user.is_active,user.is_admin,user.is_owner,JSON.stringify(user.groups || []),JSON.stringify(user.group_ids || []),
       value?.connected,value?.connection?.connected,value?.config?.time_zone,value?.language,JSON.stringify(value?.locale || {}),value?.themes?.darkMode,
-      config.tap_target === 'more-info' ? !!value?.states?.[config.entity] : null,host.isConnected,host.preview === true,variant(config),Math.floor(Date.now()/60000),...buttonHassKey(host,value)];
+      config.tap_target === 'more-info' ? !!value?.states?.[config.entity] : null,...entityRefs(host).map(ref => !!value?.states?.[ref.id]),host.isConnected,host.preview === true,variant(config),Math.floor(Date.now()/60000),...buttonHassKey(host,value)];
   };
   const hassDescriptor = Object.getOwnPropertyDescriptor(Card.prototype,'hass');
   if (hassDescriptor?.set) Object.defineProperty(Card.prototype,'hass',{...hassDescriptor,set(value) {
     try {
       if (this._fullDialogV41?.isConnected) this._fullDialogV41.hass = value; else this._fullDialogV41 = null;
-      // Observe a sender entered from compact before choosing the full setter.
-      // A revoked context returns to compact before legacy full discovery can run.
-      if (this._emailCompactSendFlowV106) { this._hass = value; this._tariffHostController?.guard.observe(); }
       // A real inert preview renders the actual card but does not start the
       // full surface's legacy discovery of SMTP, settings or schedules.
-      if (!simple(this) && this.preview !== true) return hassDescriptor.set.call(this,value);
+      if (!simple(this) && this.preview !== true) { const result = hassDescriptor.set.call(this,value); syncMissingEntity(this); return result; }
       this._hass = value;
       if (this.preview === true) this._lang = pl(this) ? 'pl' : 'en';
       this.classList.toggle('bento-dark',value?.themes?.darkMode === true);
@@ -981,7 +1027,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const css = document.createElement('style'); css.textContent = simpleStyle; root.append(css);
       const back = document.createElement('button'); back.type = 'button'; back.dataset.energyBack = '';
       back.textContent = t(this,'Back to summary','Wróć do podsumowania');
-      back.addEventListener('click', () => { const fromSend = this._emailCompactSendFlowV106; stopCompactSend(this); this._optionsExpandedV5 = false; this._domBuilt = false; this._render(); (fromSend ? root.querySelector('[data-energy-send-now]') || root.querySelector('[data-energy-open]') : root.querySelector('[data-energy-open]'))?.focus({preventScroll:true}); });
+      back.addEventListener('click', () => { this._optionsExpandedV5 = false; this._domBuilt = false; this._render(); root.querySelector('[data-energy-open]')?.focus({preventScroll:true}); });
       root.prepend(back);
     }
     const back = root.querySelector('[data-energy-back]');
@@ -1093,7 +1139,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     Card.prototype[method] = function(...args) { if (simple(this)) return this._render(); const value = original.apply(this,args); this._applyCardOptionsV5(); return value; };
   }
   const disconnect = Card.prototype.disconnectedCallback;
-  Card.prototype.disconnectedCallback = function() { this._unbindButtonV41?.(); this._unbindButtonV41 = null; this._buttonHtmlV41 = null; stopCompactSend(this); stopPlacement(this); this._emailStatusV100?.stop(); this._simpleSummaryV95?.stop(); this._simpleTileV95?.stop(); this._optionsResizeV5?.disconnect(); return disconnect?.call(this); };
+  Card.prototype.disconnectedCallback = function() { this._unbindButtonV41?.(); this._unbindButtonV41 = null; this._buttonHtmlV41 = null; stopPlacement(this); this._emailStatusV100?.stop(); this._simpleSummaryV95?.stop(); this._simpleTileV95?.stop(); this._optionsResizeV5?.disconnect(); return disconnect?.call(this); };
   // Reuse existing editor text fields and their focus/caret-preserving synchronization.
   const editorRender = Editor.prototype._render;
   Editor.prototype._render = function(...args) { editorRender.apply(this,args); this._renderOptionsV5(); };
@@ -1141,7 +1187,9 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       select.dataset.optionsSignature = signature;
     }
     select.value = states[this._config.entity] ? this._config.entity : '';
-    fields.querySelector('[data-entity-hint]').textContent = t(this,'Choose an existing entity to enable Entity details. Search shows up to 200 matches.','Wybierz istniejącą encję, aby włączyć jej szczegóły. Wyszukiwanie pokazuje do 200 wyników.');
+    const gone = typeof this._config.entity === 'string' && this._config.entity && Object.keys(states).length && !states[this._config.entity] ? this._config.entity : '';
+    fields.querySelector('[data-entity-hint]').textContent = (gone ? t(this,`The configured entity ${gone} no longer exists (renamed or removed). `,`Skonfigurowana encja ${gone} już nie istnieje (przemianowana lub usunięta). `) : '')
+      + t(this,'Choose an existing entity to enable Entity details. Search shows up to 200 matches.','Wybierz istniejącą encję, aby włączyć jej szczegóły. Wyszukiwanie pokazuje do 200 wyników.');
 
     tabs.forEach((id,index)=>{const label=labels[pl(this)?1:0][index];fields.querySelector(`[data-tab-label="${id}"]`).textContent=label;const option=fields.querySelector(`option[value="${id}"]`);option.textContent=label;option.disabled=!visible(this._config).includes(id);fields.querySelector(`[data-tab-option="${id}"]`).checked=visible(this._config).includes(id);});
     for(const field of fields.querySelectorAll('[data-config]')) {const option=field.dataset.config;field.setAttribute('aria-label',names[option]);if(option==='compact')field.disabled=!!this._config.variant;if(field.type==='checkbox')field.checked=option==='compact'?this._config[option]===true:this._config[option]!==false;else if(option!=='entity'&&root.activeElement!==field)field.value=this._config[option]??(option==='period_default'?'day':option==='default_tab'?visible(this._config)[0]:option==='tap_target'?'full':'');}

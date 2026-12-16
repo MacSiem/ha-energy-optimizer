@@ -27,7 +27,7 @@ for(const language of ['en','pl'])test('actual generated Email compact formats b
   assert.equal(root.querySelector('[data-energy-primary]').textContent,format.dateTime(facts().next_report_at));
   assert.ok(root.querySelector('[data-energy-cost]').textContent.includes(format.dateTime(facts().last_attempt.timestamp)));
   assert.match(root.querySelector('[data-energy-comparison]').textContent,/Mail server accepted; delivery unconfirmed|Serwer poczty przyjął; doręczenie niepotwierdzone/);assert.match(root.querySelector('[data-energy-comparison]').textContent,/Recipients of that attempt: 0|Odbiorcy tej próby: 0/);
-  assert.equal(root.querySelectorAll('[data-energy-secondary]>span').length,2);assert.equal(root.querySelectorAll('button').length,1);assert.equal(root.querySelector('[data-energy-zonebar]'),null);assert.equal(root.querySelector('.tabs'),null);
+  assert.equal(root.querySelectorAll('[data-energy-secondary]>span').length,2);assert.equal(root.querySelectorAll('button').length,2);/* 4.1.2: Open, and Send now greyed for this non-administrator */assert.equal(root.querySelector('[data-energy-send-now]').disabled,true);assert.equal(root.querySelector('[data-energy-zonebar]'),null);assert.equal(root.querySelector('.tabs'),null);
   const button=root.querySelector('[data-energy-open]');button.focus();const count=f.calls.length;f.update({...f.hass,locale:{...f.hass.locale,language:language==='pl'?'en':'pl',time_format:'12'}});assert.equal(root.activeElement,button);assert.equal(root.querySelector('[data-energy-open]'),button);assert.equal(f.calls.length,count);f.quiet();
  }finally{f.close();}
 });

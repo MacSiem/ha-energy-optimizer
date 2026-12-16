@@ -138,7 +138,10 @@ test('Optimizer editor offers live power sensors, saves power_entity and survive
   assert.equal(Object.hasOwn(events.at(-1),'power_entity'),false,'None removes the key');
   editor.setConfig({type:'custom:ha-energy-optimizer',power_entity:'sensor.missing'});
   assert.equal(select.value,'sensor.missing','an unavailable configured sensor stays visible');
-  assert.match(select.selectedOptions[0].textContent,/niedostępny/);
+  // 4.1.2: a sensor that no longer exists is named as such; one in another unit stays "unavailable or not in W/kW".
+  assert.match(select.selectedOptions[0].textContent,/^sensor\.missing — nie znaleziono \(przemianowany lub usunięty\?\)$/);
+  editor.setConfig({type:'custom:ha-energy-optimizer',power_entity:'sensor.energy'});
+  assert.equal(select.value,'sensor.energy');assert.match(select.selectedOptions[0].textContent,/niedostępny lub nie w W\/kW/);
  }finally{env.dom.window.close();}
 });
 

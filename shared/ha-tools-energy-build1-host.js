@@ -154,6 +154,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         }else holder?.querySelector('iframe')?.remove();
       }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
+      // 4.1.2: a window opened by the compact Send now opens the send form once Reports
+      // has loaded and the account may send; a denied or failed load just shows Reports.
+      if(card._build1SendOnOpenV412){
+        const r=reportActions&&section==='reports'?reportActions.state():null;
+        if(!r||r.status==='error'||(r.status==='ready'&&!r.canExecute))card._build1SendOnOpenV412=false;
+        else if(r.status==='ready'&&!r.busy&&!r.formOpen){card._build1SendOnOpenV412=false;queueMicrotask(()=>{if(active(card)&&card._build1SectionV53==='reports')reportActions.openSend();});}
+      }
       const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry']:[])]);
       for(const b of root.querySelectorAll('[data-energy-build1]')){
         const action=b.dataset.energyBuild1;
