@@ -161,13 +161,15 @@ Use Left / Right to move between visible tabs, or Home / End for the first / las
 | `chart_hours` | 1–744 completed hours shown in hourly charts; empty keeps the full range. Daily/calendar periods, measured totals and prices are unchanged. Email has no hourly chart. |
 | `power_entity` | Optimizer only: one existing sensor in W or kW for live power, chosen under **Live power sensor**. **None** removes it. The card never adds several sensors together. |
 
+If an entity named in the card (`entity`, `tap_entity`, `power_entity`, or the entity of a `more-info` tap, hold or double tap) no longer exists, for example after it was renamed, the card names it and keeps showing its energy data. Administrators are told to choose an existing entity in the visual editor (or correct the id in YAML); household members are told to ask an administrator.
+
 Optimizer tab IDs: `dashboard`, `patterns`, `recommendations`, `compare`. Insights: `overview`, `daily`, `weekly`, `monthly`, `tips`. Email: `overview`, `schedule`, `preview`, `send`, `config`, `history`. Sections support 3-column minimum, normal 12-column and compact 6-column sizing; button and tile take one row and fit 3 columns; Masonry and Panel remain available. Small layouts use a named tab picker.
 
 ### Add a card to another dashboard
 
 Open the full card and choose **Add to dashboard** in its footer. Select an existing dashboard, view and, for a Sections view, section. Review the preview, then press **Add**. The card confirms the saved result. **Undo** restores the previous configuration only while no one has changed that destination since your addition. The closed dialog performs no dashboard requests.
 
-In a compact Energy Email card, **Send now** opens the existing Send form. Review the period and recipients there before sending; opening the form does not send a message. That action requires permission to send, independently of permission to read report status. Tile keeps its single Open action.
+In a compact Energy Email card, **Send now** opens the full card in the same window as **Open**, on **Reports** with the send form. Choose the channel and recipients there and confirm; opening the form does not send a message, and a double press of the confirmation sends one report. That action requires permission to send, independently of permission to read report status. Accounts that cannot send see **Send now** greyed, with the reason when you point at it, so the card has the same height for everyone. Tile keeps its single Open action.
 
 ### Native cost statistics
 

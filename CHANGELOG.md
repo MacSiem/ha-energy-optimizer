@@ -1,5 +1,12 @@
 # Changelog — Energy Optimizer
 
+## 4.1.2 (Unreleased)
+
+- The card file the browser loads is less than half as large: 1.07 MB instead of 2.6 MB (324 kB instead of 720 kB compressed). Shared parts of the three cards are now included once and the file is minified, so dashboards open faster, especially on phones. Nothing the cards show or calculate changes.
+- **Send now** on a compact Energy Email card opens the full card in the window over the dashboard, on **Reports** with the send form, like **Open** and every other compact action. The compact card no longer turns into the send form. Nothing is sent until you confirm in the window, and pressing the confirmation twice sends one report.
+- The compact Energy Email card has the same height for every account and width: each line stays on one line (the full text is shown when you point at it) and the two actions stay side by side. Accounts that cannot send reports see **Send now** greyed with the reason instead of no button.
+- If an entity named in the card (`entity`, `tap_entity`, `power_entity`, or the entity of a `more-info` tap, hold or double tap) no longer exists, for example after it was renamed or removed, the card says which one, in English or Polish. Administrators are told to choose an existing entity in the visual editor; household members are told to ask an administrator. The visual editor says so next to the entity and the live power sensor too.
+
 ## 4.1.1 (2026-12-07)
 
 - A tap on a Tile or Compact card no longer turns the small card into the whole card in place. The full card now opens in a window over the dashboard, like the Button, titled with the card's `name`, then its `title`. Esc, Back or Close returns focus to the card. The section and period you choose in the window carry back to the small card and to the next window. `tap_target: energy`, `more-info` and `navigate` work as before.
