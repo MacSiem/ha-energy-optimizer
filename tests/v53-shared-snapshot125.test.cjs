@@ -39,11 +39,11 @@ for(const name of ['ha-energy-optimizer','ha-energy-insights']){
   }finally{f.close();}
  });
  for(const own of ['null','invalid'])test(`${name}: explicit ${own} profile never falls back to the book`,async()=>{
-  const f=setup(name,null,own);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(Object.hasOwn(q,'profile'),true);assert.deepEqual(q.profile,own==='null'?null:{schema:0});assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/get_tariff'),false);assert.deepEqual(f.errors,[]);}finally{f.close();}
+  const f=setup(name,null,own);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(Object.hasOwn(q,'profile'),true);assert.deepEqual(q.profile,own==='null'?null:{schema:0});assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/No data/);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/get_tariff'),false);assert.deepEqual(f.errors,[]);}finally{f.close();}
  });
  test(`${name}: shared book revision mismatch cannot publish a current-looking tile`,async()=>{
   const f=setup(name,null),read=f.hass.callWS;f.hass.callWS=async q=>{const r=await read(q);return q.type==='ha_tools_email/energy_snapshot'?{...r,tariff_revision:5}:r;};
-  try{await f.mount();assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/energy_snapshot').length,1);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/get_tariff').length,2);assert.deepEqual(f.errors,[]);}finally{f.close();}
+  try{await f.mount();assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/No data/);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/energy_snapshot').length,1);assert.equal(f.calls.filter(q=>q.type==='ha_tools_email/get_tariff').length,2);assert.deepEqual(f.errors,[]);}finally{f.close();}
  });
  test(`${name}: explicit card profile keeps its independent legacy override`,async()=>{
   const f=setup(name,null,true);try{await f.mount();const q=f.calls.find(q=>q.type==='ha_tools_email/energy_snapshot');assert.equal(q.profile.currency,'PLN');assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Cheap/);assert.deepEqual(f.errors,[]);}finally{f.close();}

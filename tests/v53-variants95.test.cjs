@@ -84,8 +84,8 @@ for(const name of names){
    await f.mount();const root=f.card.shadowRoot;assert.ok(root.querySelector('[data-energy-simple="compact"]'));
    assert.equal(root.querySelectorAll('button').length,name==='ha-energy-email'?2:0);/* 4.1.2: Email shows Open and a greyed Send now to this non-administrator */if(name==='ha-energy-email')assert.equal(root.querySelector('[data-energy-send-now]').disabled,true);assert.equal(root.querySelectorAll('[data-energy-cost],[data-energy-comparison]').length,2);assert.equal(root.querySelectorAll('.tabs,[data-energy-options-help],input,select').length,0);
    const button=root.querySelector('[data-energy-open]');button.focus();const count=f.reads().length;f.card._render();assert.equal(root.activeElement,button);assert.equal(root.querySelector('[data-energy-open]'),button);assert.equal(f.reads().length,count);
-   if(name==='ha-energy-email'){assert.deepEqual(f.requests,[{type:'ha_tools_email/get_report_status',purpose:'energy_report'}]);assert.equal(f.subscriptions.length,1);assert.match(root.querySelector('[data-energy-primary]').textContent,/Unknown|Brak danych/);}
-   else {assert.equal(Object.hasOwn(f.card._config,'tariff_profile'),false);assert.match(root.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);assert.match(root.querySelector('[data-energy-cost]').textContent,/246[,.]00 EUR/);assert.match(root.querySelector('[data-energy-comparison]').textContent,/Unknown|Brak danych/);assert.deepEqual(f.reads(),[{type:'ha_tools_email/energy_analysis',period:'day',comparison:'previous'}]);assert.equal(f.requests.some(q=>q.type==='ha_tools_email/get_tariff'),false);}
+   if(name==='ha-energy-email'){assert.deepEqual(f.requests,[{type:'ha_tools_email/get_report_status',purpose:'energy_report'}]);assert.equal(f.subscriptions.length,1);assert.match(root.querySelector('[data-energy-primary]').textContent,/No data|Brak danych/);}
+   else {assert.equal(Object.hasOwn(f.card._config,'tariff_profile'),false);assert.match(root.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);assert.match(root.querySelector('[data-energy-cost]').textContent,/246[,.]00 EUR/);assert.match(root.querySelector('[data-energy-comparison]').textContent,/No data|Brak danych/);assert.deepEqual(f.reads(),[{type:'ha_tools_email/energy_analysis',period:'day',comparison:'previous'}]);assert.equal(f.requests.some(q=>q.type==='ha_tools_email/get_tariff'),false);}
    f.update({...f.hass,locale:{...f.hass.locale,language:language==='pl'?'en':'pl'}});assert.equal(root.activeElement,button);assert.equal(f.reads().length,count);f.quiet();
   }finally{f.close();}
  });
@@ -136,12 +136,12 @@ for(const name of names){
 for(const name of names.slice(0,2)){
  test(`${name}: compact waits for actual ACK; events refresh native analysis; zero and missing facts stay distinct`,async()=>{
   const f=setup(name,{manualAck:true});try{
-   await f.mount();assert.equal(f.reads().length,0);assert.equal(f.subscriptions.length,1);assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);
+   await f.mount();assert.equal(f.reads().length,0);assert.equal(f.subscriptions.length,1);assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/No data/);
    f.ack();await tick();assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);
    const zero=clone(producer);zero.totals.kwh='0';zero.totals.usage_cost='0.00';zero.comparisons.previous.percent=0;
-   f.reply=()=>zero;f.signal();await tick();assert.equal(f.reads().length,2);assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'0.0 kWh');assert.match(f.card.shadowRoot.querySelector('[data-energy-cost]').textContent,/0[,.]00 EUR/);assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/Unknown/);
+   f.reply=()=>zero;f.signal();await tick();assert.equal(f.reads().length,2);assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'0.0 kWh');assert.match(f.card.shadowRoot.querySelector('[data-energy-cost]').textContent,/0[,.]00 EUR/);assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/No data/);
    const missing=clone(zero);missing.totals.kwh=null;missing.totals.usage_cost=null;missing.totals.measurement_complete=false;missing.totals.pricing_complete=false;missing.comparisons.previous.status='unknown';missing.comparisons.previous.percent=null;
-   f.reply=()=>missing;f.signal();await tick();assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'Unknown');assert.match(f.card.shadowRoot.querySelector('[data-energy-cost]').textContent,/Unknown/);assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/Unknown/);f.quiet();
+   f.reply=()=>missing;f.signal();await tick();assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'No data');assert.match(f.card.shadowRoot.querySelector('[data-energy-cost]').textContent,/No data/);assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/No data/);f.quiet();
   }finally{f.close();}
  });
  test(`${name}: tile without override confirms shared tariff then snapshot; tariff denial never gates compact analysis`,async()=>{
@@ -151,7 +151,7 @@ for(const name of names.slice(0,2)){
    assert.match(f.card.shadowRoot.querySelector('.hat-l-value').textContent,/Cheap/);assert.equal(f.card.getGridOptions().rows,1);assert.equal(f.subscriptions.length,0);f.quiet();
   }finally{f.close();}
   const denied=setup(name,{config:{variant:'tile'},tariffError:{code:'unauthorized'}});try{
-   await denied.mount();assert.match(denied.card.shadowRoot.querySelector('.hat-l-value').textContent,/Unknown/);
+   await denied.mount();assert.match(denied.card.shadowRoot.querySelector('.hat-l-value').textContent,/No data/);
    denied.card.setConfig({variant:'compact'});await tick();assert.match(denied.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);assert.equal(denied.reads().length,1);denied.quiet();
   }finally{denied.close();}
  });
@@ -164,10 +164,10 @@ for(const name of names.slice(0,2)){
     const user={...f.hass.user};if(change==='identity')user.id='other';if(change==='role')user.is_admin=true;if(change==='inactive')user.is_active=false;
     f.update({...f.hass,user});
    }
-   await tick();assert.equal(f.reads().length,1,'queued read waits for occupied raw settlement');assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'Unknown');
+   await tick();assert.equal(f.reads().length,1,'queued read waits for occupied raw settlement');assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'No data');
    old.resolve(secret);await tick();assert.doesNotMatch(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/987/);assert.equal(f.maxRaw,1);
    if(change==='identity'||change==='role')assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'0.0 kWh');
-   else assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'Unknown');f.quiet();
+   else assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'No data');f.quiet();
   }finally{f.close();}
  });
  test(`${name}: disconnect/reconnect keeps real controller raw occupied; late ACK is unsubscribed`,async()=>{
@@ -178,13 +178,13 @@ for(const name of names.slice(0,2)){
   const ack=setup(name,{manualAck:true});try{await ack.mount();ack.card.remove();ack.ack();await tick();assert.equal(ack.reads().length,0);assert.equal(ack.subscriptions[0].active,false);assert.equal(ack.unsubs,1);}finally{ack.close();}
  });
  for(const ackError of [{code:'unauthorized'},{code:'unknown_command'}])test(`${name}: missing/refused modern ACK never exposes an unacknowledged DTO`,async()=>{
-  const f=setup(name,{ackError});try{await f.mount();assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'Unknown');assert.ok(f.reads().length<=1);assert.equal(f.requests.some(q=>q.type.startsWith('recorder/')||q.type==='energy/get_prefs'),false);f.quiet();}finally{f.close();}
+  const f=setup(name,{ackError});try{await f.mount();assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'No data');assert.ok(f.reads().length<=1);assert.equal(f.requests.some(q=>q.type.startsWith('recorder/')||q.type==='energy/get_prefs'),false);f.quiet();}finally{f.close();}
  });
 }
 test('Email never infers metadata from energy snapshots/config or old identity; no private protocol reads',async()=>{
  const f=setup('ha-energy-email');try{
   await f.mount();f.card._energySnapshotV5={...producer,next_report:'PRIVATE_NEXT',last_report:'PRIVATE_LAST',result:'PRIVATE_RESULT'};f.card._config.recipient='PRIVATE_RECIPIENT';f.card._render();
-  f.update({...f.hass,user:{id:'revoked',is_active:false,is_admin:false}});assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);assert.doesNotMatch(f.card.shadowRoot.textContent,/PRIVATE_/);
+  f.update({...f.hass,user:{id:'revoked',is_active:false,is_admin:false}});assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/No data/);assert.doesNotMatch(f.card.shadowRoot.textContent,/PRIVATE_/);
   f.update({...f.hass,user:{id:'other',is_active:true,is_admin:false}});assert.deepEqual(f.requests,[{type:'ha_tools_email/get_report_status',purpose:'energy_report'}]);assert.ok(f.subscriptions.every(s=>!s.active));f.quiet();
  }finally{f.close();}
 });

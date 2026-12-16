@@ -25,7 +25,7 @@ for(const count of [15,24])for(const width of [390,1280])test(`${count} hourly S
    const root=f.dom.window.document.createElement('div');root.innerHTML=html;
    assert.deepEqual([...root.querySelectorAll(`text[y="${axisY}"]`)].map(n=>n.textContent),count===15?['18','21','00','03','06']:['18','21','00','03','06','09','12','15']);
    assert.equal(root.querySelectorAll('title').length,count,'tick thinning keeps every measured point including zero');
-   assert.match(root.querySelectorAll('title')[13].textContent,/Oct 18.*06:00 AM GMT-4.*0 kWh/,'full user-formatted date remains on the measured zero');
+   assert.match(root.querySelectorAll('title')[13].textContent,/Oct 18.*[^0]6:00 AM GMT-4.*0 kWh/,'full user-formatted date remains on the measured zero');
   }}finally{insight._getTariffHostV3().guard.dispose();}
  }finally{f.close();}
 });
@@ -34,6 +34,6 @@ test('Dashboard aligns labels to clock hours instead of every third data index',
  const context={getLabelForValue:i=>cfg.data.labels[i]};
  assert.deepEqual(Array.from(cfg.data.labels,(_,i)=>ticks.callback.call(context,i,i)).filter(Boolean),['18','21','00','03','06']);
  assert.equal(cfg.data.datasets[0].data.length,15);assert.equal(cfg.data.datasets[0].data[13],0);
- assert.match(cfg.options.plugins.tooltip.callbacks.title([{dataIndex:13}]),/Oct 18.*06:00 AM GMT-4/);
+ assert.match(cfg.options.plugins.tooltip.callbacks.title([{dataIndex:13}]),/Oct 18.*[^0]6:00 AM GMT-4/);
  }finally{f.close();}
 });

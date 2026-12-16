@@ -7,6 +7,17 @@
 - The compact Energy Email card has the same height for every account and width: each line stays on one line (the full text is shown when you point at it) and the two actions stay side by side. Accounts that cannot send reports see **Send now** greyed with the reason instead of no button.
 - If an entity named in the card (`entity`, `tap_entity`, `power_entity`, or the entity of a `more-info` tap, hold or double tap) no longer exists, for example after it was renamed or removed, the card says which one, in English or Polish. Administrators are told to choose an existing entity in the visual editor; household members are told to ask an administrator. The visual editor says so next to the entity and the live power sensor too.
 
+**Fixed**
+
+- Button, tile, compact and the Energy Email card say **No data** (Polish: **Brak danych**) where they said a raw "Unknown", like the full card.
+- Times on a 12-hour clock show the hour like Home Assistant ("9:00 PM", not "09:00 PM"); 24-hour times stay "09:00".
+- First run without HA Tools Email: the card says the integration is not installed, what it adds and how to install it, instead of asking to "upgrade for schema2 analysis". The request to update appears only when an older HA Tools Email is installed.
+- When Energy is not set up in Home Assistant, the cards say "Energy is not configured" with the path **Settings → Dashboards → Energy** (Polish: **Ustawienia → Panele → Energia**) instead of "Energy statistics could not be loaded". Administrators get a link to set it up.
+- **Refresh report status and history** and the other report actions use the card's button style instead of the browser's square buttons, and the **Add to dashboard / Cost statistics** footer has the card's side padding.
+- At 520 px or less the date arrows stay in one row with the date instead of "›" dropping below "‹".
+- A name that is cut off on a button or tile shows in full when you point at it. (The same change goes to the shared card layout module, ha-tools-shared 1.0.4.)
+- A greyed **Send now** for a household member looks unavailable (faded, no pointer) and still gives the reason when you point at it.
+
 ## 4.1.1 (2026-12-07)
 
 - A tap on a Tile or Compact card no longer turns the small card into the whole card in place. The full card now opens in a window over the dashboard, like the Button, titled with the card's `name`, then its `title`. Esc, Back or Close returns focus to the card. The section and period you choose in the window carry back to the small card and to the next window. `tap_target: energy`, `more-info` and `navigate` work as before.

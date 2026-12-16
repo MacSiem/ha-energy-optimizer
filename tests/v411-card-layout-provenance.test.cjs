@@ -7,7 +7,8 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const root=path.join(__dirname,'..');
 // ha-tools-shared d057bff: card layout 1.0.3 (1.0.2 behaviour; its version constant is LAYOUT_VERSION so the
 // asset keeps one frontend VERSION).
-const SHARED_SHA='23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5';
+// 4.1.2: plus the name title of the button/tile variants (goes to ha-tools-shared 1.0.4).
+const SHARED_SHA='45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14';
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const BLOCK=/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js (\S+) SHA256 ([0-9a-f]{64})\n\/\/ HA_CARD_LAYOUT_START\n([\s\S]*?)\n\/\/ HA_CARD_LAYOUT_END$/gm;
 // ha-energy-optimizer.js is minified (4.1.2); its readable form keeps the markers.

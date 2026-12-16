@@ -96,7 +96,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       currency:typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null, zoneLabel:zoneLabel || null, classification:classification || null, nextCheap:nextCheap || null};
   };
   const energySummary = host => {
-    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'No data','Brak danych');
     const states = hass?.states || {}, heading = surfaceTitle(host,t(host,'Energy','Energia'));
     const {kwh, cost:costValue, currency, zoneLabel, classification, nextCheap} = energyFacts(host);
     const parts = [];
@@ -120,7 +120,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   });
   // Energy report schedules: next report, last result and the reports problem sensor.
   const emailSummary = host => {
-    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'Unknown','Brak danych');
+    const hass = host._hass, format = createFormatUi.forHass(hass), unknown = t(host,'No data','Brak danych');
     const index = toolEntities(hass), states = hass?.states || {}, heading = surfaceTitle(host,t(host,'Energy report','Raport energii'));
     const rows = (index?.schedules || []).filter(row => !row.device_id || !index.logDevices.has(row.device_id));
     const times = rows.filter(row => row.key === 'email_next_report').map(row => isoTime(known(states[row.entity_id])?.state)).filter(Boolean).sort((a,b) => Date.parse(a)-Date.parse(b));
@@ -152,7 +152,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   // 4.1.1 the shared module draws it like the button. Under 280 px "Cheap from" is
   // dropped, at 140 px or less only the zone stays, so nothing is cut.
   const tileSummary = host => {
-    const format = createFormatUi.forHass(host._hass), unknown = t(host,'Unknown','Brak danych');
+    const format = createFormatUi.forHass(host._hass), unknown = t(host,'No data','Brak danych');
     const snapshot = tileFor(host).state(), ready = snapshot && snapshot.status !== 'unavailable';
     const zones = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
     const tone = ready && snapshot.current?.available === true ? snapshot.current.zone_class : null;
@@ -220,7 +220,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     if (!footer) {
       footer = document.createElement('footer'); footer.dataset.energyDashboardFooter = '';
       const css = document.createElement('style');
-      css.textContent = '[data-energy-dashboard-footer]{margin-block-start:12px;padding:8px 0;display:flex;flex-wrap:wrap;gap:8px}[data-energy-dashboard-footer] button{min-height:44px;min-width:44px;padding:10px 14px;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit;font-size:14px;cursor:pointer}[data-energy-dashboard-footer] button:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}';
+      css.textContent = '[data-energy-dashboard-footer]{margin-block-start:12px;padding:8px 16px 16px;display:flex;flex-wrap:wrap;gap:8px}[data-energy-dashboard-footer] button{min-height:44px;min-width:44px;padding:10px 14px;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,12px);background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit;font-size:14px;cursor:pointer}[data-energy-dashboard-footer] button:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}';
       const button = document.createElement('button'); button.type = 'button'; button.dataset.energyDashboardAdd = '';
       button.addEventListener('click', () => {
         if (!placementAllowed(host)) { syncPlacement(host); return; }
@@ -539,7 +539,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const paintZoneBar = (bar, analysis, host, format) => {
     if (!bar) return;
     bar.replaceChildren();
-    const unknown = t(host,'Unknown','Brak danych');
+    const unknown = t(host,'No data','Brak danych');
     const names = {cheap:t(host,'Cheap','Tania'),expensive:t(host,'Expensive','Droga'),mixed:t(host,'Mixed','Mieszana')};
     const p = analysis?.period, chart = analysis?.chart, window = analysis?.period_summary?.window;
     const start = Date.parse(p?.start), end = Date.parse(p?.calendar_end), observed = Date.parse(p?.end);
@@ -588,9 +588,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       segment.title = description; segment.setAttribute('aria-hidden','true');
       bar.append(segment); descriptions.push(description);
     }
-    bar.setAttribute('aria-label',[note,...descriptions,observed < end ? t(host,'Remaining time: Unknown','Pozostały czas: brak danych') : ''].filter(Boolean).join(' '));
+    bar.setAttribute('aria-label',[note,...descriptions,observed < end ? t(host,'Remaining time: no data','Pozostały czas: brak danych') : ''].filter(Boolean).join(' '));
   };
-  const compactActionsStyle = '[data-energy-simple=compact] [data-energy-actions]{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}[data-energy-simple=compact] [data-energy-actions] button{flex:1 1 120px;min-width:0}';
+  const compactActionsStyle = '[data-energy-simple=compact] [data-energy-actions]{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}[data-energy-simple=compact] [data-energy-actions] button{flex:1 1 120px;min-width:0}'
+    // A greyed action looks unavailable; its reason is in the title.
+    + '[data-energy-simple] [data-energy-actions] button:disabled{opacity:.5;cursor:not-allowed}';
   // 4.1.2: the compact Energy Email card keeps one height for every role and width:
   // each line is one line (the full text is in its title), the two actions never wrap.
   const reportStatusStyle = '[data-energy-report-status][data-energy-simple=compact] [data-energy-primary]{font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
@@ -656,7 +658,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   // Compact surface (button and tile are drawn by the shared module, see renderButton).
   const renderSimple = host => {
     const root = host.shadowRoot, config = host._config || {}, mode = variant(config);
-    const unknown = t(host,'Unknown','Brak danych'), email = name === 'ha-energy-email';
+    const unknown = t(host,'No data','Brak danych'), email = name === 'ha-energy-email';
     const summary = !email && mode === 'compact' ? summaryFor(host).state() : null;
     const analysis = summary?.status === 'ready' ? summary.snapshot : null;
     const format = createFormatUi.forHass(host._hass);
@@ -875,11 +877,11 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const missing = missingEntities(host);
     if (missing.length) {
       // The value stays; the line says what is missing and the full text is spoken and in the title.
-      const base = summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'};
+      const base = summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'No data','Brak danych'),state:'idle'};
       const text = missingText(host,missing), shown = typeof layout.name === 'string' && layout.name ? layout.name : base.name;
       summary = {...base,secondary:text.short,state:'warn',spoken:[shown,typeof base.value === 'string' ? base.value : '',text.long].filter(Boolean).join('. ')};
     }
-    let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'Unknown','Brak danych'),state:'idle'},escapeHtml);
+    let html = LAYOUT.renderSummary(layout,summary || {icon:email ? 'mdi:email-fast-outline' : 'mdi:lightning-bolt',name:title,value:t(host,'No data','Brak danych'),state:'idle'},escapeHtml);
     // The part a narrow surface drops sits in its own span: the cost after the
     // energy, or the word before the report date. The spoken label stays whole.
     const value = typeof summary?.value === 'string' ? summary.value : '', narrow = typeof summary?.narrow === 'string' ? summary.narrow : '';

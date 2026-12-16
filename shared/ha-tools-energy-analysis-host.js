@@ -136,7 +136,13 @@ function createEnergyAnalysisHostV53({card}) {
     }
     if(mode==='legacy' && !root.querySelector('[data-analysis-upgrade-v53]')) {
       const hint=root.ownerDocument.createElement('p');hint.dataset.analysisUpgradeV53='';hint.setAttribute('role','status');
-      hint.textContent=text('Upgrade HA Tools Email for schema2 analysis. Showing compatible legacy measurements.','Zaktualizuj HA Tools Email, aby używać analizy schema2. Pokazano zgodne starsze pomiary.');root.prepend(hint);
+      // The analysis command is missing either because the integration is not installed or because it is an older version.
+      const installed=(card._hass?.config?.components||[]).includes('ha_tools_email');
+      hint.dataset.analysisBackend=installed?'outdated':'missing';
+      hint.textContent=installed
+        ?text('Update the HA Tools Email integration in HACS to see the full energy analysis. Showing the measurements this card can read on its own.','Zaktualizuj integrację HA Tools Email w HACS, aby zobaczyć pełną analizę energii. Pokazano pomiary, które karta odczytuje sama.')
+        :text('The HA Tools Email integration is not installed. It adds the full energy analysis (periods, areas and devices) and e-mail reports. To install it, download HA Tools Email in HACS, restart Home Assistant and add it under Settings → Devices & services → Add integration. Showing the measurements this card can read on its own.','Integracja HA Tools Email nie jest zainstalowana. Dodaje pełną analizę energii (okresy, obszary i urządzenia) oraz raporty e-mail. Aby ją zainstalować, pobierz HA Tools Email w HACS, uruchom ponownie Home Assistant i dodaj ją w Ustawienia → Urządzenia oraz usługi → Dodaj integrację. Pokazano pomiary, które karta odczytuje sama.');
+      root.prepend(hint);
     }
     paint();if(!started && mode!=='legacy')void read();
   }

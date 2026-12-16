@@ -6,6 +6,16 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const golden=require('./fixtures/no-variant-render-4.1.0.json');
 const {renderNoVariant}=require('./helpers/no-variant-render.cjs');
+// 4.1.2 kit fixes that change only styles of the 4.1.0 render, each named; nothing else may differ.
+const FIXES=[
+ // D5: at 520 px or less the date arrows and the date stay in one row.
+ ['.build1 .nav{flex-wrap:wrap}','.build1 .nav{flex-wrap:nowrap;flex:1 1 100%}.build1 .nav>button{flex:0 0 auto}.build1 .nav b{flex:1 1 auto;text-align:center;overflow-wrap:break-word}'],
+ // D4: the dashboard footer has the card's horizontal padding.
+ ['[data-energy-dashboard-footer]{margin-block-start:12px;padding:8px 0;','[data-energy-dashboard-footer]{margin-block-start:12px;padding:8px 16px 16px;'],
+ // D4: report buttons use the tool's button style instead of the native one.
+ ['[data-build1-reports-host] fieldset{min-width:0;margin:12px 0}</style>','[data-build1-reports-host] fieldset{min-width:0;margin:12px 0}[data-build1-reports-host] button{color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;margin:4px 8px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-reports-host] button:disabled{opacity:.5;cursor:not-allowed}[data-build1-reports-host] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}</style>'],
+];
+const fixed=html=>FIXES.reduce((text,[from,to])=>text.split(from).join(to),html);
 
 test('cards without variant render byte for byte as 4.1.0 (DOM, grid and card size)',async()=>{
  const now=await renderNoVariant(path.join(__dirname,'../ha-energy-optimizer.js'));
@@ -13,6 +23,8 @@ test('cards without variant render byte for byte as 4.1.0 (DOM, grid and card si
  for(const [i,expected] of golden.entries()){
   assert.deepEqual(now[i].grid,expected.grid,expected.name);
   assert.equal(now[i].size,expected.size,expected.name);
-  assert.equal(now[i].html,expected.html,expected.name);
+  assert.equal(now[i].html,fixed(expected.html),expected.name);
  }
+ // Every fix is used: the golden still holds each 4.1.0 original.
+ for(const [from] of FIXES)assert.ok(golden.some(row=>row.html.includes(from)),from);
 });

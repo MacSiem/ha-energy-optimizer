@@ -43,10 +43,10 @@ for(const name of ['ha-energy-optimizer','ha-energy-insights'])for(const languag
  test(`${name} compact ${language}/${clock}: short axis preserves complete accessible dates and all chart legends`,async()=>{
   const f=mount(name,language,clock,true);try{
    await tick();const root=f.card.shadowRoot;
-   assert.equal(root.querySelector('[data-energy-primary]').textContent,language==='pl'?'Brak danych':'Unknown');
-   assert.equal(root.querySelector('[data-energy-cost]').textContent,language==='pl'?'Brak danych':'Unknown');
+   assert.equal(root.querySelector('[data-energy-primary]').textContent,language==='pl'?'Brak danych':'No data');
+   assert.equal(root.querySelector('[data-energy-cost]').textContent,language==='pl'?'Brak danych':'No data');
    assert.match(root.querySelector('[data-energy-primary-label]').textContent,/QA80 tariff/);
-   assert.match(root.querySelector('[data-energy-comparison]').textContent,/Unknown|Brak danych/);
+   assert.match(root.querySelector('[data-energy-comparison]').textContent,/No data|Brak danych/);
    const ticks=[...root.querySelector('[data-energy-zone-axis]').children];
    assert.ok(ticks.length>0&&ticks.length<=3);
    assert.ok(ticks.every(node=>!/[AP]M/i.test(node.textContent)));

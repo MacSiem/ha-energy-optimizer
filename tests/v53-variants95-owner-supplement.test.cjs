@@ -48,7 +48,7 @@ for(const name of names){
    await f.mount();const root=f.card.shadowRoot;assert.equal(typeof f.card._getTariffHostV3().summary,'function');
    assert.deepEqual(f.calls,[{type:'ha_tools_email/energy_analysis',period:'day',comparison:'previous'}]);
    assert.match(root.querySelector('[data-energy-primary]').textContent,/250[,.]0 kWh/);assert.match(root.querySelector('[data-energy-cost]').textContent,/246[,.]00 EUR/);
-   assert.match(root.querySelector('[data-energy-comparison]').textContent,/Unknown|Brak danych/,'full historical day does not pretend to be same-hour comparison');
+   assert.match(root.querySelector('[data-energy-comparison]').textContent,/No data|Brak danych/,'full historical day does not pretend to be same-hour comparison');
    const bar=root.querySelector('[data-energy-zonebar]');assert.ok(bar);assert.equal(root.querySelectorAll('[data-energy-zonebar]').length,1);assert.equal(bar.querySelectorAll('[data-energy-zone]').length,24);
    assert.ok(bar.querySelector('[data-energy-zone="cheap"]'));assert.ok(bar.querySelector('[data-energy-zone="expensive"]'));assert.match(bar.getAttribute('aria-label'),/Cheap|Tania/);
    const button=root.querySelector('[data-energy-open]');button.focus();const count=f.calls.length;f.card._render();assert.equal(root.activeElement,button);assert.equal(f.calls.length,count);f.quiet();
@@ -57,7 +57,7 @@ for(const name of names){
  test(`${name} generated consumer: confirmed current partial and yesterday same local cutoff display server delta, future remains neutral`,async()=>{
   const d=elapsed(),original=JSON.stringify(d),f=setup(name,{reply:()=>d});try{
    await f.mount();const root=f.card.shadowRoot;assert.equal(root.querySelector('[data-energy-primary]').textContent,'104.0 kWh');assert.match(root.querySelector('[data-energy-comparison]').textContent,/\+25% vs yesterday through 12:00/);
-   const bar=root.querySelector('[data-energy-zonebar]');assert.equal(bar.children.length,12);assert.match(bar.getAttribute('aria-label'),/Remaining time: Unknown/);assert.equal(bar.children[0].style.left,'0%');
+   const bar=root.querySelector('[data-energy-zonebar]');assert.equal(bar.children.length,12);assert.match(bar.getAttribute('aria-label'),/Remaining time: no data/);assert.equal(bar.children[0].style.left,'0%');
    assert.equal(JSON.stringify(d),original,'presentation does not mutate period, amounts, proofs or bins');f.quiet();
   }finally{f.close();}
  });
@@ -70,7 +70,7 @@ for(const name of names){
   if(defect==='unreconciled')d.comparisons.previous.chart.reconciles_comparison_energy=false;
   if(defect==='wrong-baseline-date'){b.start='2026-10-08T22:00:00+00:00';b.local_start='2026-10-09T00:00:00+02:00';b.end='2026-10-08T10:00:00+00:00';b.local_end='2026-10-08T12:00:00+02:00';}
   if(defect==='unknown-percent')d.comparisons.previous.percent=null;
-  const f=setup(name,{reply:()=>d});try{await f.mount();assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/Unknown/);assert.doesNotMatch(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/25%/);f.quiet();}finally{f.close();}
+  const f=setup(name,{reply:()=>d});try{await f.mount();assert.match(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/No data/);assert.doesNotMatch(f.card.shadowRoot.querySelector('[data-energy-comparison]').textContent,/25%/);f.quiet();}finally{f.close();}
  });
  for(const defect of ['no-proof','no-classification','duplicate-version','mixed-zones','unreconciled','partial-bin','overlap'])test(`${name} generated consumer: ${defect} yields neutral zone geometry, never inferred tariffs`,async()=>{
   const d=clone(producer);
@@ -90,15 +90,15 @@ for(const name of names){
   const first=deferred(),f=setup(name,{reply:()=>first.promise,manualAck:true});try{
    await f.mount();assert.equal(f.calls.length,0);f.ack();await tick();assert.equal(f.calls.length,1);
    f.reply=()=>elapsed();f.update({...f.hass,user:{id:'other',is_active:true,is_admin:true}});await tick();f.ack();await tick();assert.equal(f.calls.length,1);
-   assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);
+   assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/No data/);
    const stale=clone(producer);stale.totals.kwh='987654';first.resolve(stale);await tick();assert.equal(f.maxRaw,1);assert.equal(f.calls.length,2);assert.equal(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,'104.0 kWh');
-   f.reply=()=>Promise.reject({code:'unauthorized'});f.signal();await tick();assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);assert.equal(f.card.shadowRoot.querySelector('[data-energy-zonebar]').children.length,0);
+   f.reply=()=>Promise.reject({code:'unauthorized'});f.signal();await tick();assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/No data/);assert.equal(f.card.shadowRoot.querySelector('[data-energy-zonebar]').children.length,0);
    const row=f.subscriptions.at(-1);f.card.remove();assert.equal(row.active,false);f.quiet();
   }finally{f.close();}
  });
 }
 test('generated Email simple view uses no lexical engine, private data or tariff zone bar',async()=>{
- const f=setup('ha-energy-email');try{await f.mount();assert.deepEqual(f.calls,[{type:'ha_tools_email/get_report_status',purpose:'energy_report'}]);assert.equal(f.subscriptions.length,1);assert.equal(f.card.shadowRoot.querySelector('[data-energy-zonebar]'),null);assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/Unknown/);f.quiet();}finally{f.close();}
+ const f=setup('ha-energy-email');try{await f.mount();assert.deepEqual(f.calls,[{type:'ha_tools_email/get_report_status',purpose:'energy_report'}]);assert.equal(f.subscriptions.length,1);assert.equal(f.card.shadowRoot.querySelector('[data-energy-zonebar]'),null);assert.match(f.card.shadowRoot.querySelector('[data-energy-primary]').textContent,/No data/);f.quiet();}finally{f.close();}
 });
 
 for(const language of ['en','pl'])test(`generated compact preserves the explicit 6.5% comparison exception (${language})`,async()=>{
@@ -120,5 +120,5 @@ for(const name of names) test(`${name} compact day chart uses measured heights a
  first.zone_breakdown.zones[0].kwh=first.zone_breakdown.zones[0].recorded_kwh='0';
  const z=setup(name,{reply:()=>zero});try{await z.mount();assert.equal(z.card.shadowRoot.querySelector('[data-energy-zonebar]').children[0].style.height,'0%');z.quiet();}finally{z.close();}
  const partial=clone(producer);partial.chart.bins[0].complete=false;
- const u=setup(name,{reply:()=>partial});try{await u.mount();const segment=u.card.shadowRoot.querySelector('[data-energy-zonebar]').children[0];assert.equal(segment.dataset.energyMeasurement,'unknown');assert.equal(segment.style.height,'');assert.match(segment.title,/Unknown/);u.quiet();}finally{u.close();}
+ const u=setup(name,{reply:()=>partial});try{await u.mount();const segment=u.card.shadowRoot.querySelector('[data-energy-zonebar]').children[0];assert.equal(segment.dataset.energyMeasurement,'unknown');assert.equal(segment.style.height,'');assert.match(segment.title,/No data/);u.quiet();}finally{u.close();}
 });
