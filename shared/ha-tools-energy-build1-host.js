@@ -107,7 +107,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -170,7 +170,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(action==='tariff-history'){b.hidden=grants?.energy_tariff?.visible!==true||grants?.energy_tariff?.read!==true;b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;}
         // Configuring Energy is an administrator page.
         if(action==='configure-energy')b.hidden=card._hass?.user?.is_admin!==true;
-        if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
+        if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};

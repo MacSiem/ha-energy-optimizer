@@ -181,9 +181,11 @@ const ENERGY_HOUR = 3600000;
 // Home Assistant answers energy/get_prefs with not_found until Energy is set up
 // (unknown_command when the energy integration is not loaded at all).
 const ENERGY_NOT_CONFIGURED = 'energy_not_configured';
-const energyNotConfiguredText = pl => pl
-  ? 'Energia nie jest skonfigurowana. Skonfiguruj ją w Ustawienia → Panele → Energia i dodaj zużycie z sieci.'
-  : 'Energy is not configured. Set it up in Settings → Dashboards → Energy and add your grid consumption.';
+// Only an administrator can set up Energy; a household member is pointed at the administrator.
+const energyNotConfiguredText = (pl, admin = true) => admin
+  ? (pl ? 'Energia nie jest skonfigurowana. Skonfiguruj ją w Ustawienia → Panele → Energia i dodaj zużycie z sieci.'
+    : 'Energy is not configured. Set it up in Settings → Dashboards → Energy and add your grid consumption.')
+  : (pl ? 'Energia nie jest skonfigurowana. Poproś administratora o konfigurację Energii.' : 'Energy is not configured. Ask your administrator to set up Energy.');
 async function readEnergyPrefs(hass) {
   try { return await hass.callWS({ type: 'energy/get_prefs' }); }
   catch (err) {
@@ -679,7 +681,7 @@ class HaEnergyOptimizer extends HTMLElement {
   }
   _getTariffHostV3() {
     if (this._tariffHostController) return this._tariffHostController;
-    // HA_TARIFF_V3_START sha256=424783048a6bd68340f7a35070516f73dc0e879b74e88a684e7a704867c59cc9
+    // HA_TARIFF_V3_START sha256=ce9cbd320c5ef47356c126ed7db057ef2a4cb71f1f05fa76e007bed36e79c7c7
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -1149,7 +1151,7 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
     reservation = owner; return owner;
   };
   // HA Tools Email builds a yearly report in about 64 s and serializes report reads,
-  // so a day/week/month model read can wait behind one yearly scan.
+  // so a reserved day/week/month model or report preview can wait behind one yearly scan.
   const annualReportTimeoutMs = 240000, periodModelTimeoutMs = 120000;
   const call = (token, payload, admin = false, owner = null) => {
     if (!current(token, admin)) return Promise.reject({ code: 'authority_changed' });
@@ -1164,7 +1166,9 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
         payload.representation === undefined && typeof payload.language === 'string' &&
         typeof payload.date_language === 'string' && typeof payload.timezone === 'string' && ['12','24'].includes(payload.hour_cycle));
     const periodModelRead = !yearlyRead && !!owner && owner === reservation && !admin && payload?.type === 'ha_tools_email/energy_report' &&
-      ['day','week','month'].includes(payload.period) && payload.representation === 'model';
+      ['day','week','month'].includes(payload.period) && (payload.representation === 'model' ||
+        payload.representation === undefined && typeof payload.language === 'string' &&
+        typeof payload.date_language === 'string' && typeof payload.timezone === 'string' && ['12','24'].includes(payload.hour_cycle));
     const timer = setTimeout(() => { finished = true; rejectPublic({ code: 'timeout' }); },
       yearlyRead ? annualReportTimeoutMs : periodModelRead ? Math.max(timeoutMs, periodModelTimeoutMs) : timeoutMs);
     let request;
@@ -2485,6 +2489,10 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     if (!same(card._sharedTariffAssociation, token) || card._sharedTariffReadStatus !== 'success') return { profile: null, reason: 'tariff_unconfirmed' };
     return { profile: clone(card._sharedTariffProfile), revision: confirmedRevision, provenance: 'shared_backend', updated_at: confirmedUpdatedAt };
   };
+  // Without HA Tools Email a household member can neither read a shared tariff nor save one,
+  // so the settings disclosure is left out instead of offering an editor they cannot use.
+  const householdWithoutTariff = () => card._hass?.user?.is_admin !== true && !Object.hasOwn(card._config || {}, 'tariff_profile')
+    && Array.isArray(card._hass?.config?.components) && !card._hass.config.components.includes('ha_tools_email');
   const markup = () => {
     const active = card.shadowRoot?.activeElement;
     focusKey = active?.closest('[data-tariff-details]') ? {
@@ -2506,9 +2514,9 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     [data-tariff-details]>summary:focus-visible{outline:3px solid var(--primary-color,#395fd1);outline-offset:2px}
     </style>${card._sharedTariffReadStatus === 'unconfirmed' ? `<p role="status">${text('Shared tariff could not be confirmed. Reload explicitly to confirm prices. No tariff cost is guessed.', 'Nie udało się potwierdzić wspólnej taryfy. Wczytaj ponownie, aby potwierdzić ceny. Koszt taryfy nie jest zgadywany.')}</p>` : ''}
     ${card._energyPriceStatusV5 === 'backend_request_limit' ? `<p role="status">${text('This history exceeds the pricing limit. Choose a shorter period or simplify the tariff, then reload the tariff.', 'Ta historia przekracza limit wyceny. Wybierz krótszy okres lub uprość taryfę i wczytaj ją ponownie.')}</p>` : card._energyPriceStatusV5 === 'backend_unavailable' ? `<p role="status">${text('Energy pricing is unavailable. Check HA Tools Email and reload the tariff; unknown cost is not zero.', 'Wycena energii jest niedostępna. Sprawdź HA Tools Email i wczytaj taryfę ponownie; nieznany koszt nie oznacza zera.')}</p>` : ''}
-    <details data-tariff-details${card._tariffSettingsOpen ? ' open' : ''}><summary>${text('Tariff settings', 'Ustawienia taryfy')}</summary>
+    ${householdWithoutTariff() ? '' : `<details data-tariff-details${card._tariffSettingsOpen ? ' open' : ''}><summary>${text('Tariff settings', 'Ustawienia taryfy')}</summary>
     ${Object.hasOwn(card._config || {}, 'tariff_profile') ? `<p>${text('This card uses its own configured tariff. Shared settings apply to cards using the shared profile.', 'Ta karta używa własnej skonfigurowanej taryfy. Ustawienia współdzielone dotyczą kart korzystających ze wspólnego profilu.')}</p>` : ''}
-    <div data-tariff-mount></div><div data-tariff-wire-mount hidden></div></details>`;
+    <div data-tariff-mount></div><div data-tariff-wire-mount hidden></div></details>`}`;
   };
   const mount = root => {
     if (editorRoot !== root || !editor) {
@@ -3956,7 +3964,12 @@ function createEnergyAnalysisHostV53({card}) {
       // The analysis command is missing either because the integration is not installed or because it is an older version.
       const installed=(card._hass?.config?.components||[]).includes('ha_tools_email');
       hint.dataset.analysisBackend=installed?'outdated':'missing';
-      hint.textContent=installed
+      // A household member cannot install or update integrations; they are pointed at the administrator.
+      hint.textContent=card._hass?.user?.is_admin!==true
+        ?(installed
+          ?text('HA Tools Email needs an update for the full energy analysis. Ask your administrator to update HA Tools Email. Showing the measurements this card can read on its own.','HA Tools Email wymaga aktualizacji do pełnej analizy energii. Poproś administratora o aktualizację HA Tools Email. Pokazano pomiary, które karta odczytuje sama.')
+          :text('HA Tools Email is not set up. Ask your administrator to configure HA Tools Email for the full energy analysis and e-mail reports. Showing the measurements this card can read on its own.','HA Tools Email nie jest skonfigurowane. Poproś administratora o konfigurację HA Tools Email, aby zobaczyć pełną analizę energii i raporty e-mail. Pokazano pomiary, które karta odczytuje sama.'))
+        :installed
         ?text('Update the HA Tools Email integration in HACS to see the full energy analysis. Showing the measurements this card can read on its own.','Zaktualizuj integrację HA Tools Email w HACS, aby zobaczyć pełną analizę energii. Pokazano pomiary, które karta odczytuje sama.')
         :text('The HA Tools Email integration is not installed. It adds the full energy analysis (periods, areas and devices) and e-mail reports. To install it, download HA Tools Email in HACS, restart Home Assistant and add it under Settings → Devices & services → Add integration. Showing the measurements this card can read on its own.','Integracja HA Tools Email nie jest zainstalowana. Dodaje pełną analizę energii (okresy, obszary i urządzenia) oraz raporty e-mail. Aby ją zainstalować, pobierz HA Tools Email w HACS, uruchom ponownie Home Assistant i dodaj ją w Ustawienia → Urządzenia oraz usługi → Dodaj integrację. Pokazano pomiary, które karta odczytuje sama.');
       root.prepend(hint);
@@ -5101,7 +5114,7 @@ ${this._getTariffHostV3().ui().css}
       expected: selected?.length, unit: this._text('completed intervals', 'zakończonych przedziałów'),
       details: (this._energySensorIds || []).join(', ') + '. ' + this._text('Only completed Recorder intervals are shown. Repeated local hours keep distinct UTC offsets; future or skipped hours are not measured zero.', 'Pokazano tylko zakończone przedziały Recorder. Powtórzone godziny zachowują odrębne przesunięcia UTC; przyszła lub pominięta godzina nie oznacza zmierzonego zera.') }) : '';
 
-    if (!this._hasRealData) return `<div class="card-container"><h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>${periodMarkup}${this._powerMarkupV4()}<div class="empty-state" role="status">${this._statsLoading ? this._text("Loading Energy Dashboard statistics…", "Ładowanie statystyk panelu Energia…") : this._energyError?.code === ENERGY_NOT_CONFIGURED ? this._text(energyNotConfiguredText(false), energyNotConfiguredText(true)) : this._energyError?.message?.includes('Missing Energy Dashboard statistic series') ? this._text("No recent Recorder statistics for the configured grid import.", "Brak bieżących statystyk Recorder dla skonfigurowanego importu z sieci.") : this._energyError?.message?.includes('No Energy Dashboard grid import source') ? this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.") : this._energyError?.message?.includes('Incomplete Energy Dashboard hourly coverage') ? this._text("Some completed hours have no measurement. The period total is unavailable; measured hours remain in Patterns.", "Brakuje pomiarów dla części zakończonych godzin. Suma okresu jest niedostępna; zmierzone godziny są dostępne we Wzorcach.") : this._energyError ? this._text("Energy statistics could not be loaded.", "Nie udało się wczytać statystyk energii.") : this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.")} ${this._energyError?.code === ENERGY_NOT_CONFIGURED ? (this._hass?.user?.is_admin === true ? `<a href="/config/energy">${this._text("Set up Energy", "Skonfiguruj Energię")}</a>` : '') : `<a href="/energy">${this._text("Open Energy Dashboard", "Otwórz panel Energia")}</a>`}</div>${this._energyModel?.points ? `<div id="patterns">${this._patternsMarkup()}</div>` : ''}${this._tariffDetailsMarkup()}${this._hass?.user?.is_admin && this._config?.show_support !== false && !energySupportDismissed('ha-energy-optimizer') ? ENERGY_OPTIMIZER_DONATE_HTML : ''}</div>`;
+    if (!this._hasRealData) return `<div class="card-container"><h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>${periodMarkup}${this._powerMarkupV4()}<div class="empty-state" role="status">${this._statsLoading ? this._text("Loading Energy Dashboard statistics…", "Ładowanie statystyk panelu Energia…") : this._energyError?.code === ENERGY_NOT_CONFIGURED ? this._text(energyNotConfiguredText(false, this._hass?.user?.is_admin === true), energyNotConfiguredText(true, this._hass?.user?.is_admin === true)) : this._energyError?.message?.includes('Missing Energy Dashboard statistic series') ? this._text("No recent Recorder statistics for the configured grid import.", "Brak bieżących statystyk Recorder dla skonfigurowanego importu z sieci.") : this._energyError?.message?.includes('No Energy Dashboard grid import source') ? this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.") : this._energyError?.message?.includes('Incomplete Energy Dashboard hourly coverage') ? this._text("Some completed hours have no measurement. The period total is unavailable; measured hours remain in Patterns.", "Brakuje pomiarów dla części zakończonych godzin. Suma okresu jest niedostępna; zmierzone godziny są dostępne we Wzorcach.") : this._energyError ? this._text("Energy statistics could not be loaded.", "Nie udało się wczytać statystyk energii.") : this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.")} ${this._energyError?.code === ENERGY_NOT_CONFIGURED ? (this._hass?.user?.is_admin === true ? `<a href="/config/energy">${this._text("Set up Energy", "Skonfiguruj Energię")}</a>` : '') : `<a href="/energy">${this._text("Open Energy Dashboard", "Otwórz panel Energia")}</a>`}</div>${this._energyModel?.points ? `<div id="patterns">${this._patternsMarkup()}</div>` : ''}${this._tariffDetailsMarkup()}${this._hass?.user?.is_admin && this._config?.show_support !== false && !energySupportDismissed('ha-energy-optimizer') ? ENERGY_OPTIMIZER_DONATE_HTML : ''}</div>`;
     return `
       <div class="card-container">
         <h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>
@@ -6373,13 +6386,13 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false,timeouts=0;
-  let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false,timeouts=0,previewQueued=false;
+  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
+  function clear(status='idle',resetSupport=false){epoch++;pending=false;previewQueued=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -6460,30 +6473,38 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
       else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
+  // A clicked preview waits for the shared wire instead of being dropped.
+  function drain(){void pump();if(previewQueued&&!pending&&!raw&&!guard.occupied())void preview();}
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
     if(next.date!==undefined&&(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date))throw Error('invalid_energy_date');
     const s={period:next.period,mode:next.mode||'full',...(next.date?{date:next.date}:{})};
     const starting=!enabled;
-    if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
+    if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(drain));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
     // The newest selection shows loading while an older read still holds the wire.
     const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
-  async function preview(){
+  // queue:false is the automatic refresh after a server update; it never waits or reports.
+  async function preview({queue=true}={}){
     observe();const grant=view.capabilities?.energy_reports;
-    if(!available()||!ack||raw||guard.occupied()||grant?.visible!==true||grant?.read!==true)return false;
-    const e=epoch,token=guard.snapshot(),lane={preview:true};raw=lane;view.preview=null;emit();
+    if(!available()||grant?.visible!==true||grant?.read!==true){if(queue&&available()){previewQueued=false;view.previewStatus=view.capabilities?'denied':'error';emit();}return false;}
+    // A preview already in flight keeps its own loading state; a second click adds nothing.
+    if(raw?.preview)return false;
+    if(!ack||raw||guard.occupied()||pending){if(queue){previewQueued=true;view.preview=null;view.previewStatus='waiting';emit();}return false;}
+    previewQueued=false;
+    const e=epoch,token=guard.snapshot(),lane={preview:true};raw=lane;view.preview=null;view.previewStatus='loading';emit();
     const ui=format.forHass(card._hass),request={type:'ha_tools_email/energy_report',period:selection.period,...(selection.date?{anchor:selection.date}:{}),language:String(ui.language).startsWith('pl')?'pl':'en',date_language:String(ui.dateLanguage).startsWith('pl')?'pl':'en',timezone:ui.timeZone,hour_cycle:['h11','h12'].includes(ui.hourCycle)?'12':'24'};
     let reservation=null;
-    try{if(request.period==='year')reservation=guard.reserve?.(token) || null;
+    // Reserved so the guard gives the document the report deadline (it can queue behind a yearly scan).
+    try{reservation=guard.reserve?.(token) || null;
       const result=await guard.call(token,request,false,reservation);if(!current(e))return false;
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
-      view.preview={html:result.html};emit();return true;
-    }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
+      view.preview={html:result.html};view.previewStatus=null;emit();return true;
+    }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';view.previewStatus=error?.code==='timeout'?'timeout':'error';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
   function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}
@@ -6741,6 +6762,15 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
   const valid=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v));
   const unknown=()=>t('No data','Brak danych');
   // Same cadence names as the delivery history (reports actions); raw ids are never shown.
+  // A clicked preview always says what happens; errors offer a retry.
+  const previewNote=status=>{
+    const notes={loading:t('Loading preview…','Wczytywanie podglądu…'),waiting:t('The report is still loading. The preview starts right after it.','Trwa wczytywanie raportu. Podgląd zacznie się zaraz potem.'),
+      timeout:t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'),
+      error:t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
+    if(!notes[status])return `<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`;
+    const busy=['loading','waiting'].includes(status);
+    return `<p role="${busy?'status':'alert'}" data-preview-status="${status}"${busy?' aria-busy="true"':''}>${notes[status]}</p>${['timeout','error'].includes(status)?action('preview-load',t('Retry','Ponów'),'retry'):''}`;
+  };
   const cadenceText=c=>({daily:t('Daily','Dzienny'),weekly:t('Weekly','Tygodniowy'),monthly:t('Monthly','Miesięczny')}[c]||String(c||''));
   const formatted=(name,...args)=>{const value=format?.[name]?.(...args);return esc(value??unknown());};
   const energy=(v,period='day',role='table')=>formatted('reportEnergy',v,{role,period});
@@ -6885,7 +6915,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const schedules=list(o.schedules),deliveries=list(o.deliveries).slice(0,5),editable=o.canManageReports===true;
     const disabled=editable?'':'disabled',scheduleDisabled=(o.canManageSchedules??editable)?'':'disabled';
     const status={delivered:t('Delivered','Dostarczone'),failed:t('Failed','Błąd'),pending:t('Pending','Oczekuje'),accepted_by_notify:t('Accepted by HA','Przyjęte przez HA'),accepted_by_smtp:t('Accepted by SMTP','Przyjęte przez SMTP'),outcome_unknown:t('Outcome unknown','Wynik nieznany'),transport_outcome_unknown:t('Outcome unknown','Wynik nieznany'),partial_acceptance:t('Partly accepted','Częściowo przyjęte'),sent:t('Sent','Wysłano')};
-    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):`<p>${t('No schedules supplied.','Nie dostarczono harmonogramów.')}</p>`}</div><div class="hat-acts">${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:`<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):`<p>${t('No delivery history supplied.','Nie dostarczono historii wysyłek.')}</p>`}</div>`;
+    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):`<p>${t('No schedules supplied.','Nie dostarczono harmonogramów.')}</p>`}</div><div class="hat-acts">${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:previewNote(o.previewStatus)}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):`<p>${t('No delivery history supplied.','Nie dostarczono historii wysyłek.')}</p>`}</div>`;
   }
   function markup(model,options={}){
     const m=model&&typeof model==='object'?model:{},o=options,section=Object.hasOwn(sections,o.section)?o.section:'overview';
@@ -6928,7 +6958,7 @@ const BUILD1_STYLES_V53=`
 :host(.hat-dark) .build1,.build1.hat-dark{--hat-zone-cheap:#199e70;--hat-zone-exp:#3987e5;--hat-d1:#d95926;--hat-d2:#9085e9;--hat-d3:#d55181;--hat-d4:#c98500;--hat-unmeasured:#6b7280}
 .build1 *{box-sizing:border-box}.build1 button{font:inherit;color:inherit;border:1px solid var(--hat-border);background:var(--hat-chip);border-radius:999px;padding:6px 12px;min-height:44px;cursor:pointer;max-width:100%;white-space:normal;overflow-wrap:break-word;hyphens:manual}.build1 button:disabled{opacity:.6;cursor:default}.build1 button:focus-visible,.build1 summary:focus-visible{outline:2px solid var(--hat-primary);outline-offset:2px}.build1 button[aria-pressed=true]{background:var(--hat-card);font-weight:600}.build1 .ehd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.build1 .txt{flex:1 1 160px;min-width:0}.build1 .t{font-size:16px;font-weight:600;line-height:22px}.build1 .s,.build1 small,.build1 .info{font-size:12px;color:var(--hat-text-2)}.build1 small{display:block}.build1 .hat-ic{--mdc-icon-size:20px;color:var(--hat-zone-exp);background:color-mix(in srgb,var(--hat-zone-exp) 18%,transparent);border-radius:50%;padding:8px;width:36px;height:36px}.build1 .seg2{display:inline-flex;flex-wrap:wrap;background:var(--hat-chip);border-radius:24px;padding:2px}.build1 .seg2 button{font-size:12px;border:0;white-space:nowrap;flex:0 0 auto}.build1 .nav{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.build1 .nav b{min-width:0}.build1 .nav b{font-size:14px;font-weight:500}.build1 .tabs2{display:flex;gap:16px;border-bottom:1px solid var(--hat-border);margin:12px 0 16px;overflow-x:auto}.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2);flex:0 0 auto;max-width:none}.build1 .tabs2 button[aria-current=page]{color:var(--hat-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--hat-primary)}.build1 .kpi4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.build1 .k{border:1px solid var(--hat-border);border-radius:12px;padding:10px 12px;min-width:0}.build1 .k .l,.build1 .k .n{font-size:12px;color:var(--hat-text-2)}.build1 .k .v{font-size:24px;font-weight:600;line-height:30px;font-variant-numeric:tabular-nums}.build1 .sec2{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin:20px 0 8px}.build1 .sec2 b{font-size:16px;font-weight:600}.build1 .sec2>span{font-size:12px;color:var(--hat-text-2)}.build1 .cols24{display:flex;gap:2px;align-items:flex-end;height:120px;position:relative}.build1 .cols24 .c{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}.build1 .cols24 .partial-reading{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--hat-card) 4px 6px)}.build1 .cols24 .chart-stack{display:flex;flex-direction:column-reverse;justify-content:flex-start;width:100%;height:100%}.build1 .cols24 .c i{display:block;width:100%;border-radius:2px 2px 0 0}.build1 .cols24 .c em{position:absolute;left:0;right:0;height:2px;background:var(--hat-text);opacity:.7}.build1 .cols24 .now{position:absolute;top:0;bottom:0;border-left:2px dashed var(--hat-text-2)}.build1 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--hat-text-2)}.build1 .legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0;font-size:12px}.build1 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}.build1 summary{min-height:44px;padding:12px 0;cursor:pointer}.build1 .row3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .row3 .r{text-align:right;font-weight:600}.build1 .rk2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 40px 80px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .rk2.no-shares{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 80px}.build1 .rk2 .bar{height:10px;border-radius:999px;background:var(--hat-grid);overflow:hidden}.build1 .rk2 .bar i{display:block;height:100%;border-radius:999px}.build1 .rk2 .v,.build1 .rk2 .p,.build1 .rk2 .c{text-align:right;font-variant-numeric:tabular-nums}.build1 .rk2 .v{font-weight:600}.build1 .rk2 .p{font-size:12px;color:var(--hat-text-2)}.build1 .rk2 .nm{display:flex;align-items:center;gap:8px;min-width:0}.build1 .child{padding-left:28px;color:var(--hat-text-2)}.build1 .sw{width:10px;height:10px;border-radius:3px;flex:none}.build1 .hatch{background-image:repeating-linear-gradient(135deg,var(--hat-unmeasured) 0 2px,transparent 2px 6px)!important;background-color:transparent!important;box-shadow:inset 0 0 0 1px var(--hat-unmeasured)}.build1 .compbar{display:flex;gap:2px;height:14px;margin:4px 0 8px;overflow:hidden;border-radius:999px}.build1 .compbar i{display:block;height:100%;flex:none}.build1 .table-wrap{overflow-x:auto}.build1 .ct{width:100%;border-collapse:collapse;font-size:14px}.build1 .ct td,.build1 .ct th{padding:8px 4px;border-top:1px solid var(--hat-border);text-align:left;font-variant-numeric:tabular-nums}.build1 .ct td:last-child{text-align:right}.build1 caption{text-align:left;font-size:12px;color:var(--hat-text-2);padding:8px 0}.build1 .info{line-height:18px}.build1 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.build1 .two>div{min-width:0}.build1 .list .it{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--hat-border)}.build1 .list .it>*{min-width:0}.build1 .list .it>.status{white-space:nowrap;flex:0 0 auto}.build1 .hat-acts,.build1 .preview-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.build1 .prev{border:1px solid var(--hat-border);border-radius:12px;padding:12px}.build1 pre{white-space:pre-wrap;font:inherit;overflow-wrap:break-word}.build1 .notice{padding:12px;background:var(--hat-chip);border-left:3px solid var(--hat-primary)}.build1 .skeleton{min-height:420px;background:var(--hat-chip);padding:16px;border-radius:12px}
 @container(max-width:520px){.build1 .kpi4{grid-template-columns:repeat(2,minmax(0,1fr))}.build1 .two{grid-template-columns:1fr}.build1 .rk2{grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) 72px 70px;gap:6px}.build1 .rk2.no-shares{grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) 72px 70px}.build1 .rk2 .p{display:none}.build1 .ehd>.seg2{order:3}.build1 .k .v{font-size:20px}.build1 .nav{flex-wrap:nowrap;flex:1 1 100%}.build1 .nav>button{flex:0 0 auto}.build1 .nav b{flex:1 1 auto;text-align:center;overflow-wrap:break-word}.build1 .tabs2{gap:16px}.build1 .hat-acts>button,.build1 .preview-controls>button{flex:1 1 140px}}
-@container(max-width:400px){.build1 .tabs2{gap:12px}}
+@container(max-width:400px){.build1 .tabs2{gap:8px}}
 `;
 
 // Presentation-only copy: never alter the backend report or execute iframe script.
@@ -7038,7 +7068,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -7101,7 +7131,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(action==='tariff-history'){b.hidden=grants?.energy_tariff?.visible!==true||grants?.energy_tariff?.read!==true;b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;}
         // Configuring Energy is an administrator page.
         if(action==='configure-energy')b.hidden=card._hass?.user?.is_admin!==true;
-        if(action==='preview-load'){const blocked=s.busy||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
+        if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};

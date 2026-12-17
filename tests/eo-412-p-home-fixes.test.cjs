@@ -198,10 +198,142 @@ test('Reports actions host has the card side padding, so Refresh starts where th
   assert.match(read('shared/ha-tools-energy-build1-view.js'),/\.build1\{[^}]*padding:16px/);
   for(const file of ['src/optimizer.js','src/energy-insights.js','src/energy-email.js'])assert.match(read(file),/\[data-build1-reports-host\]\{padding:0 16px\}/);
 });
-test('section tabs keep their natural width and use a 12 px gap at 400 px or less',()=>{
+test('section tabs keep their natural width and use an 8 px gap at 400 px or less',()=>{
   const styles=createEnergyBuild1ViewV53({language:'en'}).styles();
   assert.match(styles,/\.build1 \.tabs2 button\{[^}]*flex:0 0 auto;max-width:none\}/);
-  const narrow=styles.indexOf('@container(max-width:400px){.build1 .tabs2{gap:12px}}'),wide=styles.indexOf('@container(max-width:520px){');
+  const narrow=styles.indexOf('@container(max-width:400px){.build1 .tabs2{gap:8px}}'),wide=styles.indexOf('@container(max-width:520px){');
   // The narrower rule must come after the 520 px block, which sets the 16 px gap again.
   assert.ok(wide>=0&&narrow>wide);assert.ok(styles.slice(wide,narrow).includes('.build1 .tabs2{gap:16px}'));
+});
+
+// Round 3, point 1: a Load preview click is never silent (kit fb29888, Email 2.5.0).
+function emailCard({admin=true,language='en'}={}){
+  const vc=new (require('jsdom').VirtualConsole)();
+  const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc}),w=dom.window;
+  w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
+  w.eval(read('ha-energy-optimizer.js'));
+  const caps={status:'ready',revision:1,energy_model_schema:'ha_tools.energy_report/1',capabilities:{energy_analysis:{visible:true,read:true},energy_tariff:{visible:true,read:true,execute:admin},energy_reports:{visible:true,read:true,execute:admin}}};
+  const holds=new Map(),calls=[];let previews=0;
+  const hold=type=>{let release;const p=new Promise(r=>release=r);holds.set(type,p);return release;};
+  const answer=q=>{
+    if(q.type.endsWith('feature_capabilities'))return clone(caps);
+    if(q.type.endsWith('/energy_report')&&q.representation==='model'){const m=golden();m.period.kind=q.period;return m;}
+    if(q.type.endsWith('/energy_report')){previews++;return {html:`<p>report ${previews}</p>`,context:{access_purpose:'report_read'},period:{kind:q.period},display:{timezone:q.timezone,language:q.language,date_language:q.date_language,hour_cycle:q.hour_cycle}};}
+    if(q.type.endsWith('get_report_status'))return {schema:1,purpose:'energy_report',schedule_state:'disabled'};
+    if(q.type.endsWith('list_delivery_targets'))return [{id:'persistent_notification',name:'HA',default:true}];
+    if(q.type.endsWith('get_attempt_history'))return {schema:1,attempts:[]};
+    if(q.type==='manifest/get')return {domain:'ha_tools_email',version:'2.5.0'};
+    if(q.type.endsWith('list_schedules'))return {schedules:[]};
+    if(q.type.endsWith('/get_tariff'))return {profile:{schema:0},revision:0};
+    if(q.type==='energy/get_prefs')return null;if(q.type==='energy/info')return {cost_sensors:{}};
+    throw {code:'unknown_command'};
+  };
+  const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
+  const hass={language,locale:{language,time_format:'24',time_zone:'server'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN'},user:{id:'fixture',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('write forbidden');},callApi:async()=>[],
+    callWS:async q=>{calls.push(q.type);const h=holds.get(q.type.split('/').pop());if(h){holds.delete(q.type.split('/').pop());await h;}return answer(q);}};
+  const card=w.document.createElement('ha-energy-email');card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
+  const root=()=>card.shadowRoot;
+  return {w,card,calls,hold,previews:()=>previews,root,
+    load:()=>root().querySelector('[data-energy-build1="preview-load"]'),
+    note:()=>root().querySelector('[data-energy-build1-preview]')?.textContent.trim(),
+    frame:()=>root().querySelector('[data-energy-build1-preview] iframe'),
+    close:()=>{card.remove();w.close();}};
+}
+test('Load preview while report status is still loading says so, disables itself and opens the preview afterwards',async()=>{
+  for(const [language,waiting] of [['en',/The report is still loading/],['pl',/Trwa wczytywanie raportu/]]){
+    const f=emailCard({language});
+    try{
+      const release=f.hold('get_attempt_history');// Reports keeps the shared wire busy
+      await tick();await tick();
+      f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();
+      f.load().click();await tick();
+      assert.match(f.note(),waiting);assert.equal(f.previews(),0);
+      assert.equal(f.load().disabled,true);assert.equal(f.load().getAttribute('aria-disabled'),'true');
+      release();await tick();await tick();await tick();
+      assert.equal(f.previews(),1);assert.ok(f.frame()?.srcdoc.includes('report 1'));assert.equal(f.load().disabled,false);
+    }finally{f.close();}
+  }
+});
+test('Load preview shows Loading preview from the click until the report arrives',async()=>{
+  const f=emailCard({language:'pl'});
+  try{
+    await tick();await tick();f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();await tick();await tick();
+    const release=f.hold('energy_report');
+    f.load().click();await tick();
+    assert.match(f.note(),/Wczytywanie podglądu…/);assert.equal(f.load().disabled,true);
+    release();await tick();
+    assert.ok(f.frame()?.srcdoc.includes('report 1'));
+  }finally{f.close();}
+});
+test('a failed or timed-out preview explains itself in Polish and English and offers Retry',async t=>{
+  for(const [language,code,pattern] of [['en','energy_report_unavailable',/Preview unavailable\. Check HA Tools Email and retry\./],['pl','energy_report_unavailable',/Podgląd niedostępny/],['en','timeout',/The preview took too long/],['pl','timeout',/Podgląd wczytywał się zbyt długo/]]){
+    const view=createEnergyBuild1ViewV53({language});
+    const dom=new JSDOM(view.markup(null,{section:'reports',reportAccess:true,schedules:[],deliveries:[],previewStatus:code==='timeout'?'timeout':'error'}));
+    try{const holder=dom.window.document.querySelector('[data-energy-build1-preview]');assert.match(holder.textContent,pattern);
+      const retry=holder.querySelector('[data-energy-build1="preview-load"]');assert.ok(retry);assert.equal(retry.textContent,language==='pl'?'Ponów':'Retry');
+      assert.equal(holder.querySelector('[data-preview-status]').getAttribute('role'),'alert');}finally{dom.window.close();}
+  }
+  // Model: error and timeout become previewStatus; Retry reads again and succeeds.
+  t.mock.timers.enable({apis:['setTimeout']});
+  const calls=[];let mode='fail';
+  const hass={user:{id:'A',is_active:true,is_admin:false},connected:true,connection:{connected:true,subscribeMessage:async()=>()=>{}},config:{time_zone:'Europe/Warsaw'},locale:{language:'en'},
+    callWS:q=>{calls.push(q);if(q.type.endsWith('feature_capabilities'))return Promise.resolve(clone(caps));
+      if(q.representation==='model'){const m=golden();m.period.kind=q.period;m.period.timezone='Europe/Warsaw';return Promise.resolve(m);}
+      if(mode==='fail')return Promise.reject({code:'energy_report_unavailable'});if(mode==='hang')return new Promise(()=>{});
+      return Promise.resolve({html:'<p>ok</p>',context:{access_purpose:'report_read'},period:{kind:q.period},display:{timezone:q.timezone,language:q.language,date_language:q.date_language,hour_cycle:q.hour_cycle}});}};
+  const card={isConnected:true,_hass:hass},guard=createTariffGuardV3({getHass:()=>card._hass,browser:null});
+  const client=createEnergyModelV53({card,guard,format:{forHass:()=>({language:'en',dateLanguage:'en',timeZone:'Europe/Warsaw',hourCycle:'h23'})}});
+  try{
+    client.update({period:'day',mode:'full'});await tick();
+    assert.equal(await client.preview(),false);assert.equal(client.state().previewStatus,'error');
+    mode='ok';assert.equal(await client.preview(),true);assert.equal(client.state().previewStatus,null);assert.equal(client.state().preview.html,'<p>ok</p>');
+    mode='hang';const pending=client.preview();await tick();assert.equal(client.state().previewStatus,'loading');
+    t.mock.timers.tick(15000);await tick();assert.equal(client.state().previewStatus,'loading','a day preview is not cut off after 15 s');
+    t.mock.timers.tick(105000);assert.equal(await pending,false);assert.equal(client.state().previewStatus,'timeout');
+  }finally{client.stop();guard.dispose();t.mock.timers.reset();}
+});
+
+// Round 3, point 2: a household member without HA Tools Email and without Energy is pointed at the administrator.
+function legacyCard(name,{admin=false,language='pl',components=['energy']}={}){
+  const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:new (require('jsdom').VirtualConsole)()}),w=dom.window;
+  w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
+  w.eval(read('ha-energy-optimizer.js'));
+  const connection={connected:true,subscribeMessage:async()=>{throw {code:'unknown_command'};},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
+  const hass={language,locale:{language,time_format:'24'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN',components},user:{id:'house',is_admin:admin,is_active:true},states:{},connected:true,connection,services:{},callService(){throw Error('write forbidden');},callApi:async()=>[],
+    callWS:async q=>{if(q.type==='energy/get_prefs')throw {code:'not_found'};if(q.type==='energy/info')return {cost_sensors:{}};if(q.type==='recorder/statistics_during_period')return {};throw {code:'unknown_command'};}};
+  const card=w.document.createElement(name);card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
+  return {card,text:()=>card.shadowRoot?.textContent.replace(/\s+/g,' ')||'',close:()=>{card.remove();w.close();}};
+}
+test('household first run without backend and Energy asks the administrator and offers no tariff settings',async()=>{
+  for(const name of ['ha-energy-optimizer','ha-energy-insights','ha-energy-email'])for(const [language,ask,energy] of [['pl',/Poproś administratora o konfigurację HA Tools Email/,/Poproś administratora o konfigurację Energii/],['en',/Ask your administrator to configure HA Tools Email/,/Ask your administrator to set up Energy/]]){
+    const f=legacyCard(name,{language});
+    try{
+      for(let i=0;i<6;i++){await tick();await new Promise(r=>setTimeout(r,5));}
+      const text=f.text();
+      assert.match(text,ask,`${name} ${language}: HA Tools Email`);assert.match(text,energy,`${name} ${language}: Energy`);
+      assert.doesNotMatch(text,/Ustawienia →|Settings →/,`${name} ${language}: no settings path`);
+      assert.equal(f.card.shadowRoot.querySelector('[data-tariff-details]'),null,`${name} ${language}: no tariff settings`);
+    }finally{f.close();}
+  }
+});
+test('administrator first run keeps the settings paths and the tariff settings',async()=>{
+  for(const name of ['ha-energy-optimizer','ha-energy-email']){
+    const f=legacyCard(name,{admin:true,language:'en'});
+    try{for(let i=0;i<6;i++){await tick();await new Promise(r=>setTimeout(r,5));}
+      assert.match(f.text(),/Settings → Devices & services → Add integration/);assert.match(f.text(),/Settings → Dashboards → Energy/);
+      assert.ok(f.card.shadowRoot.querySelector('[data-tariff-details]'));
+    }finally{f.close();}
+  }
+});
+test('a household member with HA Tools Email keeps the read-only tariff view',()=>{
+  const src=read('shared/ha-tools-tariff-host.js');
+  assert.match(src,/householdWithoutTariff = \(\) => card\._hass\?\.user\?\.is_admin !== true && !Object\.hasOwn\(card\._config \|\| \{\}, 'tariff_profile'\)\s*&& Array\.isArray\(card\._hass\?\.config\?\.components\) && !card\._hass\.config\.components\.includes\('ha_tools_email'\)/);
+  assert.match(read('shared/ha-tools-tariff-settings.js'),/Household access: read only\./);
+});
+// Round 3, point 3: the e-mail card tabs without the backend wrap instead of scrolling sideways.
+test('e-mail card legacy tabs wrap and never scroll sideways',()=>{
+  const src=read('src/energy-email.js');
+  assert.match(src,/\.card \.tabs\{display:flex;flex-wrap:wrap;overflow:visible;max-width:100%;padding-inline:0;row-gap:4px;mask-image:none;-webkit-mask-image:none\}/);
+  assert.match(src,/\.card \.tab-btn\{white-space:nowrap;overflow-wrap:normal;flex:0 1 auto;max-width:100%/);
+  assert.doesNotMatch(src,/\.card \.tabs\{[^}]*overflow-x:auto/);
 });

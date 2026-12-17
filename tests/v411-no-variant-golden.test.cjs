@@ -17,7 +17,7 @@ const FIXES=[
  // D4: the report actions under Reports have the card's horizontal padding.
  ['<style>[data-build1-reports-host] label{','<style>[data-build1-reports-host]{padding:0 16px}[data-build1-reports-host] label{'],
  // Section tabs keep their natural width; 12 px gap at 400 px or less (EN 360).
- ['.build1 .preview-controls>button{flex:1 1 140px}} </style>','.build1 .preview-controls>button{flex:1 1 140px}} @container(max-width:400px){.build1 .tabs2{gap:12px}} </style>'],
+ ['.build1 .preview-controls>button{flex:1 1 140px}} </style>','.build1 .preview-controls>button{flex:1 1 140px}} @container(max-width:400px){.build1 .tabs2{gap:8px}} </style>'],
  ['.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2)}','.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2);flex:0 0 auto;max-width:none}'],
 ];
 const fixed=html=>FIXES.reduce((text,[from,to])=>text.split(from).join(to),html);

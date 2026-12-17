@@ -3,13 +3,13 @@
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
   let enabled=false,identity=null,epoch=0,raw=null,pending=false,ack=false,selection={period:'day',mode:'full'};
-  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false,timeouts=0;
-  let view={status:'idle',model:null,current:null,preview:null,capabilities:null,supported:null,error:null};
+  let unsub=[],wire=null,authority=null,subscribing=null,refreshPreview=false,refreshing=false,timeouts=0,previewQueued=false;
+  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,capabilities:null,supported,error:null};emit();}
+  function clear(status='idle',resetSupport=false){epoch++;pending=false;previewQueued=false;const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -90,30 +90,38 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
       else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
-    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(current(e)&&refreshPreview){refreshPreview=false;void preview().then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
+    finally{if(raw===lane)raw=null;reservation?.release();emit();if(pending)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
+  // A clicked preview waits for the shared wire instead of being dropped.
+  function drain(){void pump();if(previewQueued&&!pending&&!raw&&!guard.occupied())void preview();}
   function update(next=selection){
     if(!['day','week','month','year'].includes(next.period)||!['full','so_far'].includes(next.mode||'full'))throw Error('invalid_energy_selection');
     if(next.date!==undefined&&(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date))throw Error('invalid_energy_date');
     const s={period:next.period,mode:next.mode||'full',...(next.date?{date:next.date}:{})};
     const starting=!enabled;
-    if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(()=>pump()));}
+    if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(drain));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
     // The newest selection shows loading while an older read still holds the wire.
     const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
-  async function preview(){
+  // queue:false is the automatic refresh after a server update; it never waits or reports.
+  async function preview({queue=true}={}){
     observe();const grant=view.capabilities?.energy_reports;
-    if(!available()||!ack||raw||guard.occupied()||grant?.visible!==true||grant?.read!==true)return false;
-    const e=epoch,token=guard.snapshot(),lane={preview:true};raw=lane;view.preview=null;emit();
+    if(!available()||grant?.visible!==true||grant?.read!==true){if(queue&&available()){previewQueued=false;view.previewStatus=view.capabilities?'denied':'error';emit();}return false;}
+    // A preview already in flight keeps its own loading state; a second click adds nothing.
+    if(raw?.preview)return false;
+    if(!ack||raw||guard.occupied()||pending){if(queue){previewQueued=true;view.preview=null;view.previewStatus='waiting';emit();}return false;}
+    previewQueued=false;
+    const e=epoch,token=guard.snapshot(),lane={preview:true};raw=lane;view.preview=null;view.previewStatus='loading';emit();
     const ui=format.forHass(card._hass),request={type:'ha_tools_email/energy_report',period:selection.period,...(selection.date?{anchor:selection.date}:{}),language:String(ui.language).startsWith('pl')?'pl':'en',date_language:String(ui.dateLanguage).startsWith('pl')?'pl':'en',timezone:ui.timeZone,hour_cycle:['h11','h12'].includes(ui.hourCycle)?'12':'24'};
     let reservation=null;
-    try{if(request.period==='year')reservation=guard.reserve?.(token) || null;
+    // Reserved so the guard gives the document the report deadline (it can queue behind a yearly scan).
+    try{reservation=guard.reserve?.(token) || null;
       const result=await guard.call(token,request,false,reservation);if(!current(e))return false;
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==selection.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
-      view.preview={html:result.html};emit();return true;
-    }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
+      view.preview={html:result.html};view.previewStatus=null;emit();return true;
+    }catch(error){if(current(e)){view.preview=null;view.error=error?.code||'preview_unavailable';view.previewStatus=error?.code==='timeout'?'timeout':'error';if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();if(pending)void pump();}
   }
   function state(){observe();return clone({...view,busy:!!raw,previewRefreshing:refreshing,selection});}

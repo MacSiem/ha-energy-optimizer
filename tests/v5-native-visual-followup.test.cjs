@@ -24,9 +24,10 @@ function palette(dark=false){
   '--energy-value-neutral':tokens['--_hat-text-2'],'--energy-value-purple':tokens['--_hat-d2'],
   '--energy-card':tokens['--_hat-card'],'--energy-kpi-tone':tokens['--_hat-chip'],'--energy-kpi-tone-alt':tokens['--_hat-chip']};
 }
-test('Email local specificity preserves one scroll row, fading edges, 44px tabs and the narrow picker',()=>{
+// 4.1.2: the tabs wrap into rows instead of one sideways-scrolling row (621 px in 310 px at 360).
+test('Email local specificity wraps the tabs without sideways scroll, keeps 44px tabs and the narrow picker',()=>{
  const tabs=email.match(/\.card \.tabs\{([^}]+)\}/)[1],buttons=email.match(/\.card \.tab-btn\{([^}]+)\}/)[1];
- assert.match(tabs,/flex-wrap:nowrap/);assert.match(tabs,/overflow-x:auto/);assert.match(tabs,/overflow-y:hidden/);assert.match(tabs,/mask-image:linear-gradient/);assert.match(buttons,/white-space:nowrap/);assert.match(buttons,/flex:0 0 auto/);assert.match(buttons,/min-height:44px/);
+ assert.match(tabs,/flex-wrap:wrap/);assert.match(tabs,/overflow:visible/);assert.doesNotMatch(tabs,/overflow-x:auto/);assert.match(tabs,/mask-image:none/);assert.match(buttons,/white-space:nowrap/);assert.match(buttons,/flex:0 1 auto/);assert.match(buttons,/min-height:44px/);
  assert.match(email,/@container energy-card \(max-width:279(?:\.99)?px\)\{\.card \.tabs\{display:none !important\}/);
  for(const id of ['overview','schedule','preview','send','config','history']) assert.match(email,new RegExp(`id="email-tab-${id}" data-tab="${id}"`));
 });

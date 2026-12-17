@@ -139,7 +139,12 @@ function createEnergyAnalysisHostV53({card}) {
       // The analysis command is missing either because the integration is not installed or because it is an older version.
       const installed=(card._hass?.config?.components||[]).includes('ha_tools_email');
       hint.dataset.analysisBackend=installed?'outdated':'missing';
-      hint.textContent=installed
+      // A household member cannot install or update integrations; they are pointed at the administrator.
+      hint.textContent=card._hass?.user?.is_admin!==true
+        ?(installed
+          ?text('HA Tools Email needs an update for the full energy analysis. Ask your administrator to update HA Tools Email. Showing the measurements this card can read on its own.','HA Tools Email wymaga aktualizacji do pełnej analizy energii. Poproś administratora o aktualizację HA Tools Email. Pokazano pomiary, które karta odczytuje sama.')
+          :text('HA Tools Email is not set up. Ask your administrator to configure HA Tools Email for the full energy analysis and e-mail reports. Showing the measurements this card can read on its own.','HA Tools Email nie jest skonfigurowane. Poproś administratora o konfigurację HA Tools Email, aby zobaczyć pełną analizę energii i raporty e-mail. Pokazano pomiary, które karta odczytuje sama.'))
+        :installed
         ?text('Update the HA Tools Email integration in HACS to see the full energy analysis. Showing the measurements this card can read on its own.','Zaktualizuj integrację HA Tools Email w HACS, aby zobaczyć pełną analizę energii. Pokazano pomiary, które karta odczytuje sama.')
         :text('The HA Tools Email integration is not installed. It adds the full energy analysis (periods, areas and devices) and e-mail reports. To install it, download HA Tools Email in HACS, restart Home Assistant and add it under Settings → Devices & services → Add integration. Showing the measurements this card can read on its own.','Integracja HA Tools Email nie jest zainstalowana. Dodaje pełną analizę energii (okresy, obszary i urządzenia) oraz raporty e-mail. Aby ją zainstalować, pobierz HA Tools Email w HACS, uruchom ponownie Home Assistant i dodaj ją w Ustawienia → Urządzenia oraz usługi → Dodaj integrację. Pokazano pomiary, które karta odczytuje sama.');
       root.prepend(hint);
