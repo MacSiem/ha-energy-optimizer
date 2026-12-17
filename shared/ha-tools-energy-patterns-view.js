@@ -41,11 +41,26 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
     return `<p>${esc(label(row))} · ${esc(row.complete?t('Measured interval','Zmierzony przedział'):t('Partial / missing','Niepełne / brak'))}</p><dl><dt>kWh</dt><dd>${esc(quantity(row.kwh))}</dd><dt>${esc(t('Energy cost','Koszt energii'))}</dt><dd>${esc(money(row.energy_cost,row))}</dd><dt>${esc(t('Variable fees','Opłaty zmienne'))}</dt><dd>${esc(money(row.variable_cost,row))}</dd><dt>${esc(t('Usage cost without household fixed fees','Koszt zużycia bez stałych opłat gospodarstwa'))}</dt><dd>${esc(money(row.usage_cost,row))}</dd><dt>${esc(t('Legacy combined usage cost','Dawny łączny koszt zużycia'))}</dt><dd>${esc(money(row.legacy_combined_cost,row))}</dd></dl>${known}${pricingNote(row)?`<p>${esc(pricingNote(row))}</p>`:''}<p>${esc(currency(row))} · ${esc(priceBasis(row))}</p>
       <details data-pattern-exact><summary>${esc(t('Full values and time details','Pełne wartości i szczegóły czasu'))}</summary><p>${esc(t('Interval ID','Identyfikator przedziału'))}: ${esc(row.id)}</p><p>UTC: ${esc(row.start)} — ${esc(row.end)}</p><p>${esc(t('Local interval and offsets','Przedział lokalny i przesunięcia'))}: ${esc(row.local_start)} — ${esc(row.local_end)}</p><p>${esc(row.timezone)} · ${esc(t('Repeated-hour occurrence','Wystąpienie powtórzonej godziny'))}: ${esc(ui.number(row.fold))}</p><p>${esc(t('Measured / expected seconds','Zmierzone / oczekiwane sekundy'))}: ${esc(ui.number(row.measured_seconds))} / ${esc(ui.number(row.expected_seconds))}</p>${row.crosses_local_date?`<p>${esc(t('This measurement crosses a local midnight and has not been split.','Ten pomiar przecina lokalną północ i nie został podzielony.'))}</p>`:''}${row.raw_costs?`<dl>${Object.entries(row.raw_costs).map(([key,value])=>`<dt>${esc(key==='energy_cost'?t('Unrounded source energy cost','Niezaokrąglony źródłowy koszt energii'):key==='variable_cost'?t('Unrounded source variable cost','Niezaokrąglony źródłowy koszt zmienny'):t('Unrounded source legacy cost','Niezaokrąglony źródłowy dawny koszt'))}</dt><dd>${esc(money(value,row))}</dd>`).join('')}</dl>`:''}</details>`;
   }
+  // HA Tools Email leaves a day's total empty when one source lacks readings; the recorded
+  // energy and known costs of that day are still drawn, marked as partial.
+  const partialValue=(row,state)=>!valid(row?.[state.metric])&&row?.complete!==true&&valid(state.metric==='kwh'?row?.recorded_kwh:row?.known_costs?.[state.metric]);
+  const plotted=(row,state)=>valid(row?.[state.metric])?row[state.metric]:partialValue(row,state)?(state.metric==='kwh'?row.recorded_kwh:row.known_costs[state.metric]):null;
+  const coverageNote=(dto,current,state)=>{
+    const c=dto?.coverage,measured=c?.measured_sources,expected=c?.expected_sources;
+    const sources=c?.complete===false&&Number.isInteger(measured)&&Number.isInteger(expected)&&expected>0&&measured<expected;
+    const any=current.some(row=>valid(plotted(row,state)));
+    if(!sources&&any)return '';
+    if(!sources&&!current.some(row=>row?.complete!==true))return '';
+    const head=sources?t(`Partial data: ${ui.number(measured)} of ${ui.number(expected)} sources.`,`Dane częściowe: ${ui.number(measured)} z ${ui.number(expected)} źródeł.`):t('Partial data.','Dane częściowe.');
+    const tail=any?t(' Intervals without every source are drawn hollow and show only the recorded part.',' Przedziały bez wszystkich źródeł są narysowane pustymi punktami i pokazują tylko zarejestrowaną część.')
+      :t(' No data: HA Tools Email gave no values for these intervals.',' Brak danych: HA Tools Email nie podał wartości dla tych przedziałów.');
+    return `<p role="status" data-pattern-coverage>${esc(head+tail)}</p>`;
+  };
   function plot(current,state){
     const monetary=state.metric!=='kwh';
     const units=new Set(current.filter(row=>valid(row[state.metric])).map(row=>JSON.stringify([row.currency,row.price_basis])));
     const mixed=monetary&&units.size>1;
-    const values=current.map(row=>mixed||monetary&&(!/^[A-Z]{3}$/.test(row.currency||'')||!['gross','net'].includes(row.price_basis))?null:row[state.metric]);
+    const values=current.map(row=>mixed||monetary&&(!/^[A-Z]{3}$/.test(row.currency||'')||!['gross','net'].includes(row.price_basis))?null:plotted(row,state));
     const numeric=values.filter(valid).map(Number),low=Math.min(0,...numeric),high=Math.max(0,...numeric),upper=high===low?low+1:high;
     const w=Math.max(180,Number.isFinite(width)?width:356),h=250,left=54,right=w-10,top=25,bottom=195;
     const x=i=>left+(i+.5)*(right-left)/Math.max(1,current.length),y=v=>bottom-(v-low)/(upper-low)*(bottom-top);
@@ -56,13 +71,13 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
       const row=current[index],identity=`data-pattern-id="${esc(row.id)}" data-pattern-value="${esc(value===null?'null':value)}"`;
       if(!valid(value)){flush();marks+=`<g ${identity}></g>`;return;}
       if(index&&row.from>current[index-1].to)flush();
-      const numericValue=Number(value),title=`${label(row)} · ${quantity(value,unit)}`,action=`data-analysis-action="pattern-point" data-analysis-value="${esc(row.id)}" role="button" tabindex="-1" aria-label="${esc(title)}"`;
+      const part=partialValue(row,state),numericValue=Number(value),title=`${label(row)} · ${quantity(value,unit)}${part?` · ${t('partial','częściowe')}`:''}`,action=`data-analysis-action="pattern-point" data-analysis-value="${esc(row.id)}" role="button" tabindex="-1" aria-label="${esc(title)}"`;
       if(state.type==='bar'){
         const zero=y(0),point=y(numericValue),size=(right-left)/Math.max(1,current.length)*.6;
-        marks+=`<rect ${identity} ${action} x="${x(index)-size/2}" y="${Math.min(zero,point)}" width="${Math.max(1,size)}" height="${Math.max(1,Math.abs(zero-point))}" fill="var(--primary-color,#287fd1)"><title>${esc(title)}</title></rect>`;
+        marks+=`<rect ${identity} ${action} x="${x(index)-size/2}" y="${Math.min(zero,point)}" width="${Math.max(1,size)}" height="${Math.max(1,Math.abs(zero-point))}" fill="var(--primary-color,#287fd1)"${part?' fill-opacity=".45" data-pattern-partial':''}><title>${esc(title)}</title></rect>`;
       }else{
         path+=`${path?' L':'M'}${x(index)},${y(numericValue)}`;
-        marks+=`<circle ${identity} ${action} cx="${x(index)}" cy="${y(numericValue)}" r="${row.id===state.selected?5:3}" fill="var(--primary-color,#287fd1)"><title>${esc(title)}</title></circle>`;
+        marks+=`<circle ${identity} ${action} cx="${x(index)}" cy="${y(numericValue)}" r="${row.id===state.selected?5:3}" ${part?'fill="var(--card-background-color,#fff)" stroke="var(--primary-color,#287fd1)" stroke-width="2" data-pattern-partial':'fill="var(--primary-color,#287fd1)"'}><title>${esc(title)}</title></circle>`;
       }
     });flush();
     const ticks=[low,(low+upper)/2,upper];
@@ -91,7 +106,7 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
       ${select('metric',t('Measure','Miara'),[['kwh',t('Consumption · kWh','Zużycie · kWh')],['energy_cost',t('Energy cost','Koszt energii')],['variable_cost',t('Variable fees','Opłaty zmienne')]],state.metric)}
       ${select('type',t('Chart type','Typ wykresu'),[['line',t('Line','Linia')],['bar',t('Bars','Słupki')]],state.type)}</div>
       <div class="patterns-switch" role="group" aria-label="${esc(t('Presentation','Prezentacja'))}">${button('chart',t('Chart','Wykres'),'view','chart',false,state.view==='chart')}${button('data',t('Data','Dane'),'view','data',false,state.view==='data')}</div>
-      ${state.view==='data'?dataTable(current,state):`<div data-pattern-plot>${plot(current,state)}</div>`}
+      ${coverageNote(dto,current,state)}${state.view==='data'?dataTable(current,state):`<div data-pattern-plot>${plot(current,state)}</div>`}
       <div class="patterns-controls patterns-point-controls">${button('previous',t('Previous row','Poprzedni wiersz'),'step','previous',index<=0)}${select('point',t('Point details (arrows, Home / End)','Szczegóły punktu (strzałki, Home / End)'),current.map(row=>[row.id,label(row)]),state.selected,current.length===0)}${button('next',t('Next row','Następny wiersz'),'step','next',index<0||index>=current.length-1)}</div>
       <div data-pattern-detail role="status" aria-live="polite">${detail(selected,dto,state)}</div>
       <details data-pattern-weekdays${state.weekdaysOpen?' open':''}><summary data-pattern-control="weekdays" data-analysis-action="pattern-weekdays">${esc(t('Weekday averages · complete days only','Średnie według dnia tygodnia · tylko pełne dni'))}</summary><ul>${weekdays}</ul></details>

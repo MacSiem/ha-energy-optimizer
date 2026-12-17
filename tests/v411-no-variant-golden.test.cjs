@@ -17,7 +17,7 @@ const FIXES=[
  // D4: the report actions under Reports have the card's horizontal padding.
  ['<style>[data-build1-reports-host] label{','<style>[data-build1-reports-host]{padding:0 16px}[data-build1-reports-host] label{'],
  // Section tabs keep their natural width; 12 px gap at 400 px or less (EN 360).
- ['.build1 .preview-controls>button{flex:1 1 140px}} </style>','.build1 .preview-controls>button{flex:1 1 140px}} @container(max-width:400px){.build1 .tabs2{gap:8px}} </style>'],
+ ['.build1 .preview-controls>button{flex:1 1 140px}} </style>','.build1 .preview-controls>button{flex:1 1 140px}} @container(max-width:400px){.build1 .tabs2{gap:8px}} [data-build1-extra]{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px}[data-build1-extra]:empty{display:none}[data-build1-extra]>p{flex:1 1 100%;margin:8px 0 0}[data-build1-extra] button{font:inherit;color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;min-height:44px;font-size:14px;max-width:100%;margin:4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-extra] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px} </style>'],
  ['.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2)}','.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2);flex:0 0 auto;max-width:none}'],
 ];
 const fixed=html=>FIXES.reduce((text,[from,to])=>text.split(from).join(to),html);

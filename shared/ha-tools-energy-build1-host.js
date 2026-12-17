@@ -63,6 +63,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     return card._build1ReportsV53 ||= createReports({card,format,isModelBusy:()=>client(card).state().busy,guard:card._getTariffHostV3().guard,getCapabilities:()=>client(card).state().capabilities,isActive:()=>active(card)&&card._build1SectionV53==='reports',onChange:()=>{if(!painting.has(card))paint(card);}});
   }
   function options(card){return card._build1ConfigV53||card._config||{};}
+  // Disabled state a report action had in its markup, before a busy wire disabled it in place.
+  const markupDisabled=new WeakMap();
   function paint(card){
     if(!full(card)||!card.shadowRoot||painting.has(card))return;
     painting.add(card);
@@ -107,7 +109,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true&&!reportState?.busy,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true&&!reportState?.busy,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -133,14 +135,24 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(section==='costs'&&sectionAllowed){
         if(!tariffArea.firstChild){tariffArea.innerHTML=card._getTariffHostV3().markup();card._getTariffHostV3().bind();}
       }
-      if(s.preview?.html&&s.capabilities?.energy_reports?.read===true&&s.capabilities?.energy_reports?.visible===true){
+      // 4.1.2: an open preview stays on screen while it is refreshed (the shown grant keeps it
+      // during the grant re-check; a revoked grant or another account removes it).
+      if(s.preview?.html&&grants?.energy_reports?.read===true&&grants?.energy_reports?.visible===true){
         const holder=panel.querySelector('[data-energy-build1-preview]');if(holder){
           holder.style.marginTop='';
-          let frame=holder.querySelector('iframe');if(!frame){holder.replaceChildren();frame=doc.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');holder.append(frame);}
+          for(const node of [...holder.children])if(node.tagName!=='IFRAME'&&!node.hasAttribute('data-preview-updating'))node.remove();
+          let frame=holder.querySelector('iframe');if(!frame){frame=doc.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');holder.append(frame);memory.previewKey=null;}
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
-          const srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);if(frame.srcdoc!==srcdoc)frame.srcdoc=srcdoc;
+          // The document is built and assigned once per preview and theme, not on every paint.
+          const previewKey=`${s.preview.id}|${card._build1ThemeV53||'light'}`;
+          if(memory.previewKey!==previewKey){frame.srcdoc=energyBuild1PreviewDocumentV53(s.preview.html,card._build1ThemeV53||'light',doc);memory.previewKey=previewKey;}
+          const updating=refreshingReport||['loading','waiting'].includes(s.previewStatus);
+          let marker=holder.querySelector('[data-preview-updating]');
+          if(updating&&!marker){marker=doc.createElement('p');marker.setAttribute('data-preview-updating','');marker.setAttribute('role','status');marker.style.cssText='margin:0 0 8px;font-size:12px;opacity:.75';holder.prepend(marker);}
+          if(marker){if(updating)marker.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');else marker.remove();}
         }
       }else {
+        memory.previewKey=null;
         const holder=panel.querySelector('[data-energy-build1-preview]');
         if(holder&&refreshingReport){
           let placeholder=holder.querySelector('[data-preview-refreshing]');
@@ -151,7 +163,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           // space above the preview as well as the preview's own dimensions.
           holder.style.marginTop='0px';
           if(Number.isFinite(memory.previewTop)){const top=holder.getBoundingClientRect().top-panel.getBoundingClientRect().top;holder.style.marginTop=`${Math.max(0,memory.previewTop-top)}px`;}
-        }else holder?.querySelector('iframe')?.remove();
+        }else{holder?.querySelector('iframe')?.remove();holder?.querySelector('[data-preview-updating]')?.remove();}
       }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       // 4.1.2: a window opened by the compact Send now opens the send form once Reports
@@ -170,6 +182,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(action==='tariff-history'){b.hidden=grants?.energy_tariff?.visible!==true||grants?.energy_tariff?.read!==true;b.disabled=s.capabilities?.energy_tariff?.visible!==true||s.capabilities?.energy_tariff?.read!==true;}
         // Configuring Energy is an administrator page.
         if(action==='configure-energy')b.hidden=card._hass?.user?.is_admin!==true;
+        // 4.1.2 (EO-P7): a busy wire disables report actions in place; rebuilding the markup
+        // for it would also rebuild the open preview frame (211 KB for a year) on every read.
+        if(['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry'].includes(action)){if(!markupDisabled.has(b))markupDisabled.set(b,b.disabled);b.disabled=markupDisabled.get(b)||reportState?.busy===true;}
         if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
         if(['previous','next'].includes(action))b.disabled=!s.model;
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));

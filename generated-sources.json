@@ -4,15 +4,15 @@
   "sources": [
     {
       "path": "src/optimizer.js",
-      "sha256": "ffcf44f9439e63da51ebc77e98f537741cb17da4db8c06932f592d34e8c02bff"
+      "sha256": "63fb028edf7e8a47aeeb685a87d86723e683d914f117863748c89a6c9761690b"
     },
     {
       "path": "src/energy-insights.js",
-      "sha256": "5703b2042e8eb460c965ac457ee02b3e6df5458fc131f4ee364a9de10eb43472"
+      "sha256": "5583287d20e4aa01d6116ea82c10382c3b89313297c3d0ca183d3fab511efece"
     },
     {
       "path": "src/energy-email.js",
-      "sha256": "d857c717865bb3630eb858190156c6eedcf00b629cc172c3f434b74a0b920873"
+      "sha256": "3f1d693c5ab32f95d4051d0cbf59630e7dc32bc62dee8c302418e768b42c75cd"
     },
     {
       "path": "src/chart-vendor.js",
@@ -20,7 +20,7 @@
     }
   ],
   "sharedTariff": {
-    "sha256": "ce9cbd320c5ef47356c126ed7db057ef2a4cb71f1f05fa76e007bed36e79c7c7",
+    "sha256": "6525d4e35f28ced91eb6e758b77fc78d8c0fb667eac83b8e9dc3281f93f91893",
     "modules": [
       {
         "path": "shared/ha-tools-ui.js",
@@ -68,7 +68,7 @@
       },
       {
         "path": "shared/ha-tools-energy-patterns-view.js",
-        "sha256": "d8cbc47a79a4a733c0697603bdebd3f008eeb42ed6f162801be98c415dbd5754"
+        "sha256": "571ef460c12afeed2f85a7c5ee6094a76b2f6e0d8cacf5fcedf91178beb0c3d1"
       },
       {
         "path": "shared/ha-tools-energy-analysis-host.js",
@@ -116,7 +116,7 @@
     },
     {
       "path": "shared/ha-tools-energy-model.js",
-      "sha256": "9fa728897f4fe7d8b0c57c347e7141b3d331467fe519d06cfc7a14906f1a4ba4"
+      "sha256": "def1bdf86cfab4637904953f74e72aba782ab1a7bef1f10cc35837a75460f4b3"
     },
     {
       "path": "shared/ha-tools-energy-reports-actions.js",
@@ -124,11 +124,11 @@
     },
     {
       "path": "shared/ha-tools-energy-build1-view.js",
-      "sha256": "5250e570988bb9ffb00a1ac4de5b89d3180d67d205b27f790fb35c9c61b502f1"
+      "sha256": "16e8dd70435ac1c9595f9e5a541405d5a69d6d8b72a71a029127e9a0d6c81782"
     },
     {
       "path": "shared/ha-tools-energy-build1-host.js",
-      "sha256": "4617b279088aa4c2bb5714542b7ff448dda5e870d27c0820fc4a5063774bb8bc"
+      "sha256": "4823976ed0cd34e467b247ff9e0246374ee81597c311de2f1a819f275393f732"
     }
   ],
   "sharedCardLayout": {
