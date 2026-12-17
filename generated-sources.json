@@ -4,15 +4,15 @@
   "sources": [
     {
       "path": "src/optimizer.js",
-      "sha256": "63fb028edf7e8a47aeeb685a87d86723e683d914f117863748c89a6c9761690b"
+      "sha256": "c8e9ac37c7d131e5e9cbf9ba7e219b47896e3e4d51013ed9b6420c192aa3fcec"
     },
     {
       "path": "src/energy-insights.js",
-      "sha256": "5583287d20e4aa01d6116ea82c10382c3b89313297c3d0ca183d3fab511efece"
+      "sha256": "b7a72edd210d6cbe61357c7939ecd73c6cacc043033c51c82f23942da30cc99c"
     },
     {
       "path": "src/energy-email.js",
-      "sha256": "3f1d693c5ab32f95d4051d0cbf59630e7dc32bc62dee8c302418e768b42c75cd"
+      "sha256": "a303fa96abd05e12752390377350f7da09159b93f02f49a25522de7eb4754da0"
     },
     {
       "path": "src/chart-vendor.js",
@@ -93,7 +93,7 @@
   },
   "sharedCardOptions": {
     "path": "shared/ha-tools-energy-card-options.js",
-    "sha256": "3e9b3a30dfcba98838e6595b66e67a1e651ce9816e0235ef950e8687f163f789"
+    "sha256": "ef971aca6ee53ed9fde5428f0b0de0a5a8bb469fe781499f8bb1dc0bbb176a0a"
   },
   "sharedEnergyReport": {
     "path": "shared/ha-tools-energy-report.js",

@@ -8605,7 +8605,12 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       if (snapshot?.schedule_state === 'enabled') next = isoTime(snapshot.next_report_at);
       if (snapshot?.history_state === 'ready' && snapshot.last_attempt) outcome = snapshot.last_attempt.outcome || null;
       // 4.1.1: no grant for the report status (household): no read was made; a calm read-only line.
-      if (report?.status === 'not_permitted') return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Reports are for the administrator','Raporty dostępne dla administratora'), secondary:'', state:'idle', actions:[]};
+      // 4.1.2: the tile line has about 90 px at 360 px; the short value fits and the full sentence is spoken and in the title.
+      if (report?.status === 'not_permitted') {
+        const shown = layoutOf(host).name || heading;
+        return {icon:'mdi:email-fast-outline', name:heading, value:t(host,'Admin only','Tylko admin'), secondary:'', state:'idle', actions:[],
+          spoken:`${shown}, ${t(host,'Reports are for the administrator','Raporty dostępne dla administratora')}`};
+      }
     }
     const when = next ? `${format.date(next,true)} ${format.clock(next)}` : null;
     const value = next ? `${t(host,'Next','Następny')} ${when}` : rows.length ? t(host,'No scheduled report','Brak zaplanowanego raportu') : unknown;
@@ -8632,11 +8637,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const clock = nextKnown ? format.clock(next.start) || unknown : null;
     const tail = nextKnown ? null : next?.status === 'not_found_in_horizon' ? t(host,'None in next 8 days','Brak w kolejnych 8 dniach') : unknown;
     const cheapFrom = t(host,'Cheap from','Tania od');
-    const value = `${zone} · ${nextKnown ? `${cheapFrom} ${clock}` : tail}`;
-    const valueHtml = `${escapeHtml(zone)}<span data-energy-rest> · ${nextKnown ? `<span data-energy-long>${escapeHtml(cheapFrom)} </span>${escapeHtml(clock)}` : escapeHtml(tail)}</span>`;
+    // 4.1.2: nothing known says "No data" once, not "No data · No data".
+    const nothing = zone === unknown && !nextKnown && tail === unknown;
+    const value = nothing ? unknown : `${zone} · ${nextKnown ? `${cheapFrom} ${clock}` : tail}`;
+    const valueHtml = nothing ? escapeHtml(unknown) : `${escapeHtml(zone)}<span data-energy-rest> · ${nextKnown ? `<span data-energy-long>${escapeHtml(cheapFrom)} </span>${escapeHtml(clock)}` : escapeHtml(tail)}</span>`;
     // The full calendar date of the next cheap window stays in the tooltip and the spoken label.
     const name = layoutOf(host).name || surfaceTitle(host,t(host,'Energy','Energia'));
-    const spoken = `${name}, ${zone} · ${nextKnown ? `${cheapFrom} ${format.pointLabel(next.start) || clock}` : tail}`;
+    const spoken = nothing ? `${name}, ${unknown}` : `${name}, ${zone} · ${nextKnown ? `${cheapFrom} ${format.pointLabel(next.start) || clock}` : tail}`;
     return {icon:'mdi:lightning-bolt',name:surfaceTitle(host,t(host,'Energy','Energia')),value,valueHtml,spoken,secondary:'',
       state:tone === 'expensive' ? 'warn' : tone || nextKnown ? 'ok' : 'idle',actions:[]};
   };

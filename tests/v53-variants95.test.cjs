@@ -208,7 +208,8 @@ for (const name of names) {
    surface().dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true}));assert.equal(events,3);
    assert.equal(root.querySelector('button'),null,'the tile has no separate action');
    assert.equal(surface().querySelector('.hat-l-name').textContent,name==='ha-energy-email'?'Energy report':'Energy');
-   if(name!=='ha-energy-email')assert.ok(surface().querySelector('[data-energy-rest]'),'a narrow tile drops the rest, not the zone');
+   // 4.1.2: with nothing known the tile says "No data" once; a known zone keeps the droppable rest.
+   if(name!=='ha-energy-email'){const rest=surface().querySelector('[data-energy-rest]'),value=surface().querySelector('.hat-l-value').textContent;assert.ok(rest||value==='No data','a narrow tile drops the rest, not the zone');}
    const expected=events;
    f.card.preview=true;surface().click();assert.equal(events,expected,'preview is inert even before repaint');f.card.preview=false;
    f.update({...f.hass,user:{...f.hass.user,is_active:false}});surface().click();assert.equal(events,expected,'revoked account cannot reuse the painted action');

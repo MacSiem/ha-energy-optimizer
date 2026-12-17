@@ -32,6 +32,8 @@
 - The items of the **⋯** menu (such as **Recommendations** in the Energy card) and the **Retry** under an error are styled like the other card buttons instead of plain browser buttons.
 - **Patterns** with a missing source: HA Tools Email 2.5.0 leaves a day's total empty when one of the sources has no readings. The card now says "Partial data: 43 of 44 sources." (Polish: "Dane częściowe: 43 z 44 źródeł.") and draws the recorded energy of those days as hollow points. It says "No data" only when HA Tools Email gave no value at all.
 - A loaded preview is no longer rebuilt on each change of the card: the preview document (about 211 KB for a year) is built once per preview and theme, and report buttons are disabled in place while a read runs instead of redrawing the section with the preview in it.
+- On a 360 px phone the Energy report tile of a household member says **Admin only** (Polish: **Tylko admin**) instead of a sentence that ran past the tile; the full sentence "Reports are for the administrator" is shown when you point at the tile and is read by screen readers. The compact card keeps the full sentence.
+- An Energy tile with no known tariff zone or cheap window says **No data** once instead of "No data · No data", which also ran past the tile in Polish at 360 px.
 - The send history shows **No data** (Polish: **Brak danych**) for an attempt of unknown origin instead of "Unknown"; the history module is the same file as in HA Tools Email Reports.
 
 ## 4.1.1 (2026-12-07)

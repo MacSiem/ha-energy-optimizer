@@ -83,7 +83,9 @@ for(const variant of ['button','tile','compact',undefined])for(const entities of
  const f=await mount(variant?{variant}:{},{entities});try{
   quiet(f);
   // With the HA Tools Email entities the card shows their facts (4.1.0 source); without them it says where reports live.
-  if(!entities&&['compact','tile'].includes(variant))assert.match(f.text(),/Raporty dostępne dla administratora/);
+  if(!entities&&variant==='compact')assert.match(f.text(),/Raporty dostępne dla administratora/);
+  // 4.1.2: the tile line has about 90 px at 360 px; the full sentence is in the title and the spoken label.
+  if(!entities&&variant==='tile'){assert.match(f.text(),/Tylko admin/);assert.doesNotMatch(f.text(),/Raporty dostępne/);const open=f.card.shadowRoot.querySelector('[data-hat-open]');assert.match(open.getAttribute('title'),/Raporty dostępne dla administratora/);assert.match(open.getAttribute('aria-label'),/Raporty dostępne dla administratora/);}
   if(!entities)assert.doesNotMatch(f.text(),/Następny \d/);
  }finally{f.close();}
 });

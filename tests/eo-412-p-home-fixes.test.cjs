@@ -512,3 +512,35 @@ test('EO-B1 "No data" only when the intervals really have no value, still with t
 test('EO-B1 the partial 2.5.0 shape still passes the Patterns validator',async()=>{
   for(const recorded of [true,false]){const state=await readPatterns(partialPatterns({recorded}));assert.equal(state.status,'ready',`recorded=${recorded}`);assert.equal(state.error,null);}
 });
+
+// Round 5: small cards at 360 px (kit: "Reports are for the administrator" at x 245..419 of 360).
+function smallCard(name,variant,{admin=false,language='en'}={}){
+  const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:new (require('jsdom').VirtualConsole)()}),w=dom.window;
+  w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};w.eval(read('ha-energy-optimizer.js'));
+  const grants={...caps,capabilities:{energy_analysis:{visible:true,read:true},energy_tariff:{visible:true,read:true,execute:admin},energy_reports:{visible:admin,read:admin,execute:admin}}};
+  const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
+  const hass={language,locale:{language,time_format:'24'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN',components:['energy','ha_tools_email']},user:{id:'u',is_admin:admin,is_active:true},states:{},connected:true,connection,services:{},callService(){throw Error('no');},callApi:async()=>[],
+    callWS:async q=>{if(q.type.endsWith('feature_capabilities'))return clone(grants);if(q.representation==='model'){const m=golden();m.period.kind=q.period;return m;}
+      if(q.type.endsWith('energy_snapshot'))return {schema:1,profile_source:'shared',tariff_revision:1,status:'unavailable',generated_at:'2026-10-20T10:00:00Z',currency:null,current:{available:false},today:{},next_cheap:{status:'unknown'}};
+      if(q.type.endsWith('/get_tariff'))return {profile:{schema:0},revision:0};if(q.type==='energy/get_prefs')return null;if(q.type==='energy/info')return {cost_sensors:{}};throw {code:'unknown_command'};}};
+  const card=w.document.createElement(name);card.setConfig({variant,show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
+  return {card,value:()=>card.shadowRoot.querySelector('.hat-l-value')?.textContent.trim(),open:()=>card.shadowRoot.querySelector('[data-hat-open]'),close:()=>{card.remove();w.close();}};
+}
+const settleSmall=async()=>{for(let i=0;i<8;i++){await tick();await new Promise(r=>setTimeout(r,5));}};
+test('household Energy report tile says "Admin only" so it fits a 360 px tile; the full sentence is in the title',async()=>{
+  for(const [language,short,full] of [['en','Admin only','Reports are for the administrator'],['pl','Tylko admin','Raporty dostępne dla administratora']]){
+    const f=smallCard('ha-energy-email','tile',{language});
+    try{await settleSmall();
+      assert.equal(f.value(),short);
+      // About 90 px of line at 360 px and 12 px text: at most 12 characters fit.
+      assert.ok(f.value().length<=12,`${language}: ${f.value()}`);
+      assert.match(f.open().getAttribute('title'),new RegExp(full));assert.match(f.open().getAttribute('aria-label'),new RegExp(full));
+    }finally{f.close();}
+  }
+});
+test('an Energy tile without any known value says "No data" once',async()=>{
+  for(const [name,language,text] of [['ha-energy-optimizer','pl','Brak danych'],['ha-energy-insights','en','No data']]){
+    const f=smallCard(name,'tile',{language});
+    try{await settleSmall();assert.equal(f.value(),text);}finally{f.close();}
+  }
+});

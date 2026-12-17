@@ -309,7 +309,8 @@ test('button, tile and compact on one page show the same kWh and cost from the e
   const button=mount(w,'ha-energy-insights',{variant:'button'},hass),tile=mount(w,'ha-energy-insights',{variant:'tile'},hass),compact=mount(w,'ha-energy-insights',{variant:'compact'},hass);
   await tick();
   assert.equal(button.shadowRoot.querySelector('.hat-l-value').textContent,'Brak danych');
-  assert.match(tile.shadowRoot.querySelector('.hat-l-value').textContent,/^Brak danych · /);
+  // 4.1.2: nothing known is said once ("Brak danych · Brak danych" ran past the tile at 360 px).
+  assert.equal(tile.shadowRoot.querySelector('.hat-l-value').textContent,'Brak danych');
   assert.equal(compact.shadowRoot.querySelector('[data-energy-primary]').textContent,'Brak danych');
   assert.equal(compact.shadowRoot.querySelector('[data-energy-cost]').textContent,'Brak danych');
  }finally{dom.window.close();}
