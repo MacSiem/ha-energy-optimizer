@@ -6031,7 +6031,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const issues=list(m.issues),double=m.unmeasured?.status==='double_counting'||issues.some(i=>i.code==='double_counting');
     const partial=m.coverage?.complete!==true,missing=issues.some(i=>i.code==='no_grid_meter');
     const currentPeriod=Object.hasOwn(periods,m.period?.kind)?m.period.kind:Object.hasOwn(periods,o.period)?o.period:'day';
-    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')} ${esc(m.tariff?.name||unknown())} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
+    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')}: ${m.tariff?.name?esc(m.tariff.name):t('no data','brak danych')} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
     const tabs=`<nav class="tabs2" aria-label="${t('Energy sections','Sekcje energii')}">${Object.entries(sections).map(([key,label])=>action('section',label,key,`aria-current="${key===section?'page':'false'}"`)).join('')}${action('more','⋯','',`aria-label="${t('More sections','Więcej sekcji')}"`)}</nav>`;
     const missingRange=r=>{
       const a=Date.parse(r.start),b=Date.parse(r.end),start=Date.parse(m.period?.start),end=Date.parse(m.period?.end);
@@ -6098,7 +6098,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   const active=card=>eligible(card)&&card.isConnected&&card.preview!==true;
   const pl=card=>String(card._hass?.locale?.language||card._hass?.language||'en').startsWith('pl');
   const text=(card,en,polish)=>pl(card)?polish:en;
-  const refreshFailedText=(card,at)=>{let time='';try{const ui=format.forHass(card._hass);time=Number.isFinite(at)?new Intl.DateTimeFormat(pl(card)?'pl-PL':'en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:['h11','h12'].includes(ui?.hourCycle)?'h12':'h23',timeZone:card._hass?.config?.time_zone||undefined}).format(new Date(at)):'';}catch(_){time='';}
+  // The card's clock follows the HA profile (12/24 h, zone): "3:18 AM" or "03:18".
+  const refreshFailedText=(card,at)=>{let time='';try{time=Number.isFinite(at)?format.forHass(card._hass).clock(at)||'':'';}catch(_){time='';}
     return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
   let painting=new WeakSet();
   const presentations=new WeakMap();

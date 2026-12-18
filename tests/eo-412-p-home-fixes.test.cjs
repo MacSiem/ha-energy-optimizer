@@ -212,7 +212,7 @@ test('section tabs keep their natural width and use an 8 px gap at 400 px or les
 });
 
 // Round 3, point 1: a Load preview click is never silent (kit fb29888, Email 2.5.0).
-function emailCard({admin=true,language='en',model=m=>m}={}){
+function emailCard({admin=true,language='en',model=m=>m,timeFormat='24'}={}){
   const vc=new (require('jsdom').VirtualConsole)();
   const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc}),w=dom.window;
   w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
@@ -234,7 +234,7 @@ function emailCard({admin=true,language='en',model=m=>m}={}){
     throw {code:'unknown_command'};
   };
   const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
-  const hass={language,locale:{language,time_format:'24',time_zone:'server'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN'},user:{id:'fixture',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('write forbidden');},callApi:async()=>[],
+  const hass={language,locale:{language,time_format:timeFormat,time_zone:'server'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN'},user:{id:'fixture',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('write forbidden');},callApi:async()=>[],
     callWS:async q=>{calls.push(q.type);const h=holds.get(q.type.split('/').pop());if(h){holds.delete(q.type.split('/').pop());await h;}const error=failWith?.(q);if(error)throw error;return answer(q);}};
   const card=w.document.createElement('ha-energy-email');card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
   const root=()=>card.shadowRoot;
@@ -559,6 +559,53 @@ test('EO-P7 an entity-only hass update does not repaint the card; a locale or us
     f.card.hass={...f.card._hass,locale:{...f.card._hass.locale,language:'pl'},language:'pl'};await tick();
     assert.ok(paints>0,'a locale change repaints');assert.match(f.root().textContent,/Raporty|Podgląd|Energia/);
   }finally{f.close();}
+});
+// Round 7 (kit on dd8d011): "showing data from 03:18 am" on a 12-hour profile.
+test('EO-P6 the refresh note uses the card clock: "3:18 AM" on a 12-hour profile, "03:18" on 24 hours',async()=>{
+  for(const [language,timeFormat,pattern] of [['en','12',/^Couldn't refresh – showing data from (1[0-2]|[1-9]):\d{2} (AM|PM)\.$/],['en','24',/^Couldn't refresh – showing data from \d{2}:\d{2}\.$/],['pl','24',/^Nie udało się odświeżyć – pokazuję dane z \d{2}:\d{2}\.$/]]){
+    const f=emailCard({language,timeFormat});
+    try{
+      await tick();await tick();f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();await tick();await tick();
+      f.load().click();await tick();await tick();
+      f.fail(q=>q.type.endsWith('/energy_report')&&!q.representation?{code:'energy_report_unavailable'}:null);
+      await f.card._build1ClientV53.preview();await tick();
+      const text=f.root().querySelector('[data-preview-refresh-failed] p').textContent;assert.match(text,pattern,`${language} ${timeFormat}`);
+      assert.doesNotMatch(text,/\b0\d:\d{2} (am|pm|AM|PM)|\b(am|pm)\b/);
+    }finally{f.close();}
+  }
+  const host=read('shared/ha-tools-energy-build1-host.js');assert.doesNotMatch(host,/'en-GB',\{hour:'2-digit'/);
+  // The legacy "last sent" time follows the profile too instead of a forced 24-hour clock.
+  const f=emailCard({language:'en',timeFormat:'12'});
+  try{assert.match(f.card._lastSentTimeV412(),/\d:\d{2}\s?(AM|PM)/);assert.doesNotMatch(read('src/energy-email.js'),/hour12: false/);}finally{f.close();}
+});
+function firstRunEmail({language,admin=false,config={}}){
+  const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:new (require('jsdom').VirtualConsole)()}),w=dom.window;
+  w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
+  w.eval(read('ha-energy-optimizer.js'));
+  const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
+  const hass={language,locale:{language,time_format:'24'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN',components:[]},user:{id:'u',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('no');},callApi:async()=>[],
+    callWS:async q=>{if(q.type==='energy/get_prefs')return null;if(q.type==='energy/info')return {cost_sensors:{}};throw {code:'unknown_command'};}};
+  const card=w.document.createElement('ha-energy-email');card.setConfig(config);w.document.body.append(card);card.hass=hass;
+  return {card,root:()=>card.shadowRoot,close:()=>{card.remove();w.close();}};
+}
+test('Round 7: the Energy Email first run of a Polish household member has a Polish title and a tariff status without the currency',async()=>{
+  for(const [language,title,tariff] of [['pl','Raporty e-mail o energii','Taryfa nieskonfigurowana'],['en','Energy Email Reports','Tariff not configured']]){
+    const f=firstRunEmail({language});
+    try{for(let i=0;i<8;i++)await tick();
+      assert.equal(f.root().querySelector('.header-title').textContent,title);
+      assert.equal(f.root().getElementById('price-display').textContent.trim(),tariff,'no "PLN " glued to a tariff status');
+    }finally{f.close();}
+  }
+  // A title the user chose stays as written.
+  const own=firstRunEmail({language:'pl',config:{title:'Mój raport'}});
+  try{for(let i=0;i<8;i++)await tick();assert.equal(own.root().querySelector('.header-title').textContent,'Mój raport');}finally{own.close();}
+});
+test('Round 7: the Energy card header separates the tariff label from its value',()=>{
+  for(const [language,name,expected] of [['pl',null,/Taryfa: brak danych · /],['en',null,/Tariff: no data · /],['pl','G12',/Taryfa: G12 · /],['en','G12',/Tariff: G12 · /]]){
+    const m=golden();if(name)m.tariff.name=name;else delete m.tariff.name;
+    const dom=new JSDOM(createEnergyBuild1ViewV53({language}).markup(m,{section:'overview',schedules:[],deliveries:[]}));
+    try{assert.match(dom.window.document.querySelector('.ehd .s').textContent,expected);}finally{dom.window.close();}
+  }
 });
 // EO-E2: items of the ⋯ menu (and the Retry under an error) use the card's button style.
 test('EO-E2 the ⋯ menu items are styled buttons in every card',async()=>{

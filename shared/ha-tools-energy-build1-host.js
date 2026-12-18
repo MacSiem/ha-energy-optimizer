@@ -28,7 +28,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   const active=card=>eligible(card)&&card.isConnected&&card.preview!==true;
   const pl=card=>String(card._hass?.locale?.language||card._hass?.language||'en').startsWith('pl');
   const text=(card,en,polish)=>pl(card)?polish:en;
-  const refreshFailedText=(card,at)=>{let time='';try{const ui=format.forHass(card._hass);time=Number.isFinite(at)?new Intl.DateTimeFormat(pl(card)?'pl-PL':'en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:['h11','h12'].includes(ui?.hourCycle)?'h12':'h23',timeZone:card._hass?.config?.time_zone||undefined}).format(new Date(at)):'';}catch(_){time='';}
+  // The card's clock follows the HA profile (12/24 h, zone): "3:18 AM" or "03:18".
+  const refreshFailedText=(card,at)=>{let time='';try{time=Number.isFinite(at)?format.forHass(card._hass).clock(at)||'':'';}catch(_){time='';}
     return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
   let painting=new WeakSet();
   const presentations=new WeakMap();

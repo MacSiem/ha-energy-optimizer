@@ -39,6 +39,8 @@
 - "No data for this period yet" appears only when the period really has no data. HA Tools Email gives the same answer for any failure of a report, so the card now checks the period's energy data first: a period with data that cannot be previewed says "Preview unavailable" with **Retry**, and the current day, week, month or year with data so far says the report is not ready yet (partial data so far) instead of asking to choose the previous period.
 - **Yesterday** and **Previous period** under an empty preview open that period and load its preview by themselves, without another click on **Load preview**.
 - The full Energy cards no longer redraw on every Home Assistant entity change. They show none of those entities, so they now redraw only when the account, language, theme or connection changes, or when their own energy data or report changes (on a busy home this was a full redraw of 2–7 ms several times a second).
+- The time in "Couldn't refresh – showing data from …" follows the Home Assistant profile like the rest of the card: "3:18 AM" on a 12-hour clock instead of "03:18 am", and "03:18" on a 24-hour clock. The "last sent" time of the Energy Email card without HA Tools Email follows the profile too instead of always using a 24-hour clock.
+- The Energy Email card without HA Tools Email has a Polish title in Polish (**Raporty e-mail o energii** instead of "Energy Email Reports") unless you set your own title, and a tariff that is not set up reads "Taryfa nieskonfigurowana" instead of "PLN Taryfa nieskonfigurowana". The header of the Energy card separates the tariff from its name: "Tariff: G12", "Taryfa: brak danych".
 
 ## 4.1.1 (2026-12-07)
 

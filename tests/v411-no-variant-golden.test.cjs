@@ -8,6 +8,10 @@ const golden=require('./fixtures/no-variant-render-4.1.0.json');
 const {renderNoVariant}=require('./helpers/no-variant-render.cjs');
 // 4.1.2 kit fixes that change only styles of the 4.1.0 render, each named; nothing else may differ.
 const FIXES=[
+ // Round 7: the header separates the tariff from its name ("Taryfa: brak danych").
+ ['<div class="s">Tariff G12 · ','<div class="s">Tariff: G12 · '],
+ ['<div class="s">Taryfa G12 · ','<div class="s">Taryfa: G12 · '],
+ ['<div class="s">Taryfa Brak danych · ','<div class="s">Taryfa: brak danych · '],
  // D5: at 520 px or less the date arrows and the date stay in one row.
  ['.build1 .nav{flex-wrap:wrap}','.build1 .nav{flex-wrap:nowrap;flex:1 1 100%}.build1 .nav>button{flex:0 0 auto}.build1 .nav b{flex:1 1 auto;text-align:center;overflow-wrap:break-word}'],
  // D4: the dashboard footer has the card's horizontal padding.
