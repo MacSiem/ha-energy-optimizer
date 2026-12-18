@@ -7775,6 +7775,17 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     return true;
   }
   const validModel=(m,s)=>m?.schema==='ha_tools.energy_report/1'&&m.period?.kind===s.period&&m.period?.timezone===card._hass?.config?.time_zone&&Number.isFinite(Date.parse(m.period.start))&&Number.isFinite(Date.parse(m.period.end))&&m.totals&&typeof m.totals==='object'&&m.coverage&&Array.isArray(m.hourly);
+  // 4.1.2: a period that starts after today (in the HA zone) has nothing to read yet; it is
+  // shown as "not started", not as an error. Weeks start on Monday, like HA Tools Email.
+  function futureSelection(s){
+    if(!s?.date)return false;let today;
+    try{today=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass?.config?.time_zone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}catch(_){return false;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(today)||s.date<=today)return false;
+    if(s.period==='month')return s.date.slice(0,7)>today.slice(0,7);
+    if(s.period==='year')return s.date.slice(0,4)>today.slice(0,4);
+    if(s.period==='week'){const monday=d=>{const x=new Date(`${d}T00:00:00Z`);x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};return monday(s.date)>monday(today);}
+    return true;
+  }
   // Independent today snapshot. Do not infer current zone/price from a full period.
   async function live(e,call){
     let result=null;try{result=await call({type:'ha_tools_email/energy_report',period:'day',mode:'so_far',representation:'model'});}catch(error){if(['unauthorized','not_allowed'].includes(error?.code))throw error;}
@@ -7803,6 +7814,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       }
       // A clicked preview goes before the model read that follows the grant check.
       if(previewQueued){pending=true;return;}
+      if(futureSelection(s)){view.model=null;view.preview=null;view.previewStatus=null;view.status='future';view.error=null;emit();return;}
       if(view.capabilities.energy_analysis?.visible!==true||view.capabilities.energy_analysis?.read!==true){view.model=null;view.current=null;view.status='ready';emit();return;}
       emit();
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
@@ -7854,6 +7866,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     if(!view.capabilities){if(queue&&view.preview&&!pending&&!grantsOnly&&!raw&&view.status!=='loading'){invalidate();return false;}if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
     const grant=view.capabilities.energy_reports;
     if(grant?.visible!==true||grant?.read!==true){if(queue){previewQueued=false;view.previewStatus='denied';emit();}return false;}
+    if(futureSelection(selection)){if(queue){previewQueued=false;view.previewStatus='future';emit();}return false;}
     // A preview already in flight keeps its own loading state; a second click adds nothing.
     if(raw?.preview)return false;
     if(!ack||raw||guard.occupied()){if(queue){previewQueued=true;view.previewStatus='waiting';emit();}return false;}
@@ -8143,7 +8156,8 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
       no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
       partial:t('The report for this period is not ready yet; the period has partial data so far. Retry later.','Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane. Spróbuj później.'),
-      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
+      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'),
+      future:t('This period has not started yet.','Ten okres jeszcze się nie zaczął.')};
     if(!notes[status])return `<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`;
     const busy=['loading','waiting'].includes(status);
     // The earlier period chosen here loads its preview by itself (value "preview").
@@ -8465,13 +8479,15 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
       const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      // 4.1.2: a period that has not started yet is a status, with a way back to the current one.
+      if(extraChanged&&s.status==='future'){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-period-future','');p.textContent=text(card,'This period has not started yet.','Ten okres jeszcze się nie zaczął.');extra.append(p);const back=document.createElement('button');back.textContent=text(card,'Back to the current period','Wróć do bieżącego okresu');back.onclick=()=>{const period=ctl.state().selection?.period||'day';card._build1SelectionV53={period,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);};extra.append(back);}
       // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
       if(extraChanged&&staleText){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-refresh-failed','');p.textContent=staleText;extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Spróbuj ponownie');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
@@ -8540,7 +8556,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         // for it would also rebuild the open preview frame (211 KB for a year) on every read.
         if(['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry'].includes(action)){if(!markupDisabled.has(b))markupDisabled.set(b,b.disabled);b.disabled=markupDisabled.get(b)||reportState?.busy===true;}
         if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
-        if(['previous','next'].includes(action))b.disabled=!s.model;
+        // 4.1.2: the next period is unavailable until it starts (its start is this period's end).
+        if(['previous','next'].includes(action)){const notStarted=action==='next'&&!!s.model&&!(Date.parse(s.model.period?.end)<=Date.now());b.disabled=!s.model||notStarted;if(notStarted)b.setAttribute('aria-disabled','true');else b.removeAttribute('aria-disabled');
+          if(notStarted)b.title=text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął');else if(action==='next')b.removeAttribute('title');}
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
@@ -8567,7 +8585,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='group'){card._build1GroupV53=value;paint(card);}
     else if(action==='period'){card._build1SelectionV53={period:value,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);}
     else if(action==='previous'||action==='next'){
-      if(!s.model)return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
+      if(!s.model||action==='next'&&!(Date.parse(s.model.period?.end)<=Date.now()))return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
       if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
       card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
       // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.

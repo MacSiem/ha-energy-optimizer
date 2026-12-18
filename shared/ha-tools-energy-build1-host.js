@@ -123,13 +123,15 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
       const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      // 4.1.2: a period that has not started yet is a status, with a way back to the current one.
+      if(extraChanged&&s.status==='future'){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-period-future','');p.textContent=text(card,'This period has not started yet.','Ten okres jeszcze się nie zaczął.');extra.append(p);const back=document.createElement('button');back.textContent=text(card,'Back to the current period','Wróć do bieżącego okresu');back.onclick=()=>{const period=ctl.state().selection?.period||'day';card._build1SelectionV53={period,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);};extra.append(back);}
       // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
       if(extraChanged&&staleText){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-refresh-failed','');p.textContent=staleText;extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Spróbuj ponownie');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
@@ -198,7 +200,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         // for it would also rebuild the open preview frame (211 KB for a year) on every read.
         if(['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry'].includes(action)){if(!markupDisabled.has(b))markupDisabled.set(b,b.disabled);b.disabled=markupDisabled.get(b)||reportState?.busy===true;}
         if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
-        if(['previous','next'].includes(action))b.disabled=!s.model;
+        // 4.1.2: the next period is unavailable until it starts (its start is this period's end).
+        if(['previous','next'].includes(action)){const notStarted=action==='next'&&!!s.model&&!(Date.parse(s.model.period?.end)<=Date.now());b.disabled=!s.model||notStarted;if(notStarted)b.setAttribute('aria-disabled','true');else b.removeAttribute('aria-disabled');
+          if(notStarted)b.title=text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął');else if(action==='next')b.removeAttribute('title');}
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
@@ -225,7 +229,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='group'){card._build1GroupV53=value;paint(card);}
     else if(action==='period'){card._build1SelectionV53={period:value,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);}
     else if(action==='previous'||action==='next'){
-      if(!s.model)return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
+      if(!s.model||action==='next'&&!(Date.parse(s.model.period?.end)<=Date.now()))return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
       if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
       card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
       // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.

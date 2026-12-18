@@ -212,7 +212,7 @@ test('section tabs keep their natural width and use an 8 px gap at 400 px or les
 });
 
 // Round 3, point 1: a Load preview click is never silent (kit fb29888, Email 2.5.0).
-function emailCard({admin=true,language='en',model=m=>m,timeFormat='24'}={}){
+function emailCard({admin=true,language='en',model=m=>m,timeFormat='24',name='ha-energy-email'}={}){
   const vc=new (require('jsdom').VirtualConsole)();
   const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc}),w=dom.window;
   w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
@@ -236,7 +236,7 @@ function emailCard({admin=true,language='en',model=m=>m,timeFormat='24'}={}){
   const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
   const hass={language,locale:{language,time_format:timeFormat,time_zone:'server'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN'},user:{id:'fixture',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('write forbidden');},callApi:async()=>[],
     callWS:async q=>{calls.push(q.type);const h=holds.get(q.type.split('/').pop());if(h){holds.delete(q.type.split('/').pop());await h;}const error=failWith?.(q);if(error)throw error;return answer(q);}};
-  const card=w.document.createElement('ha-energy-email');card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
+  const card=w.document.createElement(name);card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
   const root=()=>card.shadowRoot;
   // Fails chosen reads without replacing callWS (a new callWS is a new connection identity).
   return {w,card,calls,hold,previews:()=>previews,root,fail:fn=>{failWith=fn;},
@@ -494,7 +494,8 @@ test('EO-P6 a failed model refresh keeps the shown model and preview and records
   }finally{h.stop();t.mock.timers.reset();}
 });
 test('EO-E1 energy_report_unavailable is "no data" only for an empty period; a current period with data is partial, a past one an error',async t=>{
-  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness({failPreview:'energy_report_unavailable',current:true});
+  // Today is 2026-11-01, so the dates below are in the past.
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.UTC(2026,10,1,12)});const h=timedHarness({failPreview:'energy_report_unavailable',current:true});
   try{
     for(const [selection,status] of [[{period:'day'},'partial_today'],[{period:'week'},'partial'],[{period:'month'},'partial'],[{period:'year'},'partial'],[{period:'day',date:'2026-10-16'},'error'],[{period:'year',date:'2025-06-01'},'error']]){
       h.client.update({...selection,mode:'full'});await tick();await run(t,selection.period==='year'?110:30);
@@ -605,6 +606,54 @@ test('Round 7: the Energy card header separates the tariff label from its value'
     const m=golden();if(name)m.tariff.name=name;else delete m.tariff.name;
     const dom=new JSDOM(createEnergyBuild1ViewV53({language}).markup(m,{section:'overview',schedules:[],deliveries:[]}));
     try{assert.match(dom.window.document.querySelector('.ehd .s').textContent,expected);}finally{dom.window.close();}
+  }
+});
+// Round 8 (P-HOME on dd8d011): "›" moved past today and the card said "Raport energii niedostępny… Ponów".
+test('Round 8: a period that starts after today (HA zone) is "not started", not read and not an error, for D/W/M/Y',async t=>{
+  // Friday 2026-12-18, 12:00 UTC (13:00 in Warsaw).
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.UTC(2026,11,18,12)});const h=timedHarness();
+  try{
+    for(const [period,date,future] of [['day','2026-12-18',false],['day','2026-12-19',true],['week','2026-12-20',false],['week','2026-12-21',true],['month','2026-12-31',false],['month','2027-01-01',true],['year','2026-12-31',false],['year','2027-01-01',true]]){
+      const before=h.calls.filter(q=>q.representation==='model'&&q.date===date).length;
+      h.client.update({period,mode:'full',date});await tick();await run(t,period==='year'?110:30);
+      const s=h.client.state(),read=h.calls.filter(q=>q.representation==='model'&&q.date===date).length-before;
+      assert.equal(s.status==='future',future,`${period} ${date}`);assert.equal(read,future?0:1,`${period} ${date} model reads`);
+      if(future){assert.equal(s.error,null);assert.equal(await h.client.preview(),false);assert.equal(h.client.state().previewStatus,'future');}
+    }
+  }finally{h.stop();t.mock.timers.reset();}
+  for(const [language,text] of [['pl','Ten okres jeszcze się nie zaczął.'],['en','This period has not started yet.']]){
+    const dom=new JSDOM(createEnergyBuild1ViewV53({language}).markup(null,{section:'reports',reportAccess:true,schedules:[],deliveries:[],previewStatus:'future'}));
+    try{const note=dom.window.document.querySelector('[data-preview-status="future"]');assert.equal(note.textContent,text);assert.equal(note.getAttribute('role'),'status');}finally{dom.window.close();}
+  }
+});
+test('Round 8: "›" is inactive while the next period has not started, in every Energy card',async()=>{
+  for(const name of ['ha-energy-email','ha-energy-optimizer','ha-energy-insights'])for(const [language,title] of [['pl','Następny okres jeszcze się nie zaczął'],['en','The next period has not started yet']]){
+    // Today's model: the next period starts at its end, an hour from now.
+    const f=emailCard({name,language,model:(m,q)=>{if(!q.date&&q.mode!=='so_far'){m.period.end=new Date(Date.now()+3600000).toISOString();}return m;}});
+    try{for(let i=0;i<4;i++)await tick();
+      const next=f.root().querySelector('[data-energy-build1="next"]'),previous=f.root().querySelector('[data-energy-build1="previous"]');
+      assert.equal(next.disabled,true,name);assert.equal(next.getAttribute('aria-disabled'),'true');assert.equal(next.title,title);
+      assert.equal(previous.disabled,false);assert.equal(previous.hasAttribute('aria-disabled'),false);
+      next.click();await tick();assert.equal(f.card._build1ClientV53.state().selection.date,undefined,'a click does not move past today');
+      // Yesterday: "›" leads back to today and is active.
+      previous.click();for(let i=0;i<4;i++)await tick();
+      const again=f.root().querySelector('[data-energy-build1="next"]');assert.equal(again.disabled,false,`${name} on a past day`);assert.equal(again.hasAttribute('aria-disabled'),false);assert.equal(again.title,'');
+    }finally{f.close();}
+  }
+});
+test('Round 8: a card left on a future period says so calmly and returns to the current period',async()=>{
+  for(const name of ['ha-energy-email','ha-energy-optimizer','ha-energy-insights'])for(const [language,text,back] of [['pl','Ten okres jeszcze się nie zaczął.','Wróć do bieżącego okresu'],['en','This period has not started yet.','Back to the current period']]){
+    const f=emailCard({name,language});
+    try{for(let i=0;i<4;i++)await tick();
+      const reads=()=>f.calls.length;
+      f.card._build1SelectionV53={period:'month',mode:'full',date:'2099-01-01'};f.card._build1ClientV53.update(f.card._build1SelectionV53);f.card.hass={...f.card._hass,locale:{...f.card._hass.locale}};for(let i=0;i<4;i++)await tick();
+      const note=f.root().querySelector('[data-build1-extra] [data-period-future]');assert.ok(note,name);assert.equal(note.textContent,text);assert.equal(note.getAttribute('role'),'status');
+      assert.equal(f.root().querySelector('[role="alert"]'),null);assert.doesNotMatch(f.root().querySelector('[data-build1-extra]').textContent,/unavailable|niedostępny/i);
+      const button=[...f.root().querySelectorAll('[data-build1-extra] button')].find(b=>b.textContent===back);assert.ok(button);
+      button.click();for(let i=0;i<4;i++)await tick();
+      const s=f.card._build1ClientV53.state();assert.equal(JSON.stringify(s.selection),JSON.stringify({period:'month',mode:'full'}));assert.notEqual(s.status,'future');assert.ok(s.model);
+      assert.equal(f.root().querySelector('[data-period-future]'),null);assert.ok(reads()>0);
+    }finally{f.close();}
   }
 });
 // EO-E2: items of the ⋯ menu (and the Retry under an error) use the card's button style.

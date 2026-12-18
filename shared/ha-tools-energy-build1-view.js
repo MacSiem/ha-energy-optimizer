@@ -23,7 +23,8 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
       no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
       partial:t('The report for this period is not ready yet; the period has partial data so far. Retry later.','Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane. Spróbuj później.'),
-      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
+      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'),
+      future:t('This period has not started yet.','Ten okres jeszcze się nie zaczął.')};
     if(!notes[status])return `<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`;
     const busy=['loading','waiting'].includes(status);
     // The earlier period chosen here loads its preview by itself (value "preview").

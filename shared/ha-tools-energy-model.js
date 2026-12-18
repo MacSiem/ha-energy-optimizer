@@ -73,6 +73,17 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     return true;
   }
   const validModel=(m,s)=>m?.schema==='ha_tools.energy_report/1'&&m.period?.kind===s.period&&m.period?.timezone===card._hass?.config?.time_zone&&Number.isFinite(Date.parse(m.period.start))&&Number.isFinite(Date.parse(m.period.end))&&m.totals&&typeof m.totals==='object'&&m.coverage&&Array.isArray(m.hourly);
+  // 4.1.2: a period that starts after today (in the HA zone) has nothing to read yet; it is
+  // shown as "not started", not as an error. Weeks start on Monday, like HA Tools Email.
+  function futureSelection(s){
+    if(!s?.date)return false;let today;
+    try{today=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass?.config?.time_zone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}catch(_){return false;}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(today)||s.date<=today)return false;
+    if(s.period==='month')return s.date.slice(0,7)>today.slice(0,7);
+    if(s.period==='year')return s.date.slice(0,4)>today.slice(0,4);
+    if(s.period==='week'){const monday=d=>{const x=new Date(`${d}T00:00:00Z`);x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};return monday(s.date)>monday(today);}
+    return true;
+  }
   // Independent today snapshot. Do not infer current zone/price from a full period.
   async function live(e,call){
     let result=null;try{result=await call({type:'ha_tools_email/energy_report',period:'day',mode:'so_far',representation:'model'});}catch(error){if(['unauthorized','not_allowed'].includes(error?.code))throw error;}
@@ -101,6 +112,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       }
       // A clicked preview goes before the model read that follows the grant check.
       if(previewQueued){pending=true;return;}
+      if(futureSelection(s)){view.model=null;view.preview=null;view.previewStatus=null;view.status='future';view.error=null;emit();return;}
       if(view.capabilities.energy_analysis?.visible!==true||view.capabilities.energy_analysis?.read!==true){view.model=null;view.current=null;view.status='ready';emit();return;}
       emit();
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
@@ -152,6 +164,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     if(!view.capabilities){if(queue&&view.preview&&!pending&&!grantsOnly&&!raw&&view.status!=='loading'){invalidate();return false;}if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
     const grant=view.capabilities.energy_reports;
     if(grant?.visible!==true||grant?.read!==true){if(queue){previewQueued=false;view.previewStatus='denied';emit();}return false;}
+    if(futureSelection(selection)){if(queue){previewQueued=false;view.previewStatus='future';emit();}return false;}
     // A preview already in flight keeps its own loading state; a second click adds nothing.
     if(raw?.preview)return false;
     if(!ack||raw||guard.occupied()){if(queue){previewQueued=true;view.previewStatus='waiting';emit();}return false;}
