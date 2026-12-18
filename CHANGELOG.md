@@ -1,6 +1,6 @@
 # Changelog — Energy Optimizer
 
-## 4.1.2 (Unreleased)
+## 4.1.2 (2026-12-18)
 
 - The card file the browser loads is less than half as large: 1.07 MB instead of 2.6 MB (324 kB instead of 720 kB compressed). Shared parts of the three cards are now included once and the file is minified, so dashboards open faster, especially on phones. Nothing the cards show or calculate changes.
 - **Send now** on a compact Energy Email card opens the full card in the window over the dashboard, on **Reports** with the send form, like **Open** and every other compact action. The compact card no longer turns into the send form. Nothing is sent until you confirm in the window, and pressing the confirmation twice sends one report.
