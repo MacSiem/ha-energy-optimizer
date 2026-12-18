@@ -7,13 +7,13 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   // Server updates carry no detail. A long period is read again only once its model is this old;
   // until then an update only re-checks grants (HA Tools Email builds a year in 75-103 s).
   const refreshAfterMs={day:0,week:0,month:15*60000,year:30*60000};
-  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false;
-  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null};
+  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
+  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null,modelAt:null,refreshFailed:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null};emit();}
+  function clear(status='idle',resetSupport=false){epoch++;pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -106,7 +106,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
       if(!current(e))return;
       if(!validModel(model,s))throw Error('invalid_energy_model');
-      timeouts=0;loadedAt=Date.now();loadedKey=key;view.model=clone(model);view.status='ready';view.error=null;emit();
+      timeouts=0;loadedAt=Date.now();loadedKey=key;view.model=clone(model);view.modelAt=loadedAt;view.refreshFailed=null;view.status='ready';view.error=null;
+      // A preview that failed before this model arrived is judged by it (empty, partial or failed).
+      if(unavailableBeforeModel&&!view.preview&&view.previewStatus==='error')view.previewStatus=missingStatus(s);unavailableBeforeModel=false;emit();
       // A preview clicked during the model read goes before the today snapshot.
       if(previewQueued){liveLater=true;return;}
       await live(e,call);
@@ -114,6 +116,11 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // The newest read timed out while HA Tools Email still works on it: stay loading and
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
+      // 4.1.2: a failed refresh never removes the model on screen. It stays with the time it
+      // shows; the next throttle cycle (or Retry) reads again. Access and setup edges still clear it.
+      else if(current(e)&&view.model&&loadedKey===key&&!['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)){
+        refreshPreview=false;refreshing=false;view.status='ready';view.error=error?.code||error?.message||'unavailable';view.refreshFailed={error:view.error,at:view.modelAt};
+        if(refreshAfterMs[s.period])loadedAt=Date.now();emit();}
       else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();afterRead();if(previewQueued&&view.capabilities&&ack&&!raw)void preview();else if(pending||grantsOnly||liveLater)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
@@ -130,17 +137,25 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
+  const hasData=m=>Number(m?.totals?.import_kwh)>0||(Array.isArray(m?.hourly)?m.hourly:[]).some(r=>r?.kwh!=null&&Number.isFinite(Number(r.kwh))&&Number(r.kwh)!==0);
+  function missingStatus(s){
+    const m=loadedKey===JSON.stringify(s)?view.model:null;
+    if(!m)return 'error';
+    if(!hasData(m))return s.period==='day'&&!s.date?'no_data_today':'no_data_period';
+    // A current period with data so far: its report is not ready yet; this is not "no data".
+    return m.period?.complete===false?(s.period==='day'&&!s.date?'partial_today':'partial'):'error';
+  }
   // queue:false is the automatic refresh after a server update; it never waits or reports.
   async function preview({queue=true}={}){
     observe();if(!available())return false;
     // Grants are being re-read: wait for them instead of failing.
-    if(!view.capabilities){if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
+    if(!view.capabilities){if(queue&&view.preview&&!pending&&!grantsOnly&&!raw&&view.status!=='loading'){invalidate();return false;}if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
     const grant=view.capabilities.energy_reports;
     if(grant?.visible!==true||grant?.read!==true){if(queue){previewQueued=false;view.previewStatus='denied';emit();}return false;}
     // A preview already in flight keeps its own loading state; a second click adds nothing.
     if(raw?.preview)return false;
     if(!ack||raw||guard.occupied()){if(queue){previewQueued=true;view.previewStatus='waiting';emit();}return false;}
-    previewQueued=false;
+    previewQueued=false;unavailableBeforeModel=false;
     // The preview on screen stays until its replacement arrives.
     const e=epoch,token=guard.snapshot(),lane={preview:true},s={...selection};raw=lane;view.previewStatus='loading';emit();
     const ui=format.forHass(card._hass),request={type:'ha_tools_email/energy_report',period:s.period,...(s.date?{anchor:s.date}:{}),language:String(ui.language).startsWith('pl')?'pl':'en',date_language:String(ui.dateLanguage).startsWith('pl')?'pl':'en',timezone:ui.timeZone,hour_cycle:['h11','h12'].includes(ui.hourCycle)?'12':'24'};
@@ -149,17 +164,21 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     try{reservation=guard.reserve?.(token) || null;
       const result=await guard.call(token,request,false,reservation);if(!current(e))return false;
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==s.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
-      view.preview={html:result.html,id:++previewSeq};view.previewStatus=null;emit();return true;
+      view.preview={html:result.html,id:++previewSeq,at:Date.now()};view.previewStatus=null;emit();return true;
     }catch(error){if(current(e)){
-      // HA Tools Email answers energy_report_unavailable for a period it has no report for yet (today just after midnight).
-      const missing=error?.code==='energy_report_unavailable';
-      view.preview=null;view.error=error?.code||'preview_unavailable';view.previewStatus=error?.code==='timeout'?'timeout':missing?(s.period==='day'&&!s.date?'no_data_today':'no_data_period'):'error';
-      if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
+      const code=error?.code;view.error=code||'preview_unavailable';
+      if(['unauthorized','not_allowed'].includes(code)){clear('denied');pending=false;}
+      // 4.1.2: a failed refresh keeps the preview on screen with the time it shows.
+      else if(view.preview)view.previewStatus='refresh_failed';
+      // energy_report_unavailable is HA Tools Email's answer to any failure, so it means
+      // "no data" only when the model read for this period has no data either.
+      else{view.previewStatus=code==='timeout'?'timeout':code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
+      emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();afterRead();if(pending||grantsOnly||liveLater)void pump();}
   }
   // The preview HTML (a yearly report is about 211 KB) is an immutable string: it is
   // passed through, not copied on every paint.
-  function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id}:null;return out;}
+  function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id,at:view.preview.at}:null;return out;}
   return {update,state,preview,stop,refresh:invalidate};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createEnergyModelV53};

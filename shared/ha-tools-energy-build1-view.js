@@ -21,11 +21,16 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
       timeout:t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'),
       error:t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'),
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
-      no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
+      no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
+      partial:t('The report for this period is not ready yet; the period has partial data so far. Retry later.','Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane. Spróbuj później.'),
+      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
     if(!notes[status])return `<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`;
     const busy=['loading','waiting'].includes(status);
-    const earlier=status==='no_data_today'?action('previous',t('Yesterday','Wczoraj')):status==='no_data_period'?action('previous',t('Previous period','Poprzedni okres')):'';
-    return `<p role="${busy?'status':'alert'}" data-preview-status="${status}"${busy?' aria-busy="true"':''}>${notes[status]}</p>${earlier}${['timeout','error'].includes(status)?action('preview-load',t('Retry','Ponów'),'retry'):''}`;
+    // The earlier period chosen here loads its preview by itself (value "preview").
+    const earlier=['no_data_today','partial_today'].includes(status)?action('previous',t('Yesterday','Wczoraj'),'preview'):status==='no_data_period'?action('previous',t('Previous period','Poprzedni okres'),'preview'):'';
+    // Only a failure is an alert; an empty or not-yet-ready period is a status.
+    const alert=['timeout','error','denied'].includes(status);
+    return `<p role="${alert?'alert':'status'}" data-preview-status="${status}"${busy?' aria-busy="true"':''}>${notes[status]}</p>${earlier}${['timeout','error','partial','partial_today'].includes(status)?action('preview-load',t('Retry','Ponów'),'retry'):''}`;
   };
   const cadenceText=c=>({daily:t('Daily','Dzienny'),weekly:t('Weekly','Tygodniowy'),monthly:t('Monthly','Miesięczny')}[c]||String(c||''));
   const formatted=(name,...args)=>{const value=format?.[name]?.(...args);return esc(value??unknown());};

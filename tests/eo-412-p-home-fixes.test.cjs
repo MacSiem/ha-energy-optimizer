@@ -212,17 +212,17 @@ test('section tabs keep their natural width and use an 8 px gap at 400 px or les
 });
 
 // Round 3, point 1: a Load preview click is never silent (kit fb29888, Email 2.5.0).
-function emailCard({admin=true,language='en'}={}){
+function emailCard({admin=true,language='en',model=m=>m}={}){
   const vc=new (require('jsdom').VirtualConsole)();
   const dom=new JSDOM('<body></body>',{url:'http://localhost/',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc}),w=dom.window;
   w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} disconnect(){} unobserve(){}};w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});w.HTMLCanvasElement.prototype.getContext=()=>null;w.fetch=()=>{throw Error('network forbidden');};
   w.eval(read('ha-energy-optimizer.js'));
   const caps={status:'ready',revision:1,energy_model_schema:'ha_tools.energy_report/1',capabilities:{energy_analysis:{visible:true,read:true},energy_tariff:{visible:true,read:true,execute:admin},energy_reports:{visible:true,read:true,execute:admin}}};
-  const holds=new Map(),calls=[];let previews=0;
+  const holds=new Map(),calls=[];let previews=0,failWith=null;
   const hold=type=>{let release;const p=new Promise(r=>release=r);holds.set(type,p);return release;};
   const answer=q=>{
     if(q.type.endsWith('feature_capabilities'))return clone(caps);
-    if(q.type.endsWith('/energy_report')&&q.representation==='model'){const m=golden();m.period.kind=q.period;return m;}
+    if(q.type.endsWith('/energy_report')&&q.representation==='model'){const m=golden();m.period.kind=q.period;return model(m,q);}
     if(q.type.endsWith('/energy_report')){previews++;return {html:`<p>report ${previews}</p>`,context:{access_purpose:'report_read'},period:{kind:q.period},display:{timezone:q.timezone,language:q.language,date_language:q.date_language,hour_cycle:q.hour_cycle}};}
     if(q.type.endsWith('get_report_status'))return {schema:1,purpose:'energy_report',schedule_state:'disabled'};
     if(q.type.endsWith('list_delivery_targets'))return [{id:'persistent_notification',name:'HA',default:true}];
@@ -235,10 +235,11 @@ function emailCard({admin=true,language='en'}={}){
   };
   const connection={connected:true,subscribeMessage:async()=>()=>{},subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}};
   const hass={language,locale:{language,time_format:'24',time_zone:'server'},themes:{themes:{},darkMode:false},config:{time_zone:'Europe/Warsaw',currency:'PLN'},user:{id:'fixture',is_admin:admin,is_active:true},states:{},connected:true,connection,callService(){throw Error('write forbidden');},callApi:async()=>[],
-    callWS:async q=>{calls.push(q.type);const h=holds.get(q.type.split('/').pop());if(h){holds.delete(q.type.split('/').pop());await h;}return answer(q);}};
+    callWS:async q=>{calls.push(q.type);const h=holds.get(q.type.split('/').pop());if(h){holds.delete(q.type.split('/').pop());await h;}const error=failWith?.(q);if(error)throw error;return answer(q);}};
   const card=w.document.createElement('ha-energy-email');card.setConfig({show_support:false,show_help:false});w.document.body.append(card);card.hass=hass;
   const root=()=>card.shadowRoot;
-  return {w,card,calls,hold,previews:()=>previews,root,
+  // Fails chosen reads without replacing callWS (a new callWS is a new connection identity).
+  return {w,card,calls,hold,previews:()=>previews,root,fail:fn=>{failWith=fn;},
     load:()=>root().querySelector('[data-energy-build1="preview-load"]'),
     note:()=>root().querySelector('[data-energy-build1-preview]')?.textContent.trim(),
     frame:()=>root().querySelector('[data-energy-build1-preview] iframe'),
@@ -294,7 +295,9 @@ test('a failed or timed-out preview explains itself in Polish and English and of
     mode='ok';assert.equal(await client.preview(),true);assert.equal(client.state().previewStatus,null);assert.equal(client.state().preview.html,'<p>ok</p>');
     mode='hang';const pending=client.preview();await tick();assert.equal(client.state().previewStatus,'loading');
     t.mock.timers.tick(15000);await tick();assert.equal(client.state().previewStatus,'loading','a day preview is not cut off after 15 s');
-    t.mock.timers.tick(105000);assert.equal(await pending,false);assert.equal(client.state().previewStatus,'timeout');
+    t.mock.timers.tick(105000);assert.equal(await pending,false);
+    // 4.1.2: the preview on screen stays; only a first preview reports the timeout itself.
+    assert.equal(client.state().previewStatus,'refresh_failed');assert.equal(client.state().preview.html,'<p>ok</p>');
   }finally{client.stop();guard.dispose();t.mock.timers.reset();}
 });
 
@@ -347,23 +350,26 @@ test('e-mail card legacy tabs wrap and never scroll sideways',()=>{
 // p-home/candidate-fb29888/preview-check/wst-admin-final.json: year model 94-100 s,
 // today snapshot 9 s, year preview 69-75 s, grants about 1 s, analysis updates every ~5 min.
 const WST={grants:1000,yearModel:94000,live:9000,yearPreview:75000,dayModel:9000,dayPreview:6000};
-function timedHarness({failPreview=null}={}){
+// A model read for a period without any data so far.
+const emptied=m=>{m.totals.import_kwh=null;for(const r of m.hourly)r.kwh=null;m.period.complete=false;return m;};
+function timedHarness(options={}){
+  const opts={failPreview:null,failModel:null,empty:false,current:false,...options};
   const calls=[];let subscriber=null;
-  const model=q=>{const m=golden();m.period.kind=q.period;m.period.timezone='Europe/Warsaw';m.tag=q.period+(q.mode==='so_far'?':live':'');return m;};
+  const model=q=>{const m=golden();m.period.kind=q.period;m.period.timezone='Europe/Warsaw';m.tag=q.period+(q.mode==='so_far'?':live':'');if(opts.current&&!q.date)m.period.complete=false;return opts.empty&&!q.date&&q.mode!=='so_far'?emptied(m):m;};
   const connection={connected:true,subscribeMessage:async fn=>{subscriber=fn;return()=>{subscriber=null;};}};
   const later=(ms,value)=>new Promise((resolve,reject)=>setTimeout(()=>value instanceof Error||value?.code?reject(value):resolve(value),ms));
   const hass={user:{id:'A',is_active:true,is_admin:true},connected:true,connection,config:{time_zone:'Europe/Warsaw'},locale:{language:'pl'},
     callWS:q=>{calls.push({...q,at:Date.now()});
       if(q.type.endsWith('feature_capabilities'))return later(WST.grants,clone(caps));
-      if(q.representation==='model')return later(q.mode==='so_far'?WST.live:q.period==='year'?WST.yearModel:WST.dayModel,model(q));
-      if(failPreview)return later(WST.dayPreview,{code:failPreview});
+      if(q.representation==='model')return later(q.mode==='so_far'?WST.live:q.period==='year'?WST.yearModel:WST.dayModel,opts.failModel&&q.mode!=='so_far'?{code:opts.failModel}:model(q));
+      if(opts.failPreview)return later(q.period==='year'?WST.yearPreview:WST.dayPreview,{code:opts.failPreview});
       return later(q.period==='year'?WST.yearPreview:WST.dayPreview,{html:`<p>${q.period} ${calls.length}</p>`,context:{access_purpose:'report_read'},period:{kind:q.period},display:{timezone:q.timezone,language:q.language,date_language:q.date_language,hour_cycle:q.hour_cycle}});}};
   const card={isConnected:true,_hass:hass};
   const guard=createTariffGuardV3({getHass:()=>card._hass,browser:null});
   const client=createEnergyModelV53({card,guard,format:{forHass:()=>({language:'pl',dateLanguage:'pl',timeZone:'Europe/Warsaw',hourCycle:'h23'})}});
   const yearModels=()=>calls.filter(q=>q.representation==='model'&&q.period==='year').length;
   const previews=()=>calls.filter(q=>q.type.endsWith('/energy_report')&&!q.representation);
-  return {client,guard,calls,yearModels,previews,signal:()=>subscriber?.({}),stop:()=>{client.stop();guard.dispose();}};
+  return {client,guard,calls,opts,yearModels,previews,signal:()=>subscriber?.({}),stop:()=>{client.stop();guard.dispose();}};
 }
 // Advances mock time second by second and checks the state after each second.
 async function run(t,seconds,each=()=>{}){for(let i=0;i<seconds;i++){t.mock.timers.tick(1000);await tick();each();}}
@@ -420,29 +426,110 @@ test('EO-P6 a day period still re-reads its model on every update',async t=>{
 });
 // EO-E1: just after midnight HA Tools Email has no report for today.
 test('EO-E1 a preview for today without data says so and offers yesterday; another period offers the previous one',async t=>{
-  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness({failPreview:'energy_report_unavailable'});
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness({failPreview:'energy_report_unavailable',empty:true});
   try{
     h.client.update({period:'day',mode:'full'});await tick();await run(t,30);
     void h.client.preview();await run(t,10);assert.equal(h.client.state().previewStatus,'no_data_today');
-    h.client.update({period:'day',mode:'full',date:'2026-10-16'});await tick();await run(t,30);
+    h.client.update({period:'month',mode:'full'});await tick();await run(t,30);
     void h.client.preview();await run(t,10);assert.equal(h.client.state().previewStatus,'no_data_period');
   }finally{h.stop();t.mock.timers.reset();}
   for(const [language,status,text,button] of [['pl','no_data_today',/Brak jeszcze danych za dziś\. Wybierz wczoraj\./,'Wczoraj'],['en','no_data_today',/No data for today yet\. Choose yesterday\./,'Yesterday'],['pl','no_data_period',/Brak jeszcze danych za ten okres/,'Poprzedni okres'],['en','no_data_period',/No report data for this period yet/,'Previous period']]){
     const dom=new JSDOM(createEnergyBuild1ViewV53({language}).markup(null,{section:'reports',reportAccess:true,schedules:[],deliveries:[],previewStatus:status}));
     try{const holder=dom.window.document.querySelector('[data-energy-build1-preview]');assert.match(holder.textContent,text);
-      const go=holder.querySelector('[data-energy-build1="previous"]');assert.equal(go?.textContent,button);assert.equal(holder.querySelector('[data-energy-build1="preview-load"]'),null);}finally{dom.window.close();}
+      const go=holder.querySelector('[data-energy-build1="previous"]');assert.equal(go?.textContent,button);assert.equal(go.dataset.value,'preview');assert.equal(holder.querySelector('[data-energy-build1="preview-load"]'),null);
+      assert.equal(holder.querySelector('[data-preview-status]').getAttribute('role'),'status');}finally{dom.window.close();}
   }
 });
-test('EO-E1 in the card: Yesterday opens the previous day',async()=>{
-  const f=emailCard({language:'pl'});
+test('EO-E1 in the card: Yesterday opens the previous day and loads its preview by itself',async()=>{
+  // Today has no data at all (empty model); yesterday has its report.
+  const f=emailCard({language:'pl',model:(m,q)=>q.date||q.mode==='so_far'?m:emptied(m)});
   try{
     await tick();await tick();f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();await tick();await tick();
-    const original=f.card._hass.callWS;f.card._hass.callWS=async q=>{if(q.type.endsWith('/energy_report')&&!q.representation)throw {code:'energy_report_unavailable'};return original(q);};
+    const original=f.card._hass.callWS;f.card._hass.callWS=async q=>{if(q.type.endsWith('/energy_report')&&!q.representation&&!q.anchor)throw {code:'energy_report_unavailable'};return original(q);};
     f.load().click();await tick();await tick();
     assert.match(f.note(),/Brak jeszcze danych za dziś\. Wybierz wczoraj\./);
-    f.root().querySelector('[data-energy-build1-preview] [data-energy-build1="previous"]').click();await tick();
+    f.root().querySelector('[data-energy-build1-preview] [data-energy-build1="previous"]').click();
+    for(let i=0;i<12;i++)await tick();
     assert.equal(f.card._build1ClientV53.state().selection.period,'day');assert.match(f.card._build1ClientV53.state().selection.date||'',/^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(f.frame()?.srcdoc.includes('report'),'the preview for yesterday loads without another click');
   }finally{f.close();}
+});
+// Round 6 (P-HOME on 553f445): at the 30-min year re-read HA Tools Email answered the preview
+// with energy_report_unavailable after 47 s and the card replaced the open preview with
+// "Brak jeszcze danych za ten okres. Wybierz poprzedni okres."
+test('EO-P6 a failed year preview refresh keeps the open preview with its time; the next cycle refreshes it',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness();
+  try{
+    h.client.update({period:'year',mode:'full'});await tick();await run(t,110);
+    void h.client.preview();await run(t,80);
+    const first=h.client.state().preview;assert.match(first.html,/year/);
+    h.opts.failPreview='energy_report_unavailable';
+    let gone=0,empty=0;const watch=()=>{const s=h.client.state();if(!s.preview)gone++;if(/^no_data/.test(s.previewStatus||''))empty++;};
+    for(let minute=5;minute<=40;minute+=5){h.signal();await run(t,300,watch);}
+    assert.equal(h.previews().length,2,'the refresh was tried');
+    assert.equal(gone,0,'the preview stays on screen');assert.equal(empty,0,'a failed refresh is not "no data"');
+    let s=h.client.state();assert.equal(s.previewStatus,'refresh_failed');assert.equal(s.preview.id,first.id);assert.ok(Number.isFinite(first.at));assert.equal(s.preview.at,first.at);assert.equal(s.previewRefreshing,false);
+    h.opts.failPreview=null;
+    for(let minute=45;minute<=75;minute+=5){h.signal();await run(t,300,watch);}
+    s=h.client.state();assert.equal(gone,0);assert.equal(h.previews().length,3,'the next throttle cycle refreshes on its own');
+    assert.notEqual(s.preview.id,first.id);assert.equal(s.previewStatus,null);assert.ok(s.preview.at>first.at);
+  }finally{h.stop();t.mock.timers.reset();}
+});
+test('EO-P6 a failed model refresh keeps the shown model and preview and records the time they show',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness();
+  try{
+    h.client.update({period:'year',mode:'full'});await tick();await run(t,110);
+    void h.client.preview();await run(t,80);
+    const shownAt=h.client.state().modelAt,preview=h.client.state().preview.id;
+    h.opts.failModel='energy_report_unavailable';
+    let lost=0;const watch=()=>{const s=h.client.state();if(!s.model||!s.preview)lost++;};
+    for(let minute=5;minute<=40;minute+=5){h.signal();await run(t,300,watch);}
+    let s=h.client.state();assert.equal(h.yearModels(),2);assert.equal(lost,0,'model and preview stay on screen');
+    assert.equal(s.status,'ready');assert.ok(Number.isFinite(shownAt));assert.deepEqual(s.refreshFailed,{error:'energy_report_unavailable',at:shownAt});assert.equal(s.preview.id,preview);
+    // The failed read waits a full throttle cycle; updates in between only re-check grants.
+    h.signal();await run(t,300,watch);assert.equal(h.yearModels(),2);
+    h.opts.failModel=null;
+    for(let minute=50;minute<=75;minute+=5){h.signal();await run(t,300,watch);}
+    s=h.client.state();assert.equal(lost,0);assert.equal(h.yearModels(),3);assert.equal(s.refreshFailed,null);assert.ok(s.modelAt>shownAt);
+  }finally{h.stop();t.mock.timers.reset();}
+});
+test('EO-E1 energy_report_unavailable is "no data" only for an empty period; a current period with data is partial, a past one an error',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=timedHarness({failPreview:'energy_report_unavailable',current:true});
+  try{
+    for(const [selection,status] of [[{period:'day'},'partial_today'],[{period:'week'},'partial'],[{period:'month'},'partial'],[{period:'year'},'partial'],[{period:'day',date:'2026-10-16'},'error'],[{period:'year',date:'2025-06-01'},'error']]){
+      h.client.update({...selection,mode:'full'});await tick();await run(t,selection.period==='year'?110:30);
+      void h.client.preview();await run(t,selection.period==='year'?80:10);
+      assert.equal(h.client.state().previewStatus,status,JSON.stringify(selection));
+    }
+  }finally{h.stop();t.mock.timers.reset();}
+  for(const [language,status,text,earlier] of [['pl','partial',/Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane\./,null],['en','partial',/The report for this period is not ready yet/,null],['pl','partial_today',/Raport za dziś nie jest jeszcze gotowy/,'Wczoraj'],['en','partial_today',/The report for today is not ready yet/,'Yesterday']]){
+    const dom=new JSDOM(createEnergyBuild1ViewV53({language}).markup(null,{section:'reports',reportAccess:true,schedules:[],deliveries:[],previewStatus:status}));
+    try{const holder=dom.window.document.querySelector('[data-energy-build1-preview]');assert.match(holder.textContent,text);assert.doesNotMatch(holder.textContent,/Wybierz poprzedni okres|Choose the previous period/);
+      assert.equal(holder.querySelector('[data-preview-status]').getAttribute('role'),'status');assert.ok(holder.querySelector('[data-energy-build1="preview-load"]'));
+      assert.equal(holder.querySelector('[data-energy-build1="previous"]')?.textContent??null,earlier);}finally{dom.window.close();}
+  }
+});
+test('EO-P6 in the card: a failed refresh keeps the preview with "showing data from HH:MM" and Retry (role=status)',async()=>{
+  for(const [language,note,retry] of [['pl',/^Nie udało się odświeżyć – pokazuję dane z \d{2}:\d{2}\.$/,'Spróbuj ponownie'],['en',/^Couldn't refresh – showing data from \d{2}:\d{2}\.$/,'Retry']]){
+    const f=emailCard({language});
+    try{
+      await tick();await tick();f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();await tick();await tick();
+      f.load().click();await tick();await tick();assert.ok(f.frame()?.srcdoc.includes('report 1'));
+      f.fail(q=>q.type.endsWith('/energy_report')&&!q.representation?{code:'energy_report_unavailable'}:null);
+      await f.card._build1ClientV53.preview();await tick();
+      const holder=f.root().querySelector('[data-energy-build1-preview]'),failed=holder.querySelector('[data-preview-refresh-failed]');
+      assert.ok(f.frame()?.srcdoc.includes('report 1'),'the old preview stays');assert.ok(failed);
+      assert.match(failed.querySelector('p').textContent,note);assert.equal(failed.querySelector('p').getAttribute('role'),'status');assert.equal(holder.querySelector('[role="alert"]'),null);
+      const again=failed.querySelector('button');assert.equal(again.textContent,retry);
+      f.fail(null);again.click();for(let i=0;i<6;i++)await tick();
+      assert.ok(f.frame()?.srcdoc.includes('report 2'));assert.equal(f.root().querySelector('[data-preview-refresh-failed]'),null);
+      // A failed model refresh keeps the shown data and says so under the card.
+      f.fail(q=>q.representation==='model'&&q.mode!=='so_far'?{code:'energy_report_unavailable'}:null);
+      f.card._build1ClientV53.refresh();for(let i=0;i<8;i++)await tick();
+      const stale=f.root().querySelector('[data-build1-extra] [data-refresh-failed]');assert.ok(stale);assert.match(stale.textContent,note);assert.equal(stale.getAttribute('role'),'status');
+      assert.ok(f.card._build1ClientV53.state().model);assert.ok(f.frame(),'the preview stays too');
+    }finally{f.close();}
+  }
 });
 // EO-P7: the 211 KB yearly document is built and assigned once, not on every paint.
 test('EO-P7 the preview document is assigned once per preview and theme, not on every paint',async()=>{
@@ -456,7 +543,21 @@ test('EO-P7 the preview document is assigned once per preview and theme, not on 
     for(let i=0;i<5;i++)f.card.hass={...f.card._hass};await tick();
     assert.equal(sets,1,'device switches and hass updates do not reassign the document');
     f.root().querySelector('[data-energy-build1="preview-theme"][data-value="dark"]').click();await tick();assert.equal(sets,2);
-    assert.match(read('shared/ha-tools-energy-model.js'),/out\.preview=view\.preview\?\{html:view\.preview\.html,id:view\.preview\.id\}:null/);
+    assert.match(read('shared/ha-tools-energy-model.js'),/out\.preview=view\.preview\?\{html:view\.preview\.html,id:view\.preview\.id,at:view\.preview\.at\}:null/);
+  }finally{f.close();}
+});
+test('EO-P7 an entity-only hass update does not repaint the card; a locale or user change does',async()=>{
+  const f=emailCard({language:'en'});
+  try{
+    await tick();await tick();f.root().querySelector('[data-energy-build1="section"][data-value="reports"]').click();await tick();await tick();await tick();
+    f.load().click();await tick();await tick();assert.ok(f.frame());
+    // paint() applies the theme first; count paints through it.
+    f.card.hass={...f.card._hass};await tick();
+    const theme=f.card._applyThemeV150;let paints=0;f.card._applyThemeV150=function(...a){paints++;return theme?.apply(this,a);};
+    for(let i=0;i<20;i++)f.card.hass={...f.card._hass,states:{[`sensor.s${i}`]:{state:String(i)}}};await tick();
+    assert.equal(paints,0,'entity changes alone do not repaint');assert.ok(f.frame());
+    f.card.hass={...f.card._hass,locale:{...f.card._hass.locale,language:'pl'},language:'pl'};await tick();
+    assert.ok(paints>0,'a locale change repaints');assert.match(f.root().textContent,/Raporty|Podgląd|Energia/);
   }finally{f.close();}
 });
 // EO-E2: items of the ⋯ menu (and the Retry under an error) use the card's button style.

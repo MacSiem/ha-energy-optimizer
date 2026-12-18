@@ -28,6 +28,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   const active=card=>eligible(card)&&card.isConnected&&card.preview!==true;
   const pl=card=>String(card._hass?.locale?.language||card._hass?.language||'en').startsWith('pl');
   const text=(card,en,polish)=>pl(card)?polish:en;
+  const refreshFailedText=(card,at)=>{let time='';try{const ui=format.forHass(card._hass);time=Number.isFinite(at)?new Intl.DateTimeFormat(pl(card)?'pl-PL':'en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:['h11','h12'].includes(ui?.hourCycle)?'h12':'h23',timeZone:card._hass?.config?.time_zone||undefined}).format(new Date(at)):'';}catch(_){time='';}
+    return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
   let painting=new WeakSet();
   const presentations=new WeakMap();
   const startupReads=new WeakMap();
@@ -119,13 +121,16 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         const tab=button.dataset.value,feature=tab==='reports'?'energy_reports':tab==='costs'?'energy_tariff':null;
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
+      if(extraChanged&&staleText){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-refresh-failed','');p.textContent=staleText;extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Spróbuj ponownie');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
       const tariffArea=root.querySelector('[data-build1-tariff-host]');
       const tariffGrant=grants?.energy_tariff;
@@ -140,7 +145,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(s.preview?.html&&grants?.energy_reports?.read===true&&grants?.energy_reports?.visible===true){
         const holder=panel.querySelector('[data-energy-build1-preview]');if(holder){
           holder.style.marginTop='';
-          for(const node of [...holder.children])if(node.tagName!=='IFRAME'&&!node.hasAttribute('data-preview-updating'))node.remove();
+          for(const node of [...holder.children])if(node.tagName!=='IFRAME'&&!node.hasAttribute('data-preview-updating')&&!node.hasAttribute('data-preview-refresh-failed'))node.remove();
           let frame=holder.querySelector('iframe');if(!frame){frame=doc.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');holder.append(frame);memory.previewKey=null;}
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           // The document is built and assigned once per preview and theme, not on every paint.
@@ -150,6 +155,12 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           let marker=holder.querySelector('[data-preview-updating]');
           if(updating&&!marker){marker=doc.createElement('p');marker.setAttribute('data-preview-updating','');marker.setAttribute('role','status');marker.style.cssText='margin:0 0 8px;font-size:12px;opacity:.75';holder.prepend(marker);}
           if(marker){if(updating)marker.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');else marker.remove();}
+          // 4.1.2: a failed refresh keeps this preview and says which time it shows.
+          const failed=!updating&&s.previewStatus==='refresh_failed',failedText=failed?refreshFailedText(card,s.preview.at):'';
+          let note=holder.querySelector('[data-preview-refresh-failed]');
+          if(failed&&note?.dataset.text!==failedText){note?.remove();note=doc.createElement('div');note.setAttribute('data-preview-refresh-failed','');note.dataset.text=failedText;note.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;font-size:12px';
+            const p=doc.createElement('p');p.setAttribute('role','status');p.style.margin='0';p.textContent=failedText;const retry=doc.createElement('button');retry.type='button';retry.dataset.energyBuild1='preview-load';retry.dataset.value='retry';retry.textContent=text(card,'Retry','Spróbuj ponownie');note.append(p,retry);holder.prepend(note);}
+          else if(!failed)note?.remove();
         }
       }else {
         memory.previewKey=null;
@@ -163,7 +174,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           // space above the preview as well as the preview's own dimensions.
           holder.style.marginTop='0px';
           if(Number.isFinite(memory.previewTop)){const top=holder.getBoundingClientRect().top-panel.getBoundingClientRect().top;holder.style.marginTop=`${Math.max(0,memory.previewTop-top)}px`;}
-        }else{holder?.querySelector('iframe')?.remove();holder?.querySelector('[data-preview-updating]')?.remove();}
+        }else{holder?.querySelector('iframe')?.remove();holder?.querySelector('[data-preview-updating]')?.remove();holder?.querySelector('[data-preview-refresh-failed]')?.remove();}
       }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       // 4.1.2: a window opened by the compact Send now opens the send form once Reports
@@ -216,6 +227,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(!s.model)return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
       if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
       card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
+      // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.
+      if(value==='preview')await ctl.preview();
     } else if(action==='send-now'){reports(card)?.openSend();}
     else if(action==='email-add'){reports(card)?.openSend({email:true});}
     else if(action==='delivery-retry'){reports(card)?.openSend({retryId:value});}
@@ -264,7 +277,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     // The original setter owns first discovery, context purges, quiet recovery,
     // and existing form/transport lifetimes until this identity confirms schema.
     if(full(this)){
+      // 4.1.2 (EO-P7): HA sends a new hass object for every entity change. This card shows
+      // none of those entities, so the full paint (about 2-7 ms) runs only when a part it
+      // reads changes; model updates repaint through the client as before.
+      const key=[value?.connection,value?.callWS,value?.user,value?.connected,value?.locale,value?.language,value?.themes,value?.selectedTheme,value?.config],last=this._build1HassKeyV412;
+      const unchanged=!!last&&key.every((v,i)=>v===last[i]);this._build1HassKeyV412=key;
       this._hass=value;this._lang=String(value?.locale?.language||value?.language||'en').startsWith('pl')?'pl':'en';this._build1ClientV53.update(this._build1SelectionV53);
+      if(unchanged&&this.isConnected&&this.shadowRoot?.querySelector('[data-build1-content]'))return;
       if(render(this))return;
     }
     const result=hass.set.call(this,value);probe(this);return result;

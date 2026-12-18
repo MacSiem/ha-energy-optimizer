@@ -35,6 +35,10 @@
 - On a 360 px phone the Energy report tile of a household member says **Admin only** (Polish: **Tylko admin**) instead of a sentence that ran past the tile; the full sentence "Reports are for the administrator" is shown when you point at the tile and is read by screen readers. The compact card keeps the full sentence.
 - An Energy tile with no known tariff zone or cheap window says **No data** once instead of "No data · No data", which also ran past the tile in Polish at 360 px.
 - The send history shows **No data** (Polish: **Brak danych**) for an attempt of unknown origin instead of "Unknown"; the history module is the same file as in HA Tools Email Reports.
+- A failed refresh no longer removes what is on screen. When HA Tools Email cannot refresh an open report preview (for example a yearly report at its 30-minute re-read), the preview stays with "Couldn't refresh – showing data from HH:MM." (Polish: "Nie udało się odświeżyć – pokazuję dane z HH:MM.") and **Retry**; when the energy data itself cannot be refreshed, the shown data stays with the same note under the card. The note is a status message, not an alert, and the next regular refresh tries again on its own.
+- "No data for this period yet" appears only when the period really has no data. HA Tools Email gives the same answer for any failure of a report, so the card now checks the period's energy data first: a period with data that cannot be previewed says "Preview unavailable" with **Retry**, and the current day, week, month or year with data so far says the report is not ready yet (partial data so far) instead of asking to choose the previous period.
+- **Yesterday** and **Previous period** under an empty preview open that period and load its preview by themselves, without another click on **Load preview**.
+- The full Energy cards no longer redraw on every Home Assistant entity change. They show none of those entities, so they now redraw only when the account, language, theme or connection changes, or when their own energy data or report changes (on a busy home this was a full redraw of 2–7 ms several times a second).
 
 ## 4.1.1 (2026-12-07)
 

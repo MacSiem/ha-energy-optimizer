@@ -7695,13 +7695,13 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   // Server updates carry no detail. A long period is read again only once its model is this old;
   // until then an update only re-checks grants (HA Tools Email builds a year in 75-103 s).
   const refreshAfterMs={day:0,week:0,month:15*60000,year:30*60000};
-  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false;
-  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null};
+  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
+  let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null,modelAt:null,refreshFailed:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null};emit();}
+  function clear(status='idle',resetSupport=false){epoch++;pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -7794,7 +7794,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       const model=await call({type:'ha_tools_email/energy_report',...s,representation:'model'});
       if(!current(e))return;
       if(!validModel(model,s))throw Error('invalid_energy_model');
-      timeouts=0;loadedAt=Date.now();loadedKey=key;view.model=clone(model);view.status='ready';view.error=null;emit();
+      timeouts=0;loadedAt=Date.now();loadedKey=key;view.model=clone(model);view.modelAt=loadedAt;view.refreshFailed=null;view.status='ready';view.error=null;
+      // A preview that failed before this model arrived is judged by it (empty, partial or failed).
+      if(unavailableBeforeModel&&!view.preview&&view.previewStatus==='error')view.previewStatus=missingStatus(s);unavailableBeforeModel=false;emit();
       // A preview clicked during the model read goes before the today snapshot.
       if(previewQueued){liveLater=true;return;}
       await live(e,call);
@@ -7802,6 +7804,11 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // The newest read timed out while HA Tools Email still works on it: stay loading and
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
+      // 4.1.2: a failed refresh never removes the model on screen. It stays with the time it
+      // shows; the next throttle cycle (or Retry) reads again. Access and setup edges still clear it.
+      else if(current(e)&&view.model&&loadedKey===key&&!['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)){
+        refreshPreview=false;refreshing=false;view.status='ready';view.error=error?.code||error?.message||'unavailable';view.refreshFailed={error:view.error,at:view.modelAt};
+        if(refreshAfterMs[s.period])loadedAt=Date.now();emit();}
       else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();afterRead();if(previewQueued&&view.capabilities&&ack&&!raw)void preview();else if(pending||grantsOnly||liveLater)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
@@ -7818,17 +7825,25 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
+  const hasData=m=>Number(m?.totals?.import_kwh)>0||(Array.isArray(m?.hourly)?m.hourly:[]).some(r=>r?.kwh!=null&&Number.isFinite(Number(r.kwh))&&Number(r.kwh)!==0);
+  function missingStatus(s){
+    const m=loadedKey===JSON.stringify(s)?view.model:null;
+    if(!m)return 'error';
+    if(!hasData(m))return s.period==='day'&&!s.date?'no_data_today':'no_data_period';
+    // A current period with data so far: its report is not ready yet; this is not "no data".
+    return m.period?.complete===false?(s.period==='day'&&!s.date?'partial_today':'partial'):'error';
+  }
   // queue:false is the automatic refresh after a server update; it never waits or reports.
   async function preview({queue=true}={}){
     observe();if(!available())return false;
     // Grants are being re-read: wait for them instead of failing.
-    if(!view.capabilities){if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
+    if(!view.capabilities){if(queue&&view.preview&&!pending&&!grantsOnly&&!raw&&view.status!=='loading'){invalidate();return false;}if(queue&&(pending||grantsOnly||raw||view.status==='loading')){previewQueued=true;view.previewStatus='waiting';emit();}else if(queue){previewQueued=false;view.previewStatus='error';emit();}return false;}
     const grant=view.capabilities.energy_reports;
     if(grant?.visible!==true||grant?.read!==true){if(queue){previewQueued=false;view.previewStatus='denied';emit();}return false;}
     // A preview already in flight keeps its own loading state; a second click adds nothing.
     if(raw?.preview)return false;
     if(!ack||raw||guard.occupied()){if(queue){previewQueued=true;view.previewStatus='waiting';emit();}return false;}
-    previewQueued=false;
+    previewQueued=false;unavailableBeforeModel=false;
     // The preview on screen stays until its replacement arrives.
     const e=epoch,token=guard.snapshot(),lane={preview:true},s={...selection};raw=lane;view.previewStatus='loading';emit();
     const ui=format.forHass(card._hass),request={type:'ha_tools_email/energy_report',period:s.period,...(s.date?{anchor:s.date}:{}),language:String(ui.language).startsWith('pl')?'pl':'en',date_language:String(ui.dateLanguage).startsWith('pl')?'pl':'en',timezone:ui.timeZone,hour_cycle:['h11','h12'].includes(ui.hourCycle)?'12':'24'};
@@ -7837,17 +7852,21 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     try{reservation=guard.reserve?.(token) || null;
       const result=await guard.call(token,request,false,reservation);if(!current(e))return false;
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==s.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
-      view.preview={html:result.html,id:++previewSeq};view.previewStatus=null;emit();return true;
+      view.preview={html:result.html,id:++previewSeq,at:Date.now()};view.previewStatus=null;emit();return true;
     }catch(error){if(current(e)){
-      // HA Tools Email answers energy_report_unavailable for a period it has no report for yet (today just after midnight).
-      const missing=error?.code==='energy_report_unavailable';
-      view.preview=null;view.error=error?.code||'preview_unavailable';view.previewStatus=error?.code==='timeout'?'timeout':missing?(s.period==='day'&&!s.date?'no_data_today':'no_data_period'):'error';
-      if(['unauthorized','not_allowed'].includes(error?.code)){clear('denied');pending=false;}emit();}return false;}
+      const code=error?.code;view.error=code||'preview_unavailable';
+      if(['unauthorized','not_allowed'].includes(code)){clear('denied');pending=false;}
+      // 4.1.2: a failed refresh keeps the preview on screen with the time it shows.
+      else if(view.preview)view.previewStatus='refresh_failed';
+      // energy_report_unavailable is HA Tools Email's answer to any failure, so it means
+      // "no data" only when the model read for this period has no data either.
+      else{view.previewStatus=code==='timeout'?'timeout':code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
+      emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();afterRead();if(pending||grantsOnly||liveLater)void pump();}
   }
   // The preview HTML (a yearly report is about 211 KB) is an immutable string: it is
   // passed through, not copied on every paint.
-  function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id}:null;return out;}
+  function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id,at:view.preview.at}:null;return out;}
   return {update,state,preview,stop,refresh:invalidate};
 }
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
@@ -8108,11 +8127,16 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
       timeout:t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'),
       error:t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'),
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
-      no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
+      no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
+      partial:t('The report for this period is not ready yet; the period has partial data so far. Retry later.','Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane. Spróbuj później.'),
+      partial_today:t('The report for today is not ready yet; today has partial data so far. Retry later or choose yesterday.','Raport za dziś nie jest jeszcze gotowy – dziś są na razie częściowe dane. Spróbuj później albo wybierz wczoraj.'),denied:t('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.')};
     if(!notes[status])return `<p>${t('Load the report preview.','Wczytaj podgląd raportu.')}</p>`;
     const busy=['loading','waiting'].includes(status);
-    const earlier=status==='no_data_today'?action('previous',t('Yesterday','Wczoraj')):status==='no_data_period'?action('previous',t('Previous period','Poprzedni okres')):'';
-    return `<p role="${busy?'status':'alert'}" data-preview-status="${status}"${busy?' aria-busy="true"':''}>${notes[status]}</p>${earlier}${['timeout','error'].includes(status)?action('preview-load',t('Retry','Ponów'),'retry'):''}`;
+    // The earlier period chosen here loads its preview by itself (value "preview").
+    const earlier=['no_data_today','partial_today'].includes(status)?action('previous',t('Yesterday','Wczoraj'),'preview'):status==='no_data_period'?action('previous',t('Previous period','Poprzedni okres'),'preview'):'';
+    // Only a failure is an alert; an empty or not-yet-ready period is a status.
+    const alert=['timeout','error','denied'].includes(status);
+    return `<p role="${alert?'alert':'status'}" data-preview-status="${status}"${busy?' aria-busy="true"':''}>${notes[status]}</p>${earlier}${['timeout','error','partial','partial_today'].includes(status)?action('preview-load',t('Retry','Ponów'),'retry'):''}`;
   };
   const cadenceText=c=>({daily:t('Daily','Dzienny'),weekly:t('Weekly','Tygodniowy'),monthly:t('Monthly','Miesięczny')}[c]||String(c||''));
   const formatted=(name,...args)=>{const value=format?.[name]?.(...args);return esc(value??unknown());};
@@ -8332,6 +8356,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   const active=card=>eligible(card)&&card.isConnected&&card.preview!==true;
   const pl=card=>String(card._hass?.locale?.language||card._hass?.language||'en').startsWith('pl');
   const text=(card,en,polish)=>pl(card)?polish:en;
+  const refreshFailedText=(card,at)=>{let time='';try{const ui=format.forHass(card._hass);time=Number.isFinite(at)?new Intl.DateTimeFormat(pl(card)?'pl-PL':'en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:['h11','h12'].includes(ui?.hourCycle)?'h12':'h23',timeZone:card._hass?.config?.time_zone||undefined}).format(new Date(at)):'';}catch(_){time='';}
+    return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
   let painting=new WeakSet();
   const presentations=new WeakMap();
   const startupReads=new WeakMap();
@@ -8423,13 +8449,16 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         const tab=button.dataset.value,feature=tab==='reports'?'energy_reports':tab==='costs'?'energy_tariff':null;
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
       if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
+      if(extraChanged&&staleText){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-refresh-failed','');p.textContent=staleText;extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Spróbuj ponownie');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // Existing editor owns tariffs, migrations, validation, and write authority.
       const tariffArea=root.querySelector('[data-build1-tariff-host]');
       const tariffGrant=grants?.energy_tariff;
@@ -8444,7 +8473,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(s.preview?.html&&grants?.energy_reports?.read===true&&grants?.energy_reports?.visible===true){
         const holder=panel.querySelector('[data-energy-build1-preview]');if(holder){
           holder.style.marginTop='';
-          for(const node of [...holder.children])if(node.tagName!=='IFRAME'&&!node.hasAttribute('data-preview-updating'))node.remove();
+          for(const node of [...holder.children])if(node.tagName!=='IFRAME'&&!node.hasAttribute('data-preview-updating')&&!node.hasAttribute('data-preview-refresh-failed'))node.remove();
           let frame=holder.querySelector('iframe');if(!frame){frame=doc.createElement('iframe');frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');holder.append(frame);memory.previewKey=null;}
           frame.title=text(card,'Energy report preview','Podgląd raportu energii');frame.style.cssText=`display:block;width:100%;max-width:${card._build1DeviceV53==='phone'?'390px':'100%'};height:560px;border:0;`;
           // The document is built and assigned once per preview and theme, not on every paint.
@@ -8454,6 +8483,12 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           let marker=holder.querySelector('[data-preview-updating]');
           if(updating&&!marker){marker=doc.createElement('p');marker.setAttribute('data-preview-updating','');marker.setAttribute('role','status');marker.style.cssText='margin:0 0 8px;font-size:12px;opacity:.75';holder.prepend(marker);}
           if(marker){if(updating)marker.textContent=text(card,'Refreshing preview…','Odświeżanie podglądu…');else marker.remove();}
+          // 4.1.2: a failed refresh keeps this preview and says which time it shows.
+          const failed=!updating&&s.previewStatus==='refresh_failed',failedText=failed?refreshFailedText(card,s.preview.at):'';
+          let note=holder.querySelector('[data-preview-refresh-failed]');
+          if(failed&&note?.dataset.text!==failedText){note?.remove();note=doc.createElement('div');note.setAttribute('data-preview-refresh-failed','');note.dataset.text=failedText;note.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;font-size:12px';
+            const p=doc.createElement('p');p.setAttribute('role','status');p.style.margin='0';p.textContent=failedText;const retry=doc.createElement('button');retry.type='button';retry.dataset.energyBuild1='preview-load';retry.dataset.value='retry';retry.textContent=text(card,'Retry','Spróbuj ponownie');note.append(p,retry);holder.prepend(note);}
+          else if(!failed)note?.remove();
         }
       }else {
         memory.previewKey=null;
@@ -8467,7 +8502,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
           // space above the preview as well as the preview's own dimensions.
           holder.style.marginTop='0px';
           if(Number.isFinite(memory.previewTop)){const top=holder.getBoundingClientRect().top-panel.getBoundingClientRect().top;holder.style.marginTop=`${Math.max(0,memory.previewTop-top)}px`;}
-        }else{holder?.querySelector('iframe')?.remove();holder?.querySelector('[data-preview-updating]')?.remove();}
+        }else{holder?.querySelector('iframe')?.remove();holder?.querySelector('[data-preview-updating]')?.remove();holder?.querySelector('[data-preview-refresh-failed]')?.remove();}
       }
       let reportsArea=root.querySelector('[data-build1-reports-host]');if(!reportsArea){reportsArea=doc.createElement('div');reportsArea.setAttribute('data-build1-reports-host','');root.querySelector('ha-card').append(reportsArea);}reportsArea.hidden=section!=='reports';if(reportActions)reportActions.mount(reportsArea);
       // 4.1.2: a window opened by the compact Send now opens the send form once Reports
@@ -8520,6 +8555,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       if(!s.model)return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
       if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
       card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
+      // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.
+      if(value==='preview')await ctl.preview();
     } else if(action==='send-now'){reports(card)?.openSend();}
     else if(action==='email-add'){reports(card)?.openSend({email:true});}
     else if(action==='delivery-retry'){reports(card)?.openSend({retryId:value});}
@@ -8568,7 +8605,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     // The original setter owns first discovery, context purges, quiet recovery,
     // and existing form/transport lifetimes until this identity confirms schema.
     if(full(this)){
+      // 4.1.2 (EO-P7): HA sends a new hass object for every entity change. This card shows
+      // none of those entities, so the full paint (about 2-7 ms) runs only when a part it
+      // reads changes; model updates repaint through the client as before.
+      const key=[value?.connection,value?.callWS,value?.user,value?.connected,value?.locale,value?.language,value?.themes,value?.selectedTheme,value?.config],last=this._build1HassKeyV412;
+      const unchanged=!!last&&key.every((v,i)=>v===last[i]);this._build1HassKeyV412=key;
       this._hass=value;this._lang=String(value?.locale?.language||value?.language||'en').startsWith('pl')?'pl':'en';this._build1ClientV53.update(this._build1SelectionV53);
+      if(unchanged&&this.isConnected&&this.shadowRoot?.querySelector('[data-build1-content]'))return;
       if(render(this))return;
     }
     const result=hass.set.call(this,value);probe(this);return result;
