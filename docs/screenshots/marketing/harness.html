@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Energy Optimizer marketing harness</title>
+<style>
+  html, body { margin: 0; padding: 24px; font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body.light { background: #f4f5f7; --primary-text-color:#1f2937; --secondary-text-color:#5b6472; --divider-color:#e3e6ea; --secondary-background-color:#eef0f3; --primary-color:#03a9f4; }
+  body.light ha-energy-optimizer { --card-background-color: #ffffff; --ha-card-background:#ffffff; --primary-background-color: #f4f5f7; }
+  body.dark { background: #111318; color-scheme: dark; --primary-text-color:#e6e8ee; --secondary-text-color:#9aa1ad; --divider-color:#2c2f3a; --secondary-background-color:#262935; --primary-color:#03a9f4; }
+  body.dark ha-energy-optimizer { --card-background-color: #1c1e26; --ha-card-background:#1c1e26; --primary-background-color: #111318; }
+  ha-energy-optimizer { display: block; }
+  ha-card { display:block; background: var(--ha-card-background, var(--card-background-color)); border-radius: 12px; border: 1px solid var(--divider-color); color: var(--primary-text-color); overflow: hidden; }
+</style>
+</head>
+<body>
+<script>
+// ---- Clock: today at 21:30 local, running forward (deterministic day shape). ----
+(function(){
+  const Real = Date; const base = new Real(); base.setHours(21, 30, 0, 0);
+  const delta = base.getTime() - Real.now();
+  class ShiftedDate extends Real { constructor(...a){ super(...(a.length ? a : [Real.now() + delta])); } static now(){ return Real.now() + delta; } }
+  window.Date = ShiftedDate;
+})();
+customElements.define('ha-card', class extends HTMLElement {
+  constructor(){ super(); this.attachShadow({mode:'open'}).innerHTML = '<style>:host{display:block;background:var(--ha-card-background,var(--card-background-color,#fff));border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--ha-card-border-color,var(--divider-color,#e0e0e0));color:var(--primary-text-color);box-shadow:0 1px 2px rgba(0,0,0,.06);overflow:hidden}</style><slot></slot>'; } });
+const MDI = { 'mdi:lightning-bolt': 'M11 15H6L13 1V9H18L11 23V15Z', 'mdi:close': 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  'mdi:chart-bar': 'M22 21H2V3H4V19H6V10H10V19H12V6H16V19H18V14H22V21Z', 'mdi:email-outline': 'M22 6C22 4.9 21.1 4 20 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V6M20 6L12 11L4 6H20M20 18H4V8L12 13L20 8V18Z' };
+customElements.define('ha-icon', class extends HTMLElement {
+  static get observedAttributes(){ return ['icon']; }
+  connectedCallback(){ this.draw(); } attributeChangedCallback(){ this.draw(); }
+  draw(){ const d = MDI[this.getAttribute('icon')] || MDI['mdi:lightning-bolt']; if (!this.shadowRoot) this.attachShadow({mode:'open'});
+    this.shadowRoot.innerHTML = '<style>:host{display:inline-flex;align-items:center;justify-content:center;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}svg{width:24px;height:24px;max-width:100%;max-height:100%;fill:currentColor}</style><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>'; } });
+const params = new URLSearchParams(location.search);
+const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+document.body.className = theme;
+document.documentElement.style.setProperty('--card-w', (params.get('width') || '520') + 'px');
+try {
+  ['ha-intro-dismissed-ha-energy-optimizer','ha-energy-optimizer-support-dismissed','ha-energy-insights-support-dismissed','ha-tools-support-dismissed']
+    .forEach(k => localStorage.setItem(k, '1'));
+} catch (e) {}
+</script>
+<ha-energy-optimizer id="card" style="width:var(--card-w)"></ha-energy-optimizer>
+<script src="../../../ha-energy-optimizer.js"></script>
+<script>
+(function () {
+  const TZ = 'Europe/Berlin', CUR = 'EUR', H = 3600000;
+  const now = Date.now();
+  const TODAY_IDX = Math.floor(new Date(new Date(now).setHours(0,0,0,0)).getTime() / 86400000);
+  const pad = n => String(n).padStart(2, '0');
+  const iso = ms => { const d = new Date(ms); const off = -d.getTimezoneOffset(); const s = off >= 0 ? '+' : '-';
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00${s}${pad(Math.floor(Math.abs(off)/60))}:${pad(Math.abs(off)%60)}`; };
+  const dayStart = ms => { const d = new Date(ms); d.setHours(0,0,0,0); return d.getTime(); };
+  const ymd = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  const r2 = v => Math.round(v * 100) / 100;
+  // Deterministic noise.
+  const noise = (a, b) => { let x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
+
+  // Tariff: two zones, night 22–06 (cheap), day 06–22.
+  const ZONES = {
+    night: { id: 'night', label: 'Night', energy_rate: 0.19, variable_rate: 0.05, rate: 0.24, classification: 'cheap', hours_label: '22–6' },
+    day:   { id: 'day',   label: 'Day',   energy_rate: 0.28, variable_rate: 0.08, rate: 0.36, classification: 'expensive', hours_label: '6–22' },
+  };
+  const zoneOf = h => (h >= 22 || h < 6) ? 'night' : 'day';
+  const FIXED = [
+    { id: 'standing', label: 'Standing charge', monthly: 11.40 },
+    { id: 'metering', label: 'Metering fee', monthly: 2.60 },
+  ];
+  const FIXED_MONTHLY = 14.0;
+
+  // Devices with a 24h shape (kWh per hour).
+  const DEVICES = [
+    { id: 'sensor.heat_pump_energy', name: 'Heat Pump', area: 'utility_room', floor: 'ground',
+      shape: h => [0.55,0.5,0.5,0.48,0.5,0.62,0.85,0.8,0.55,0.4,0.32,0.3,0.28,0.28,0.3,0.36,0.48,0.62,0.7,0.68,0.62,0.58,0.56,0.55][h],
+      children: [{ id: 'sensor.heat_pump_compressor_energy', name: 'Heat Pump Compressor', ratio: 0.74 }] },
+    { id: 'sensor.ev_charger_energy', name: 'EV Charger', area: 'garage', floor: 'ground',
+      shape: (h, d) => (h >= 23 || h < 3) && d % 3 !== 1 ? 2.3 : 0 },
+    { id: 'sensor.water_heater_energy', name: 'Water Heater', area: 'utility_room', floor: 'ground',
+      shape: h => [0,0,0,0,0,0.9,0.6,0.2,0,0,0,0,0,0,0,0,0,0,0.4,0.5,0.2,0,0,0][h] },
+    { id: 'sensor.dishwasher_energy', name: 'Dishwasher', area: 'kitchen', floor: 'ground',
+      shape: (h, d) => h === 20 ? 0.62 : h === 21 ? 0.41 : 0 },
+    { id: 'sensor.washing_machine_energy', name: 'Washing Machine', area: 'bathroom', floor: 'first',
+      shape: (h, d) => (((d - TODAY_IDX) % 3 + 3) % 3 !== 1 && (h === 9 || h === 10)) ? 0.46 : 0 },
+    { id: 'sensor.fridge_freezer_energy', name: 'Fridge Freezer', area: 'kitchen', floor: 'ground', shape: h => 0.035 },
+    { id: 'sensor.office_desk_energy', name: 'Office Desk', area: 'office', floor: 'first', shape: (h, d) => (h >= 8 && h < 17 && d % 7 < 5) ? 0.09 : 0.004 },
+    { id: 'sensor.living_room_tv_energy', name: 'Living Room TV', area: 'living_room', floor: 'ground', shape: h => (h >= 19 && h <= 22) ? 0.11 : 0.003 },
+  ];
+  const AREAS = { utility_room: 'Utility Room', garage: 'Garage', kitchen: 'Kitchen', bathroom: 'Bathroom', office: 'Office', living_room: 'Living Room' };
+  const FLOORS = { ground: 'Ground Floor', first: 'First Floor' };
+  // Base (unmeasured) household load: lights, router, cooking, small appliances.
+  const baseLoad = h => [0.14,0.12,0.11,0.11,0.12,0.16,0.32,0.46,0.34,0.24,0.22,0.26,0.38,0.3,0.22,0.22,0.28,0.46,0.66,0.58,0.48,0.4,0.28,0.18][h];
+
+  const dayIndex = ms => Math.floor(dayStart(ms) / 86400000);
+  function hourReading(ms) {
+    const h = new Date(ms).getHours(), d = dayIndex(ms);
+    const per = DEVICES.map(dev => Math.max(0, dev.shape(h, d) * (0.9 + 0.2 * noise(d, h + dev.id.length))));
+    const base = baseLoad(h) * (0.85 + 0.3 * noise(d + 7, h));
+    const measured = per.reduce((a, b) => a + b, 0);
+    return { per, base, measured, kwh: measured + base, zone: zoneOf(h) };
+  }
+  // Aggregates over [from, to) hourly, optionally until `until`.
+  function aggregate(from, to, until) {
+    const acc = { kwh: 0, measured: 0, base: 0, per: DEVICES.map(() => 0), zones: { night: 0, day: 0 }, hours: 0, peak: null };
+    for (let t = from; t < to && t < until; t += H) {
+      const r = hourReading(t);
+      acc.kwh += r.kwh; acc.measured += r.measured; acc.base += r.base; acc.hours++;
+      r.per.forEach((v, i) => acc.per[i] += v); acc.zones[r.zone] += r.kwh;
+      if (!acc.peak || r.kwh > acc.peak.kwh) acc.peak = { hour: new Date(t).getHours(), kwh: r.kwh };
+    }
+    return acc;
+  }
+  const costOf = (z, kwh) => ({ e: kwh * ZONES[z].energy_rate, v: kwh * ZONES[z].variable_rate });
+  function deviceCost(i, from, to, until) {
+    let c = 0; for (let t = from; t < to && t < until; t += H) { const r = hourReading(t); c += r.per[i] * ZONES[r.zone].rate; } return c;
+  }
+  function baseCost(from, to, until) { let c = 0; for (let t = from; t < to && t < until; t += H) { const r = hourReading(t); c += r.base * ZONES[r.zone].rate; } return c; }
+
+  function periodBounds(kind, anchorMs) {
+    const d = new Date(anchorMs); d.setHours(0,0,0,0);
+    if (kind === 'day') { const e = new Date(d); e.setDate(e.getDate()+1); return [d.getTime(), e.getTime()]; }
+    if (kind === 'week') { d.setDate(d.getDate() - (d.getDay()+6)%7); const e = new Date(d); e.setDate(e.getDate()+7); return [d.getTime(), e.getTime()]; }
+    if (kind === 'month') { d.setDate(1); const e = new Date(d); e.setMonth(e.getMonth()+1); return [d.getTime(), e.getTime()]; }
+    d.setMonth(0, 1); const e = new Date(d); e.setFullYear(e.getFullYear()+1); return [d.getTime(), e.getTime()];
+  }
+  function shiftBack(kind, from) { const d = new Date(from);
+    if (kind === 'day') d.setDate(d.getDate()-1); else if (kind === 'week') d.setDate(d.getDate()-7); else if (kind === 'month') d.setMonth(d.getMonth()-1); else d.setFullYear(d.getFullYear()-1);
+    return d.getTime(); }
+  const dayLabel = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+
+  function buildModel(kind, anchor) {
+    const anchorMs = anchor ? new Date(anchor + 'T12:00:00').getTime() : now;
+    const [from, to] = periodBounds(kind, anchorMs);
+    const until = Math.min(to, now - (now % H));          // completed hours only
+    const isCurrent = now < to;
+    const a = aggregate(from, to, until);
+    const pFrom = shiftBack(kind, from), pTo = from, pSpan = until - from;
+    const prev = aggregate(pFrom, pTo, pFrom + pSpan);
+    const zones = Object.values(ZONES).map(z => { const kwh = a.zones[z.id]; const c = costOf(z.id, kwh);
+      return { id: z.id, label: z.label, kwh: r2(kwh), energy_rate: z.energy_rate, variable_rate: z.variable_rate, rate: z.rate, classification: z.classification,
+        energy_cost: c.e, variable_cost: c.v, cost: c.e + c.v, share: a.kwh ? kwh / a.kwh : 0, hours: z.id === 'night' ? [22,23,0,1,2,3,4,5] : [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21], hours_label: z.hours_label }; });
+    const energy_cost = zones.reduce((s, z) => s + z.energy_cost, 0), variable_cost = zones.reduce((s, z) => s + z.variable_cost, 0);
+    const usage = energy_cost + variable_cost;
+    const daysInMonth = new Date(new Date(from).getFullYear(), new Date(from).getMonth()+1, 0).getDate();
+    const days = (until - from) / 86400000;
+    const fixed_share = FIXED_MONTHLY / daysInMonth * days;
+    const devices = DEVICES.map((dev, i) => { const kwh = a.per[i], cost = deviceCost(i, from, to, until);
+      return { id: dev.id, name: dev.name, kwh: r2(kwh), share: kwh / a.kwh, cost, effective_rate: kwh ? cost / kwh : null, area_id: dev.area, floor_id: dev.floor,
+        children: (dev.children || []).map(c => ({ id: c.id, name: c.name, kwh: r2(kwh * c.ratio), cost: cost * c.ratio })) }; })
+      .sort((x, y) => y.kwh - x.kwh);
+    const unmeasured = { kwh: r2(a.base), share: a.base / a.kwh, cost: baseCost(from, to, until), status: 'ok' };
+    const top = devices.slice(0, 4).map((d, i) => ({ ...d, color: 'd' + (i+1) }));
+    const rest = devices.slice(4);
+    const ranking = [...top,
+      { id: '_other_measured', name: 'Other measured', kwh: r2(rest.reduce((s, d) => s + d.kwh, 0)), share: rest.reduce((s, d) => s + d.share, 0), cost: rest.reduce((s, d) => s + d.cost, 0), color: 'other', count: rest.length, children: rest.map(d => ({ id: d.id, name: d.name, kwh: d.kwh, share: d.share, cost: d.cost })) },
+      { id: '_unmeasured', name: 'Unmeasured', kwh: unmeasured.kwh, share: unmeasured.share, cost: unmeasured.cost, color: 'unmeasured' }];
+    const roomsMap = {};
+    devices.forEach(d => { const r = roomsMap[d.area_id] ||= { area_id: d.area_id, name: AREAS[d.area_id], floor_id: d.floor_id, floor: FLOORS[d.floor_id], kwh: 0, cost: 0, devices: 0 }; r.kwh += d.kwh; r.cost += d.cost; r.devices++; });
+    const rooms = Object.values(roomsMap).map(r => ({ ...r, kwh: r2(r.kwh), share: r.kwh / a.kwh })).sort((x, y) => y.kwh - x.kwh);
+    rooms.push({ area_id: '_unmeasured', name: 'Unmeasured', kwh: unmeasured.kwh, cost: unmeasured.cost, share: unmeasured.share });
+    const floorsMap = {};
+    Object.values(roomsMap).forEach(r => { const f = floorsMap[r.floor_id] ||= { floor_id: r.floor_id, name: FLOORS[r.floor_id], kwh: 0, cost: 0 }; f.kwh += r.kwh; f.cost += r.cost; });
+    const floors = Object.values(floorsMap).map(f => ({ ...f, kwh: r2(f.kwh) }));
+
+    let hourly = [], daily;
+    if (kind === 'day') {
+      for (let t = from; t < to; t += H) {
+        const h = new Date(t).getHours(), prevR = hourReading(t - 86400000);
+        if (t >= until) { hourly.push({ start: iso(t), hour: h, kwh: null, zone: zoneOf(h), prev_kwh: r2(prevR.kwh), future: true }); continue; }
+        const r = hourReading(t), c = costOf(r.zone, r.kwh);
+        hourly.push({ start: iso(t), hour: h, kwh: r2(r.kwh), zone: r.zone, energy_cost: c.e, variable_cost: c.v, cost: c.e + c.v, prev_kwh: r2(prevR.kwh), measured_kwh: r2(r.measured) });
+      }
+    } else {
+      daily = [];
+      for (let t = from; t < to; ) { const nd = new Date(t); nd.setDate(nd.getDate()+1); const e = nd.getTime();
+        const pd = new Date(t); if (kind === 'week') pd.setDate(pd.getDate()-7); else pd.setMonth(pd.getMonth()-1);
+        const p = aggregate(pd.getTime(), pd.getTime() + (e - t), Infinity);
+        if (t >= until) { daily.push({ start: iso(t), kwh: null, prev_kwh: r2(p.kwh), future: true }); t = e; continue; }
+        const g = aggregate(t, e, until), zn = ['night','day'].map(z => ({ id: z, kwh: r2(g.zones[z]) }));
+        const tot = zn.reduce((s, z) => s + z.kwh, 0);
+        daily.push({ start: iso(t), kwh: r2(tot), prev_kwh: r2(p.kwh), zones: zn, cost: zn.reduce((s, z) => s + z.kwh * ZONES[z.id].rate, 0), complete: e <= until });
+        t = e; }
+    }
+    const comparisons = kind === 'day' ? [
+      { key: 'previous_day', label: 'previous_day', kwh: r2(prev.kwh), delta_kwh: a.kwh - prev.kwh, delta_pct: (a.kwh - prev.kwh) / prev.kwh * 100, coverage_ok: true },
+      (() => { const w = aggregate(from - 7*86400000, from - 7*86400000 + pSpan, Infinity); return { key: 'same_weekday_last_week', label: 'same_weekday_last_week', kwh: r2(w.kwh), delta_kwh: a.kwh - w.kwh, delta_pct: (a.kwh - w.kwh) / w.kwh * 100, coverage_ok: true }; })(),
+    ] : [{ key: 'previous_' + kind, label: 'previous_' + kind, kwh: r2(prev.kwh), delta_kwh: a.kwh - prev.kwh, delta_pct: (a.kwh - prev.kwh) / prev.kwh * 100, coverage_ok: true }];
+    const flat = a.kwh * 0.33;
+    const cheap = zones.find(z => z.id === 'night');
+    const nextCheap = (() => { const d = new Date(now); d.setHours(22,0,0,0); if (d.getTime() <= now) d.setDate(d.getDate()+1); return d.getTime(); })();
+    const curZone = zoneOf(new Date(now).getHours());
+    return {
+      schema: 'ha_tools.energy_report/1',
+      period: { kind, start: iso(from), end: iso(to), timezone: TZ, hours: (to - from) / H, label: dayLabel(from), complete: !isCurrent },
+      coverage: { expected_hours: (until - from) / H, measured_hours: a.hours, ratio: 1, complete: true },
+      currency: CUR, price_basis: 'gross',
+      totals: { import_kwh: r2(a.kwh), measured_kwh: r2(a.measured), unmeasured_kwh: r2(a.base), energy_cost, variable_cost, usage_cost: usage,
+        fixed_share, total_with_fixed: usage + fixed_share, effective_rate: usage / a.kwh, peak_hour: a.peak.hour, peak_kwh: r2(a.peak.kwh) },
+      zones, hourly, ...(daily ? { daily } : {}), devices, ranking, unmeasured, rooms, floors, comparisons,
+      alternatives: [{ tariff: 'Single-rate tariff', rate: 0.33, cost: flat, delta: flat - usage }],
+      tariff: { name: 'Day/Night 2026', valid_from: '2026-01-01', price_basis: 'gross',
+        zones: Object.values(ZONES).map(z => ({ id: z.id, label: z.label, energy_rate: z.energy_rate, variable_rate: z.variable_rate, rate: z.rate, classification: z.classification, hours_label: z.hours_label })),
+        fixed: FIXED.map(f => ({ ...f, share: f.monthly / FIXED_MONTHLY })), fixed_monthly: FIXED_MONTHLY, days_in_month: daysInMonth },
+      current: { label: ZONES[curZone].label, rate: ZONES[curZone].rate, next_change: iso(nextCheap), next_label: 'Night', cheap_share: cheap.share * 100, cheap_kwh: cheap.kwh, currency: CUR, as_of: iso(now) },
+      issues: [],
+    };
+  }
+  window.__buildModel = buildModel;
+
+  const todayModel = buildModel('day');
+  const at = ms => new Date(now + ms).toISOString();
+  const rows = [
+    ['sensor.energy_today', 'energy_today', String(todayModel.totals.import_kwh), { unit_of_measurement: 'kWh', friendly_name: 'Energy today' }],
+    ['sensor.energy_cost_today', 'energy_today_cost', todayModel.totals.usage_cost.toFixed(2), { unit_of_measurement: 'EUR', friendly_name: 'Energy cost today' }],
+    ['sensor.energy_tariff_zone', 'energy_zone', 'day', { label: 'Day', classification: 'expensive', friendly_name: 'Tariff zone' }],
+    ['sensor.energy_next_cheap_zone', 'energy_next_cheap', todayModel.current.next_change, { friendly_name: 'Next cheap zone' }],
+    ['sensor.energy_price_now', 'energy_price', '0.36', { unit_of_measurement: 'EUR/kWh', friendly_name: 'Energy price now' }],
+    ['sensor.energy_report_next', 'email_next_report', at(10.5 * H), { friendly_name: 'Next energy report' }, 'dev-report'],
+    ['sensor.energy_report_result', 'email_result', 'accepted_by_notify', { friendly_name: 'Energy report result' }, 'dev-report'],
+    ['sensor.energy_report_last', 'email_last_attempt', at(-13.5 * H), { friendly_name: 'Last energy report' }, 'dev-report'],
+  ];
+  const entities = {}, states = {};
+  for (const [id, key, state, attributes, device] of rows) {
+    entities[id] = { entity_id: id, platform: 'ha_tools_email', translation_key: key, device_id: device || 'dev-energy' };
+    states[id] = { entity_id: id, state, attributes, last_changed: at(-60000), last_updated: at(-60000) };
+  }
+  states['sensor.house_power'] = { entity_id: 'sensor.house_power', state: '1460', attributes: { device_class: 'power', unit_of_measurement: 'W', friendly_name: 'House Power' }, last_changed: at(-30000), last_updated: at(-30000) };
+
+  const tariffWire = { schema: 2, name: 'Day/Night 2026', currency: CUR, timezone: TZ, clock: { mode: 'civil' }, priceBasis: 'gross', validFrom: '2026-01-01', validTo: null,
+    rateSemantics: 'components', validityClock: 'civil', origin: { kind: 'user' }, defaultZone: 'day',
+    zones: [{ id: 'day', label: 'Day', energyRate: 0.28, variableRate: 0.08, classification: 'expensive' }, { id: 'night', label: 'Night', energyRate: 0.19, variableRate: 0.05, classification: 'cheap' }],
+    rules: [{ zone: 'night', priority: 10, weekdays: [], intervals: [{ from: '22:00', to: '06:00' }] }], exceptions: [],
+    fixed: [{ id: 'standing', label: 'Standing charge', monthly: 11.4 }, { id: 'metering', label: 'Metering fee', monthly: 2.6 }] };
+  const caps = { status: 'ready', revision: 1, energy_model_schema: 'ha_tools.energy_report/1',
+    capabilities: { energy_analysis: { visible: true, read: true, execute: true }, energy_tariff: { visible: true, read: true, execute: true }, energy_reports: { visible: true, read: true, execute: true } } };
+  const schedules = [
+    { id: 'daily-energy', name: 'Daily energy summary', kind: 'energy_report', cadence: 'daily', time: '07:00', enabled: true, channel: 'persistent_notification', targets: ['persistent_notification'] },
+    { id: 'weekly-energy', name: 'Weekly energy report', kind: 'energy_report', cadence: 'weekly', weekday: 0, time: '08:00', enabled: true, channel: 'email', targets: ['email'] },
+    { id: 'monthly-energy', name: 'Monthly bill check', kind: 'energy_report', cadence: 'monthly', day: 1, time: '09:00', enabled: false, channel: 'email', targets: ['email'] },
+  ];
+  const history = { attempts: [
+    { id: 'a1', at: at(-13.5 * H), schedule_id: 'daily-energy', name: 'Daily energy summary', cadence: 'daily', channel: 'persistent_notification', status: 'accepted_by_notify', outcome: 'accepted_by_notify' },
+    { id: 'a2', at: at(-37.5 * H), schedule_id: 'daily-energy', name: 'Daily energy summary', cadence: 'daily', channel: 'persistent_notification', status: 'accepted_by_notify', outcome: 'accepted_by_notify' },
+    { id: 'a3', at: at(-(24 + 13.5) * H - 24 * H), schedule_id: 'weekly-energy', name: 'Weekly energy report', cadence: 'weekly', channel: 'email', status: 'accepted_by_smtp', outcome: 'accepted_by_smtp' },
+  ] };
+  const log = [];
+  const reply = q => {
+    switch (q.type) {
+      case 'ha_tools_email/feature_capabilities': return caps;
+      case 'ha_tools_email/energy_report':
+        if (q.representation === 'model') return buildModel(q.period, q.anchor || q.date);
+        return undefined;
+      case 'ha_tools_email/get_tariff_profile': return { status: 'ready', revision: 3, updated_at: at(-20 * 86400000), tariff_id: 'house', version_id: 'v1', profile: tariffWire, tariff_profiles: [{ version_id: 'v1', profile: tariffWire }], tariffs: [{ id: 'house', name: 'Day/Night 2026', origin: { kind: 'user' } }] };
+      case 'ha_tools_email/list_schedules': return { schedules };
+      case 'ha_tools_email/get_attempt_history': return history;
+      case 'ha_tools_email/list_delivery_targets': return { targets: [{ id: 'persistent_notification', label: 'HA notification' }, { id: 'email', label: 'Email' }] };
+      case 'ha_tools_email/get_report_status': return { status: 'ready' };
+      case 'energy/get_prefs': return { energy_sources: [{ type: 'grid', flow_from: [{ stat_energy_from: 'sensor.grid_import_energy' }], flow_to: [] }], device_consumption: DEVICES.map(d => ({ stat_consumption: d.id })) };
+      case 'energy/info': return { cost_sensors: {} };
+      case 'manifest/get': return { domain: q.integration, version: '2.5.0', name: 'HA Tools Email' };
+      default: return undefined;
+    }
+  };
+  const hass = {
+    language: 'en', selectedLanguage: 'en',
+    locale: { language: 'en', number_format: 'language', time_format: '24', date_format: 'language', time_zone: 'server', first_weekday: 'monday' },
+    themes: { themes: {}, darkMode: theme === 'dark' }, selectedTheme: null,
+    config: { time_zone: TZ, currency: CUR, unit_system: { length: 'km' }, version: '2026.12.1', components: ['energy', 'ha_tools_email', 'recorder'] },
+    user: { id: 'owner-1', name: 'Alex', is_admin: true, is_owner: true, is_active: true },
+    entities, states, devices: { 'dev-energy': { id: 'dev-energy', name: 'Energy', name_by_user: null }, 'dev-report': { id: 'dev-report', name: 'Energy reports' } }, areas: {},
+    services: { notify: { persistent_notification: {} } }, connected: true,
+    connection: { connected: true, subscribeMessage: async () => () => {}, subscribeEvents: async () => () => {}, addEventListener() {}, removeEventListener() {}, sendMessagePromise: async q => reply(q) },
+    callService: async () => ({}), callApi: async () => [],
+    callWS: async q => { log.push(q.type); const r = reply(q); if (r === undefined) throw { code: 'unknown_command', message: q.type }; return JSON.parse(JSON.stringify(r)); },
+    formatEntityState: s => s?.state, localize: k => k,
+  };
+  window.__wsLog = log;
+  const card = document.getElementById('card');
+  card.setConfig({ type: 'custom:ha-energy-optimizer', variant: params.get('variant') || 'full', title: 'Energy' });
+  card.hass = hass;
+  window.__hass = hass;
+  if (params.get('debug')) setTimeout(() => { const pre = document.createElement('pre'); pre.id='dbg'; pre.style.cssText='white-space:pre-wrap;font-size:11px;width:900px';
+    const sr = card.shadowRoot; const walk = (n, d) => d > 4 ? '' : [...(n.children||[])].map(c => '  '.repeat(d) + c.localName + (c.className&&typeof c.className==='string'?'.'+c.className.split(' ').join('.'):'') + ' bg=' + getComputedStyle(c).backgroundColor + '\n' + walk(c.shadowRoot||c, d+1)).join('');
+    const tx = sr.textContent; const i = tx.indexOf(params.get('debug')); pre.textContent = (i >= 0 ? 'CTX: ' + tx.slice(Math.max(0,i-200), i+100) + '\n' : '') + walk(sr, 0).slice(0, 1500) + '\nWS: ' + log.join(','); document.body.appendChild(pre); }, 5000);
+})();
+</script>
+</body>
+</html>

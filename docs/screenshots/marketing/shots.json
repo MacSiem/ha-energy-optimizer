@@ -1,0 +1,72 @@
+{
+ "_note": "Run: node shoot.mjs <this file>. Harness: docs/screenshots/marketing/harness.html inside the exported v4.1.2 release tree (root). Clock is shifted to today 21:30 local; data is generated, invented home.",
+ "root": "/private/tmp/claude-501/s/313991504018/scratchpad/shots/render/ha-energy-optimizer-v4.1.2",
+ "out": "/Volumes/Samsung_SSD/dev/repos/ha-energy-optimizer-shots-20261221/docs/screenshots/marketing",
+ "dpr": 2,
+ "forbid": [
+  "QA ",
+  "QA_",
+  "Synthetic",
+  "synthetic",
+  "Demo",
+  "Lorem",
+  "Test ",
+  "Unconfirmed",
+  "could not"
+ ],
+ "shots": [
+  {
+   "file": "01-day-overview-light.png",
+   "url": "/docs/screenshots/marketing/harness.html?theme=light&width=520",
+   "width": 520,
+   "selector": "ha-energy-optimizer",
+   "wait": 3000,
+   "maxHeight": 1086
+  },
+  {
+   "file": "02-device-breakdown-light.png",
+   "url": "/docs/screenshots/marketing/harness.html?theme=light&width=520",
+   "width": 520,
+   "selector": "ha-energy-optimizer",
+   "wait": 3000,
+   "actions": [
+    {
+     "click": "ha-energy-optimizer >>> [data-energy-build1=\"section\"][data-value=\"breakdown\"]",
+     "after": 1500
+    },
+    {
+     "click": "ha-energy-optimizer >>> [data-energy-build1-disclosure=\"other-measured\"] summary",
+     "after": 800
+    }
+   ]
+  },
+  {
+   "file": "03-costs-tariff-dark.png",
+   "url": "/docs/screenshots/marketing/harness.html?theme=dark&width=520",
+   "width": 520,
+   "selector": "ha-energy-optimizer",
+   "wait": 3000,
+   "actions": [
+    {
+     "click": "ha-energy-optimizer >>> [data-energy-build1=\"section\"][data-value=\"costs\"]",
+     "after": 1500
+    }
+   ],
+   "maxHeight": 1232
+  },
+  {
+   "file": "04-month-overview-light.png",
+   "url": "/docs/screenshots/marketing/harness.html?theme=light&width=520",
+   "width": 520,
+   "selector": "ha-energy-optimizer",
+   "wait": 3000,
+   "actions": [
+    {
+     "click": "ha-energy-optimizer >>> [data-energy-build1=\"period\"][data-value=\"month\"]",
+     "after": 1500
+    }
+   ],
+   "maxHeight": 1036
+  }
+ ]
+}
