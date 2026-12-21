@@ -2,6 +2,16 @@
 
 ![Energy Optimizer — measured energy and tariff costs](banner.png)
 
+
+<!-- marketing-gallery -->
+<p align="center">
+  <a href="docs/screenshots/marketing/showcase-01.jpg"><img src="docs/screenshots/marketing/showcase-01-800.jpg" alt="Today, hour by hour" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-02.jpg"><img src="docs/screenshots/marketing/showcase-02-800.jpg" alt="Which device uses what" width="400"></a><br>
+  <a href="docs/screenshots/marketing/showcase-03.jpg"><img src="docs/screenshots/marketing/showcase-03-800.jpg" alt="Is your tariff worth it?" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-04.jpg"><img src="docs/screenshots/marketing/showcase-04-800.jpg" alt="The month so far" width="400"></a>
+</p>
+<!-- /marketing-gallery -->
+
 Energy usage analysis for Home Assistant using sources configured in the Energy Dashboard. The cards display available readings, interactive charts with matching data views, and costs supplied by the integration. Device readings remain visible when a grid meter is unavailable.
 
 [![Version](https://img.shields.io/github/v/release/MacSiem/ha-energy-optimizer)](https://github.com/MacSiem/ha-energy-optimizer/releases) [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
