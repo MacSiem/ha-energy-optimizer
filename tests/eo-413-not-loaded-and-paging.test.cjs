@@ -146,3 +146,11 @@ test('Reports lists schedules 25 at a time too',async t=>{
   await f.act('schedule-more');assert.equal(edits().length,50);assert.equal(f.root.activeElement.dataset.value,'energy-25');
   await f.act('schedule-more');assert.equal(edits().length,60);assert.equal(f.root.querySelector('[data-energy-build1="schedule-more"]'),null);
 });
+test('older automations: every state is a word in the language of the card',async t=>{
+  for(const [language,missing,on,other] of [['pl','Nie utworzono','Aktywny','Nieznany stan'],['en','Not created','Active','Unknown state']]){
+    const f=await mount(t,{language,native:true}),read=()=>{const d=new JSDOM(f.card._renderLegacyScheduleTab(true)).window.document;return {ids:d.querySelector('.legacy-schedule-ids').textContent,badges:[...d.querySelectorAll('.schedule-name+.badge')].slice(-3).map(b=>b.textContent.trim())};};
+    let r=read();assert.equal(r.ids.split(missing).length-1,3);assert.doesNotMatch(r.ids,/missing/);assert.deepEqual(r.badges,[missing,missing,missing]);
+    f.card._hass={...f.card._hass,states:{'automation.send_daily_energy_report':{state:'on',attributes:{}},'automation.send_weekly_energy_report':{state:'unavailable',attributes:{}}}};
+    r=read();assert.match(r.ids,new RegExp(on));assert.match(r.ids,new RegExp(other));assert.ok(r.badges[0].includes(on)&&r.badges[1].includes(other));
+  }
+});

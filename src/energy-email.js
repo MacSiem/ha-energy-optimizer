@@ -6358,11 +6358,11 @@ this._installTariffConsumerV3();
       const weeklyState = this._state(weeklyId, 'missing');
       const monthlyState = this._state(monthlyId, 'missing');
       const exists = (s) => s === 'on' || s === 'off';
-      const badge = (state) => {
-        if (state === 'on') return '<span class="badge badge-ok">\u2705 ' + (L ? 'Aktywny' : 'Active') + '</span>';
-        if (state === 'off') return '<span class="badge badge-er">\u274C ' + (L ? 'Wyłączony' : 'Disabled') + '</span>';
-        return '<span class="badge badge-wa">? ' + (L ? 'Nieznany stan' : 'Unknown state') + '</span>';
-      };
+      const stateName = (state) => state === 'on' ? (L ? 'Aktywny' : 'Active') : state === 'off' ? (L ? 'Wyłączony' : 'Disabled')
+        : state === 'missing' ? (L ? 'Nie utworzono' : 'Not created') : (L ? 'Nieznany stan' : 'Unknown state');
+      const badge = (state) => state === 'on' ? `<span class="badge badge-ok">\u2705 ${stateName(state)}</span>`
+        : state === 'off' ? `<span class="badge badge-er">\u274C ${stateName(state)}</span>`
+        : `<span class="badge badge-wa">${state === 'missing' ? '' : '? '}${stateName(state)}</span>`;
       const recipientInfo = recipient ? `\u{1F4E7} ${_esc(recipient)}` : `\u{1F4E7} <i>${L ? 'Brak — ustaw email powy\u017Cej' : 'None — set email above'}</i>`;
       const sd = this._scheduleDefaults;
       const dayNames = L
@@ -6392,7 +6392,7 @@ this._installTariffConsumerV3();
       return `
         ${calendarVisible ? '' : this._renderSmtpSection()}
         <p>${L ? 'Harmonogramy powyżej i starsze automatyzacje poniżej działają osobno, więc raport może przyjść dwa razy.' : 'The schedules above and the older automations below work separately, so a report can arrive twice.'}</p>
-        <p class="legacy-schedule-ids"><code>${dailyId}</code>: ${_esc(dailyState)} · <code>${weeklyId}</code>: ${_esc(weeklyState)} · <code>${monthlyId}</code>: ${_esc(monthlyState)}</p>
+        <p class="legacy-schedule-ids"><code>${dailyId}</code>: ${stateName(dailyState)} · <code>${weeklyId}</code>: ${stateName(weeklyState)} · <code>${monthlyId}</code>: ${stateName(monthlyState)}</p>
         <div class="info-row info-warn">\u26A0\uFE0F\u00A0 ${L
           ? 'Te harmonogramy zapisują się tylko w tej przeglądarce. Starsze automatyzacje Home Assistant są dostępne poniżej.'
           : 'These schedules are saved only in this browser. The older Home Assistant automations remain available below.'}</div>
