@@ -61,6 +61,10 @@ for (const language of ['en', 'pl']) {
           if (state === 'legacy') assert.doesNotMatch(text, /SMTP Configured|SMTP skonfigurowany/);
           assert.doesNotMatch(text, /HACS/);
           if (state === 'legacy') assert.doesNotMatch(text, /legacy/);
+        } else if (state === 'unavailable') {
+          assert.match(text, language === 'pl' ? /HA Tools Email nie działa.*Przeładuj ją, włącz lub dodaj ponownie/s : /HA Tools Email is not running.*Reload it, turn it on or add it again/s);
+          assert.equal(section.querySelector('a').getAttribute('href'), '/config/integrations/integration/ha_tools_email');
+          assert.doesNotMatch(text, /HACS|not installed|nie.*zainstalowana|private diagnostic/);
         } else {
           assert.match(text, language === 'pl' ? /(?:niedostępny|sprawd)/i : /(?:unavailable|check)/i);
           assert.doesNotMatch(text, /HACS|not installed|nie.*zainstalowana|mail server is not set up|poczty nie jest skonfigurowany|private diagnostic/);

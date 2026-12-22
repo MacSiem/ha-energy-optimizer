@@ -187,11 +187,11 @@ test('EO-P4 a server update during a yearly read shows that read, re-checks gran
   }finally{h.stop();t.mock.timers.reset();}
 });
 
-// Send history module: byte-identical with HA Tools Email Reports dcdcfa4 (no raw "Unknown").
-test('send history module matches HA Tools Email Reports dcdcfa4 and labels unknown origin as No data',()=>{
+// Send history module: byte-identical with HA Tools Email Reports 4.10.4 (no raw "Unknown").
+test('send history module matches HA Tools Email Reports 4.10.4 and labels unknown origin as No data',()=>{
   const text=read('shared/ha-tools-email-history.js');
-  assert.equal(crypto.createHash('sha256').update(text).digest('hex'),'abb7f81ff39ce6d8dff01a7190cbe5a99cf2aea904238ed966d001338e3ccb0f');
-  assert.equal(JSON.parse(read('generated-sources.json')).sharedEmailHistory.inlineSha256,'31127e4f1a55de3da78bc5b18d75a7b398b6e428238a05c60dadb1f5d95a307c');
+  assert.equal(crypto.createHash('sha256').update(text).digest('hex'),'3ec101011b16cbca98ab24d87c317bd63a7ed0d73de17b6d4cec707b3fe0e9df');
+  assert.equal(JSON.parse(read('generated-sources.json')).sharedEmailHistory.inlineSha256,'26aa563cb4ed67b210c8ec2621000ce9b3e2d006f3c325f4bc77e5add28ab53c');
   assert.doesNotMatch(text,/'Unknown'|'Nieznane'/);
   assert.match(read('src/energy-email.js'),/unknown: 'Brak danych' \} :\n\s+\{ manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' \}/);
 });

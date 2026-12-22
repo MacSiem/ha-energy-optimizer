@@ -2,21 +2,22 @@
 
 ## 4.1.3 (2026-12-22)
 
-- The card file is smaller again: 1.01 MB instead of 1.08 MB (309 kB instead of 330 kB compressed). Unused code, a second copy of the email parts and the chart types the cards never draw are gone. The cards stay in one file, because HACS downloads only that file.
-- A period that has not started yet says so at the top of the card, with its name, for example "November 2026: this period has not started yet", instead of "No data".
-- A greyed date arrow says why it is greyed when you point at it, and screen readers read the reason: the next period has not started, there is no connection to Home Assistant, the account has no access, or the Energy dashboard is not set up.
-- While a year is being read, which can take a minute or two, the card says so after a few seconds and shows that it is still working. You can choose another period at any time, also after an error, and a late answer never replaces the period you chose. If Home Assistant does not answer within 5 minutes, the card says that loading took too long and offers **Retry**.
-- Texts are simpler, in English and Polish: "mail server" instead of "SMTP", "No data" instead of "N/A", names of sources instead of entity IDs, and plain words instead of terms like "Recorder", "backend" or "revision".
+- The card file is smaller: 1.02 MB instead of 1.08 MB (312 kB instead of 330 kB compressed), so dashboards load faster. All functions stay.
+- **HA Tools Email installed but not running:** the cards now say so and tell you what to do: open **Settings → Devices & services → HA Tools Email** and reload it, turn it on or add it again. You see this in the energy views, schedules, email preview, send history, **Send now** and the test email. A schedule, tariff or access change that was refused is shown as not saved, and an email as not sent. Household members are asked to turn to an administrator. The full message needs HA Tools Email 2.5.1.
+- **Many schedules:** schedule lists show 25 at a time with **Show more** and a counter ("Shown 25 of 120"). A list of more than 500 schedules can be shown too. On the **Schedule** tab, **Edit** and **New schedule** bring the form into view, and **Cancel** takes you back to the schedule you were editing.
+- **Periods that have not started:** the card says so and names the period, for example "November 2026: this period has not started yet".
+- **Greyed date arrows** say why they are greyed when you point at them. Screen readers read the reason too.
+- **Loading a year** can take a minute or two. The card shows that it is still working, and you can choose another period at any time. If there is no answer within 5 minutes, the card offers **Retry**.
+- **Simpler texts** in English and Polish, for example "mail server" instead of "SMTP" and "No data" instead of "N/A". The send history now uses everyday words too.
 - Dates and times in the email preview, the schedule list and the energy summary follow your Home Assistant profile.
-- Household members no longer see hints meant for administrators, such as the guide for choosing a live power sensor or the request to check HA Tools Email.
+- Household members no longer see hints meant for administrators.
 
 **Fixed**
 
-- A notice about a missing entity names the field as the visual editor does, for example "live power sensor", instead of the setting name from YAML.
-- Under **Reports**, the schedule and delivery lists say when they are still loading, could not be loaded or are shown only to administrators, instead of looking empty.
-- The schedule preview shows the start and end of the period in the time zone of the report, also when your browser is in another one.
-- The section tabs stay in place while another period waits and after a failed read.
-- The shared card layout module is updated to 1.0.4.
+- A notice about a missing entity names the field as the visual editor does, for example "live power sensor".
+- Under **Reports**, the schedule and delivery lists say when they are still loading, could not be loaded or are shown only to administrators. Before, they looked empty.
+- The schedule preview shows the period in the time zone of the report, also when your browser is in another one.
+- The section tabs stay in place while another period loads and after a failed read.
 
 ## 4.1.2 (2026-12-18)
 

@@ -1,4 +1,10 @@
 'use strict';
+// HA Tools Email 2.5.1+ is installed but not running. Some commands keep their older code, so the
+// translation key decides. Household members cannot reload an integration: they are told whom to ask.
+function energyNotLoadedV53(error){return error?.code==='not_loaded'||error?.translation_domain==='ha_tools_email'&&error?.translation_key==='not_loaded';}
+function energyNotLoadedTextV53(pl,admin){return admin
+  ?pl?'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem spróbuj jeszcze raz.':'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then try again.'
+  :pl?'Dane energii są teraz niedostępne. Poproś administratora, aby sprawdził integrację HA Tools Email.':'The energy data is unavailable right now. Ask an administrator to check the HA Tools Email integration.';}
 // Per-card transport; raw calls stay occupied across every identity/selection edge.
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
@@ -135,7 +141,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // A preview clicked during the model read goes before the today snapshot.
       if(previewQueued){liveLater=true;return;}
       await live(e,call);
-    } catch(error){
+    } catch(failure){
+      // Only versions with this energy model answer "not loaded", so the card shows it as its own state.
+      const stopped=energyNotLoadedV53(failure),error=stopped?{code:'not_loaded'}:failure;
+      if(stopped&&current(e))view.supported=true;
       // The newest read timed out while HA Tools Email still works on it: stay loading and
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
@@ -194,13 +203,13 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==s.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html,id:++previewSeq,at:Date.now()};view.previewStatus=null;emit();return true;
     }catch(error){if(current(e)){
-      const code=error?.code;view.error=code||'preview_unavailable';
+      const code=energyNotLoadedV53(error)?'not_loaded':error?.code;view.error=code||'preview_unavailable';
       if(['unauthorized','not_allowed'].includes(code)){clear('denied');pending=false;}
       // 4.1.2: a failed refresh keeps the preview on screen with the time it shows.
       else if(view.preview)view.previewStatus='refresh_failed';
       // energy_report_unavailable is HA Tools Email's answer to any failure, so it means
       // "no data" only when the model read for this period has no data either.
-      else{view.previewStatus=code==='timeout'?'timeout':code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
+      else{view.previewStatus=['timeout','not_loaded'].includes(code)?code:code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
       emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();afterRead();if(pending||grantsOnly||liveLater)void pump();}
   }
@@ -209,4 +218,4 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id,at:view.preview.at}:null;return out;}
   return {update,state,preview,stop,refresh:invalidate};
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={createEnergyModelV53};
+if(typeof module!=='undefined'&&module.exports)module.exports={createEnergyModelV53,energyNotLoadedV53,energyNotLoadedTextV53};

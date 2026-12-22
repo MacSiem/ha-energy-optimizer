@@ -20,11 +20,11 @@ Part of the [HA Tools](https://github.com/MacSiem/ha-tools-panel) collection for
 
 ## Start here
 
-1. Select your grid-import meters in Home Assistant’s **Energy Dashboard**. Install and add **HA Tools Email 2.4+**, then add an Energy card from the dashboard’s **Add card** picker. The default Compact view needs no card YAML; open it to reach the full view. SMTP is optional.
+1. Select your grid-import meters in Home Assistant’s **Energy Dashboard**. Install and add **HA Tools Email 2.4+**, then add an Energy card from the dashboard’s **Add card** picker. The default Compact view needs no card YAML; open it to reach the full view. A mail server is optional.
 2. The full view has **Overview / Breakdown / Costs / Reports**. Choose **Day / Week / Month / Year** and use the period arrows for history. All three cards read the same server model. **More sections** retains the supported advanced views and configuration.
 3. If HA Energy already records grid-import costs, the report keeps that recorded amount and its coverage. To calculate tariff components, an administrator can review a tariff under **Costs**. Missing values stay unknown. **Data** keeps the original precision and measurement bounds.
 4. In **Reports**, choose **Load preview** to read the report inside HA. **Phone / Desktop** and **Light / Dark** change the preview locally. No email account or recipient is required to read it.
-5. A new report defaults to **HA notification**. Review the target and explicitly confirm a manual action or save a schedule. To send email, first configure SMTP under **Settings → Devices & services → HA Tools Email → Configure**, then choose the email channel. Reading a report never sends it or enables a schedule. Home Assistant acceptance does not prove phone or inbox delivery; an unconfirmed handoff is never automatically repeated.
+5. A new report defaults to **HA notification**. Review the target and explicitly confirm a manual action or save a schedule. To send email, first set up your mail server under **Settings → Devices & services → HA Tools Email → Configure**, then choose the email channel. Reading a report never sends it or enables a schedule. Home Assistant acceptance does not prove phone or inbox delivery; an unconfirmed handoff is never automatically repeated.
 
 With **HA Tools Email 2.4.2+**, **Known source readings** also includes valid readings from hours where another configured meter is missing. Hatched bars and the matching Data column identify those incomplete readings. The household balance remains scoped to intervals with readings from every source; missing measurements are never replaced by zero. Older backends scope tariff costs to those complete intervals. A single-price-zone tariff uses the normal consumption color and does not claim a cheap-zone share.
 
@@ -36,11 +36,11 @@ Dates follow your HA profile’s display settings and your device timezone by de
 
 On phones, consumption and cost are the primary readings; tariff share and peak time remain in a compact secondary row. Swipe the tab row or use the keyboard to reach every section. Very narrow cards provide a named view selector. The supported advanced views retain their help and optional power-sensor controls.
 
-The sections below also describe supported older integration APIs. Only an explicit unsupported-command response activates the compatible Recorder view; access or network errors do not silently switch to another data source. Legacy rolling windows and mail previews retain their documented limits.
+The sections below also describe supported older integration APIs. Only an explicit unsupported-command response activates the compatible view based on Home Assistant statistics; access or network errors do not silently switch to another data source. Legacy rolling windows and mail previews retain their documented limits.
 
 ## How it works
 
-1. Current schema-2 views request shared analysis from HA Tools Email. Its server reads Energy Dashboard preferences, validates Recorder metadata and uses measured hourly changes. Older compatible backends use the documented Recorder path in the cards. Solar production, grid export, power sensors in watts and unrelated statistics do not become grid-import totals.
+1. Current schema-2 views request shared analysis from HA Tools Email. Its server reads Energy Dashboard preferences, checks the statistics' units and types and uses measured hourly changes. Older compatible backends use the Home Assistant statistics directly in the cards, as documented. Solar production, grid export, power sensors in watts and unrelated statistics do not become grid-import totals.
 2. Complete usage totals require every configured source and completed hourly bucket in the selected window. Insights and the Email overview retain available measured rows and clearly label partial coverage; recorded subsets never become complete totals or prices. Missing or invalid measurements remain gaps. No demo numbers are shown.
 3. Costs require **HA Tools Email 2.4.0+**. A configured tariff uses the shared tariff engine over measured hourly import, with its own currency, clock and gross/net basis. Without a tariff book, recorded grid-import costs from HA Energy appear as **Cost recorded in HA**, in the recorded currency. A complete amount requires every source-hour; available subsets stay partial. Its breakdown, fixed fees and gross/net basis remain unknown. Configured current prices are labelled **now** and never reprice history. Energy, variable charges and fixed monthly charges remain separate; the result is not a complete utility bill.
 4. Live power is shown only if you set `power_entity`; the card does not sum overlapping power sensors.
@@ -69,7 +69,7 @@ once, use any of them:
 |---|---|
 | `custom:ha-energy-optimizer` | Dashboard with hourly Chart/Data, measured Patterns by day/hour, tariff-zone costs and consecutive-week totals. |
 | `custom:ha-energy-insights` | Overview, Daily / Weekly / Monthly Chart/Data and Tips. Device measurements configured in Energy Dashboard are read only on request; parent/submeter relationships and partial coverage stay visible, and device rows are never added to the grid-import total. |
-| `custom:ha-energy-email` | Shared calendar analysis and in-HA reports with HA Tools Email 2.4+. Older APIs retain the Recorder-backed 24h / 7d / 30d overview and report preview. Sending requires the saved execution permission; SMTP in HA Tools Email is required only for the email channel. With **HA Tools Email 2.3.1+**, actual emails retain available measurements and show incomplete coverage; a partial report does not claim a complete total or cost. Actual HTML mail previews and explicit manual calendar sends require **HA Tools Email 2.3.0+**; summary/rolling compatibility supports **2.1.2+**, and calendar schedules and shared tariffs require **2.2.0+**. Legacy direct sending also validates hourly coverage. Local schedule settings are retained but do not run a server schedule. HA Tools Email & Reports 4.5.0+ forwards to this maintained card. |
+| `custom:ha-energy-email` | Shared calendar analysis and in-HA reports with HA Tools Email 2.4+. Older APIs retain the 24h / 7d / 30d overview and report preview. Sending requires the saved execution permission; a mail server set up in HA Tools Email is required only for the email channel. With **HA Tools Email 2.3.1+**, actual emails retain available measurements and show incomplete coverage; a partial report does not claim a complete total or cost. Actual HTML mail previews and explicit manual calendar sends require **HA Tools Email 2.3.0+**; summary/rolling compatibility supports **2.1.2+**, and calendar schedules and shared tariffs require **2.2.0+**. Legacy direct sending also validates hourly coverage. Local schedule settings are retained but do not run a server schedule. HA Tools Email & Reports 4.5.0+ forwards to this maintained card. |
 
 ### Button, tile, compact and full views
 
@@ -117,9 +117,9 @@ A tap on the button or tile, or **Open** on a compact card, opens the full card 
 | Automatic | Manual |
 |---|---|
 | Grid import discovery from Energy Dashboard | Configure a grid import source in Energy Dashboard |
-| Measured hourly charts when Recorder data is available | Review a shared tariff in Settings, or provide an explicit `tariff_profile` / legacy card rate |
+| Measured hourly charts when Home Assistant has statistics for them | Review a shared tariff in Settings, or provide an explicit `tariff_profile` / legacy card rate |
 | Home Assistant theme and device date/time preferences | Set `power_entity` for live power; add Insights or Email cards if wanted |
-| Bundled charts | Install HA Tools Email 2.4.0+ for prices; configure SMTP only when sending mail |
+| Bundled charts | Install HA Tools Email 2.4.0+ for prices; set up a mail server only when sending mail |
 
 ### Older compatibility windows and first run
 
@@ -129,7 +129,7 @@ Optimizer and Insights “Today” cover completed hourly buckets since local mi
 
 Accepted measurements are cleared when the HA connection, user or measurement timezone changes, and when the card loses its HA context. A new context cannot display the preceding session’s cached grid or email totals while its own measurements are pending. Language and theme changes retain the current measurements.
 
-If local midnight falls inside an hourly Recorder aggregate (for example in a half-hour or quarter-hour timezone), the complete Today total and cost stay unavailable. The measured subset, timezone and exact interval remain visible; original hourly measurements are retained in Chart/Data without dividing a bucket. Rolling 24h / 168h / 720h reports keep their exact completed-hour windows.
+If local midnight falls inside an hourly Home Assistant statistic (for example in a half-hour or quarter-hour timezone), the complete Today total and cost stay unavailable. The measured subset, timezone and exact interval remain visible; original hourly measurements are retained in Chart/Data without dividing a bucket. Rolling 24h / 168h / 720h reports keep their exact completed-hour windows.
 
 The Email overview keeps valid sources when another source is missing or has incomplete history. Each row shows measured hours, while the recorded subtotal describes only those measurements. A failed refresh hides the older ranking instead of presenting stale values as the current period. A fully measured zero remains zero; an unknown tariff still leaves its price unavailable.
 
@@ -141,7 +141,7 @@ When another card changes the shared tariff, confirmed prices refresh automatica
 
 ### Measured charts and Custom tariffs
 
-Optimizer Dashboard and Patterns, and Insights Daily / Weekly / Monthly, provide **Chart / Data** views of the same measured intervals. Units, source, timezone, coverage and missing values stay explicit. Use the point selector with arrows, Home or End for exact values without a pointer. Changing presentation does not fetch another Recorder dataset. Patterns includes a day/hour selector and weekday averages from complete local days; partial days remain partial. Insights paginates long data and device lists, with search and visible parent/submeter relationships.
+Optimizer Dashboard and Patterns, and Insights Daily / Weekly / Monthly, provide **Chart / Data** views of the same measured intervals. Units, source, timezone, coverage and missing values stay explicit. Use the point selector with arrows, Home or End for exact values without a pointer. Changing presentation does not fetch another set of data. Patterns includes a day/hour selector and weekday averages from complete local days; partial days remain partial. Insights paginates long data and device lists, with search and visible parent/submeter relationships.
 
 The Custom tariff supports a currency, IANA timezone or an explicitly configured fixed meter clock, gross/net basis, multiple zones and minute/overnight intervals. Rules may select weekdays, seasons and dated exceptions; no country-specific weekend or holiday is assumed. An hourly measurement crossing different prices is unavailable instead of being divided by a guessed load shape. Energy cost and variable per-kWh charges are calculated separately; a fixed monthly charge is shown separately and never spread over the hourly chart. A missing variable charge does not turn into a zero charge.
 
@@ -187,16 +187,16 @@ An administrator can open the full card and choose **Cost statistics** in its fo
 
 Late meter readings are retried for their original hour, including across a restart. If an import remains unconfirmed after a source or permissions change, choose **Disable**, then **Read status**, review the new dataset and enable it explicitly. Disable keeps the old history and stops its retries; already queued work may still finish. The dialog shows unconfirmed historical imports separately. A new consent after Disable uses separate series and never confirms or retries the old import.
 
-These native Recorder statistics can be read by **all signed-in Home Assistant users**. Disabling sharing stops future writes; it leaves existing statistics and exported copies available. The feature is off until enabled. It does not enable notifications or send email. For a native seven-day chart, add Home Assistant's **Statistics graph** card, select the published cost series by their catalog names, choose hourly changes and seven days, and keep different currencies separate. Do not add a household zone total to its room breakdown: they describe the same cost from different views.
+These Home Assistant statistics can be read by **all signed-in Home Assistant users**. Disabling sharing stops future writes; it leaves existing statistics and exported copies available. The feature is off until enabled. It does not enable notifications or send email. For a native seven-day chart, add Home Assistant's **Statistics graph** card, select the published cost series by their catalog names, choose hourly changes and seven days, and keep different currencies separate. Do not add a household zone total to its room breakdown: they describe the same cost from different views.
 
 ### Enable the seven Energy entities
 
-1. Install **HA Tools Email 2.4.0+** in HACS and add **HA Tools Email** under **Settings → Devices & services → Add integration**. SMTP is unnecessary for energy values.
+1. Install **HA Tools Email 2.4.0+** in HACS and add **HA Tools Email** under **Settings → Devices & services → Add integration**. A mail server is not needed for energy values.
 2. Configure your grid-import source in **Energy Dashboard** and review a shared tariff in the card's **Tariff settings**. An administrator saves it with confirmed readback.
 3. For zone and next-cheap values, choose each zone's optional **Zone type**: Cheap, Expensive or Mixed. Missing classification means unknown; names or low prices never imply Cheap. Dynamic intervals accept the same optional `classification` field.
 4. Open the Energy device under the HA Tools Email integration to find tariff zone, current usage price, cheap-zone binary state, next cheap start, usage cost today, grid import today and cheap-energy share today.
 
-The entities and all compact cards show the persisted shared tariff. A card-owned tariff can differ and is used only by that card's view. The primary current price and today cost include energy plus variable fees, in the tariff's currency. Missing variable fees leave that combined amount unavailable; known energy-only cost stays separate in Tariff costs. These entities exclude monthly fixed fees; reports show household fixed fees separately. The daily energy, usage-cost and cheap-share entities combine completed five-minute Recorder measurements with non-overlapping full hours, using a common HA-local cutoff. Unknown values are unavailable, never measured zero. These entities do not enable notifications by themselves.
+The entities and all compact cards show the persisted shared tariff. A card-owned tariff can differ and is used only by that card's view. The primary current price and today cost include energy plus variable fees, in the tariff's currency. Missing variable fees leave that combined amount unavailable; known energy-only cost stays separate in Tariff costs. These entities exclude monthly fixed fees; reports show household fixed fees separately. The daily energy, usage-cost and cheap-share entities combine completed five-minute Home Assistant statistics with non-overlapping full hours, using a common HA-local cutoff. Unknown values are unavailable, never measured zero. These entities do not enable notifications by themselves.
 
 ### Automate it
 
@@ -232,7 +232,7 @@ automation:
           entity_id: switch.boiler
 ```
 
-Send yesterday's energy report every morning as an HA notification (use `email` in `targets` only after SMTP is configured):
+Send yesterday's energy report every morning as an HA notification (use `email` in `targets` only after the mail server is set up):
 
 ```yaml
 automation:
@@ -259,13 +259,13 @@ automation:
 
 With HA Tools Email **2.2.0+**, Energy Email can manage multiple daily, weekly or monthly calendar schedules, local sending time, weekday/month day and IANA timezone (or follow Home Assistant). The server supplies the next firing time and the previous completed calendar period. The rolling 24h / 7d / 30d overview can therefore differ from a calendar preview. Opening the editor or Preview does not send mail or create a schedule; save/delete require an administrator and confirmed readback.
 
-Existing automations are shown separately with warnings to avoid running both a legacy automation and a server schedule for the same report. Browser-only legacy settings do not run a schedule. History reads the server's bounded attempt log; **accepted by SMTP is not proof of delivery**. An unknown result is not automatically retried. SMTP credentials remain in the backend integration.
+Existing automations are shown separately with warnings to avoid running both a legacy automation and a server schedule for the same report. Browser-only legacy settings do not run a schedule. History reads the server's bounded attempt log; **accepted by the mail server is not proof of delivery**. An unknown result is not automatically retried. The mail server login stays in the HA Tools Email integration.
 
 ### Older mail preview APIs and explicit manual periods (2.3 compatibility)
 
 With stable **HA Tools Email 2.3.0+**, Preview reads the actual server-composed
-subject and HTML without requiring SMTP setup or device discovery. Choose daily,
-weekly or monthly, then select the last 24/168/720 completed Recorder hours or
+subject and HTML without requiring a mail server or device discovery. Choose daily,
+weekly or monthly, then select the last 24/168/720 completed hours or
 the previous completed local day, ISO week or calendar month. The card displays
 actual inclusive start, exclusive end, timezone, source and data limitations.
 Calendar periods follow Home Assistant's timezone for manual selection.
@@ -321,7 +321,7 @@ The overview explains measured consumption using the selected comparable baselin
 
 ![4.0.0 Polish dark overview: 250 kWh, previous-period change 0, cost 247 EUR and peak at 18:00](docs/screenshots/overview-comparison-pl-dark.png)
 
-These unedited native Home Assistant browser captures use synthetic Recorder statistics and a
+These unedited native Home Assistant browser captures use synthetic statistics and a
 sample EUR tariff or an independently recorded EUR import-cost series. They contain no household data or real recipients. The cards
 follow Home Assistant's light/dark theme and date/time preferences.
 
@@ -329,7 +329,7 @@ follow Home Assistant's light/dark theme and date/time preferences.
 |---|---|
 | ![Optimizer shows 234 kWh and 58.50 EUR recorded by HA Energy, without a tariff book](docs/screenshots/native-ha-cost-pl-light.png) | ![Compact cards show 130 kWh and 32.50 EUR recorded by HA at 183-pixel card width](docs/screenshots/native-ha-cost-en-compact.png) |
 
-These captures use the same recorded cost source without a tariff book or SMTP. The Polish analysis covers the completed 19 October 2026: 234 kWh and 58.50 EUR. The English Compact cards cover 20 October through 13:00 Europe/Warsaw: 130 kWh and 32.50 EUR. At a 390 px viewport their 183 px cards are 246 px high, with 44 px actions and 12 px metadata. Cost components and fixed fees remain unknown; no tariff-zone classification is inferred from the recorded cost. These are HA browser views, with no inbox-delivery claim.
+These captures use the same recorded cost source without a tariff book or a mail server. The Polish analysis covers the completed 19 October 2026: 234 kWh and 58.50 EUR. The English Compact cards cover 20 October through 13:00 Europe/Warsaw: 130 kWh and 32.50 EUR. At a 390 px viewport their 183 px cards are 246 px high, with 44 px actions and 12 px metadata. Cost components and fixed fees remain unknown; no tariff-zone classification is inferred from the recorded cost. These are HA browser views, with no inbox-delivery claim.
 
 | Compact and tile views (4.0.0), Polish dark | Narrow tariff tile, English light |
 |---|---|
@@ -402,11 +402,11 @@ Migration replaces that installation with the maintained card. This notice does 
 
 ### Compatibility and optional services
 
-The **2024.1.0** minimum applies to the three frontend cards. Their required Home Assistant APIs are `energy/get_prefs`, `recorder/get_statistics_metadata` and `recorder/statistics_during_period` with hourly `change` values; these commands and request fields exist in Home Assistant Core 2024.1.0. Energy Dashboard grid-import configuration and valid Recorder sum statistics are required for measured totals. The cards use Home Assistant state, theme, locale, currency and timezone data supplied to custom cards.
+The **2024.1.0** minimum applies to the three frontend cards. Their required Home Assistant APIs are `energy/get_prefs`, `recorder/get_statistics_metadata` and `recorder/statistics_during_period` with hourly `change` values; these commands and request fields exist in Home Assistant Core 2024.1.0. Energy Dashboard grid-import configuration and valid Home Assistant sum statistics are required for measured totals. The cards use Home Assistant state, theme, locale, currency and timezone data supplied to custom cards.
 
 This minimum is based on the Core API contract; the release's live installation and UI checks were performed on the current Home Assistant staging version, rather than on a separate 2024.1.0 instance. Use a browser supported by your Home Assistant frontend. Chart.js **4.5.1** is bundled locally with its MIT license notice.
 
-Email delivery requires an administrator and the optional HA Tools Email integration with configured SMTP. Recorder summary previews and supported rolling sends use **2.1.2+**. Server calendar schedules and the shared tariff need **2.2.0+**; actual HTML previews and explicit manual calendar sends need stable **2.3.0+**. These integration APIs are separate from the Home Assistant Core minimum. Without compatible APIs, the local energy overview remains available; existing direct sending uses the integration's `send` service and validates hourly coverage. Settings can use existing `input_text` helpers or browser storage. Recipient discovery is best effort; set `recipient` explicitly if automatic discovery is unavailable.
+Email delivery requires an administrator and the optional HA Tools Email integration with a mail server set up. Summary previews and supported rolling sends use **2.1.2+**. Server calendar schedules and the shared tariff need **2.2.0+**; actual HTML previews and explicit manual calendar sends need stable **2.3.0+**. These integration APIs are separate from the Home Assistant Core minimum. Without compatible APIs, the local energy overview remains available; existing direct sending uses the integration's `send` service and validates hourly coverage. Settings can use existing `input_text` helpers or browser storage. Recipient discovery is best effort; set `recipient` explicitly if automatic discovery is unavailable.
 
 ### Manual / custom repository
 
@@ -445,18 +445,18 @@ type: custom:ha-energy-email
 ## FAQ
 
 **Do I have to configure anything?**
-The usage cards need at least one grid import source configured in Home Assistant's Energy Dashboard, with valid Recorder sum statistics. A tariff is optional; costs show N/A until one is configured.
+The usage cards need at least one grid import source configured in Home Assistant's Energy Dashboard, with valid Home Assistant sum statistics. A tariff is optional; costs show N/A until one is configured.
 
 **Why are usage values unavailable?**
-Check the Energy Dashboard grid import source and its Recorder statistics. The card does not replace missing data with sample values.
+Check the Energy Dashboard grid import source and its statistics in Home Assistant. The card does not replace missing data with sample values.
 
 **Does it support day/night or weekday/weekend tariffs?**
 Yes. Configure currency, timezone, zones, rates, minute intervals, weekdays, seasons and dated exceptions in a Custom tariff. Zero rates are valid. Costs reflect measured consumption in those intervals; the cards do not estimate hypothetical load shifting.
 
 **Does this send data anywhere?**
 No telemetry or analytics. All energy figures come from your own Home
-Assistant recorder/statistics — nothing leaves your instance. Chart.js is included in the card file; charts make no external library request. If you use `ha-energy-email` with the optional HA Tools Email
-integration, mail is sent through the SMTP server *you* configure — not
+Assistant statistics — nothing leaves your instance. Chart.js is included in the card file; charts make no external library request. If you use `ha-energy-email` with the optional HA Tools Email
+integration, mail is sent through the mail server *you* configure — not
 through any MacSiem-operated service.
 
 **What happened to the `entities:` option?**
@@ -479,7 +479,7 @@ MIT — see [LICENSE](LICENSE).
 
 ## Privacy and data
 
-Energy analysis reads configured Energy Dashboard sources and Recorder statistics from Home Assistant. Consumption patterns can reveal household activity. Treat exported reports and screenshots as private; use synthetic series when sharing a reproduction.
+Energy analysis reads configured Energy Dashboard sources and statistics from Home Assistant. Consumption patterns can reveal household activity. Treat exported reports and screenshots as private; use synthetic series when sharing a reproduction.
 
 See [SECURITY.md](SECURITY.md) for safe vulnerability reporting and [NOTICE](NOTICE) for licensing notices.
 
@@ -489,27 +489,27 @@ After loading a mail preview, use **Phone / Computer** and **Light / Dark** to i
 
 With HA Tools Email 2.1.2 or newer, Energy Email reads the server report composer
 for each cadence. Preview and sending use configured Energy Dashboard grid-import
-sources and the exact completed-hour Recorder window shown in the preview.
+sources and the exact completed-hour window shown in the preview.
 Missing or incomplete data withholds the total; missing tariff withholds cost.
 When an older backend explicitly lacks the report-preview API, local previews
-and manual sends use validated Recorder data through `ha_tools_email.send`.
+and manual sends use checked Home Assistant statistics through `ha_tools_email.send`.
 Without that service, sending stays disabled. Creating or updating server energy
 calendar schedules requires HA Tools Email 2.2.0+; existing schedules remain visible and
 can be deleted. Local previews never use lifetime readings as period consumption.
 
-The legacy direct-send path also requires complete hourly Recorder data for the configured grid-import sources. Missing data stops period sending; measured zero remains a valid report. The exact completed-hour window is included in its email content.
+The legacy direct-send path also requires complete hourly statistics for the configured grid-import sources. Missing data stops period sending; measured zero remains a valid report. The exact completed-hour window is included in its email content.
 
 ## Upgrade and migration
 
 ### Updating an existing installation
 
-**4.0 migration:** install HA Tools Email 2.4.0+ before updating this card if you need prices. All measurements and existing card configurations remain supported. Prices no longer fall back to a separate browser calculation. No SMTP setup is needed for pricing or Energy entities.
+**4.0 migration:** install HA Tools Email 2.4.0+ before updating this card if you need prices. All measurements and existing card configurations remain supported. Prices no longer fall back to a separate browser calculation. No mail server is needed for pricing or Energy entities.
 
 Keep the existing dashboard card configuration and back up the current resource and settings before updating. Energy Optimizer, Insights and Energy Email are provided by one Energy Optimizer JavaScript resource; installing another maintained copy of the Email custom element is unnecessary.
 
 Use HACS to update Energy Optimizer, then reload the browser. Keep the resource type `module` and ensure it points to the installed Energy Optimizer file. If an older version remains visible, inspect the installed resource and refresh its cache; do not add duplicate resources or erase settings as a troubleshooting shortcut. For a manual installation, replace the JavaScript at the existing resource path. If serving a precompressed `.gz` file, replace it together with the JavaScript so both contain the same version.
 
-All three cards now report only the grid-import sources configured in Home Assistant's Energy Dashboard. Legacy `entities` lists, device exclusions, export and solar meters do not change the grid-import report total. Configure the source in Energy Dashboard if the cards show the missing-source guidance. Missing Recorder history stays unavailable; it is not replaced with lifetime readings or demo numbers.
+All three cards now report only the grid-import sources configured in Home Assistant's Energy Dashboard. Legacy `entities` lists, device exclusions, export and solar meters do not change the grid-import report total. Configure the source in Energy Dashboard if the cards show the missing-source guidance. Missing history stays unavailable; it is not replaced with lifetime readings or demo numbers.
 
 Day, week, month and year follow the report's measurement calendar. The start is inclusive and the end is exclusive. An ongoing period includes only the part up to the data cutoff. Hours that have not occurred are not measured zeroes. Older rolling 24/168/720-hour reports retain their separate rules documented below.
 
@@ -517,11 +517,11 @@ Review the tariff explicitly if costs are wanted. Missing tariff, currency, meas
 
 ### Email installation and report modes
 
-Install **HA Tools Email 2.4.0+** through HACS and add its integration under **Settings → Devices & services → Add integration** for the current report APIs and delivery channels. Reading a report and using **HA notification** do not require SMTP. To send email, configure SMTP through the integration's **Configure** action, then explicitly choose the email channel and review the recipient in **Reports**. No SMTP password is stored in the Energy card configuration.
+Install **HA Tools Email 2.4.0+** through HACS and add its integration under **Settings → Devices & services → Add integration** for the current report APIs and delivery channels. Reading a report and using **HA notification** do not require a mail server. To send email, set up the mail server through the integration's **Configure** action, then explicitly choose the email channel and review the recipient in **Reports**. No mail password is stored in the Energy card configuration.
 
 With HA Tools Email 2.2.0 or newer, administrator calendar schedule saves use the backend. Server previews are available from 2.1.2; the calendar editor deliberately stays locked on that older version. Check the matching backend schedule readback before relying on automatic reports. An unavailable backend or permission error is not evidence that the integration is missing.
 
-Legacy direct sending requires the HA Tools Email send service, a recipient and complete Recorder data for the requested window. Without the newer backend, schedule settings saved only in the browser do not run an automatic server schedule. They stay local to that browser and origin and can be lost when browser storage is cleared.
+Legacy direct sending requires the HA Tools Email send service, a recipient and complete statistics for the requested window. Without the newer backend, schedule settings saved only in the browser do not run an automatic server schedule. They stay local to that browser and origin and can be lost when browser storage is cleared.
 
 Opening the card does not create helpers or automations. Existing `input_text` helpers remain readable. Explicit administrator settings saves use an existing helper when available and browser storage when the helper is absent. If an existing helper rejects the value or its service write fails, the card reports the failure and retains the previous setting; it does not claim a successful save or hide a conflicting browser value. Cross-device persistence must be verified through the actual helper/backend readback; a local save alone does not establish it. Keep existing helper names and values when upgrading. An explicit card recipient takes precedence over a saved helper/browser recipient; a backend default is used only when neither is set.
 

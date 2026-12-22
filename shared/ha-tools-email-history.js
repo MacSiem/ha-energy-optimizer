@@ -8,6 +8,9 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
   const outcomes = new Set(['accepted_by_smtp', 'preparation_failed', 'authentication_failed',
     'recipients_refused', 'partial_acceptance', 'tls_failed', 'transport_outcome_unknown',
     'send_failed', 'cancelled_outcome_unknown', 'outcome_unknown']);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const periodPattern = /^(daily:\d{4}-\d{2}-\d{2}|weekly:\d{4}-W\d{2}|monthly:\d{4}-\d{2})$/;
   let epoch = 0, context = null, pending = null, cancelPending = null;
@@ -68,13 +71,13 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
     const read = Promise.resolve().then(() => {
       if (token !== epoch) return { stale: true };
       return hass.callWS({ type: 'ha_tools_email/get_attempt_history' });
-    }).then(value => ({ value }), () => ({ failed: true }));
+    }).then(value => ({ value }), error => ({ failed: true, notLoaded: notLoaded(error) }));
     pending = Promise.race([read, deadline, invalidated]).then(result => {
       clearTimer(timer);
       if (token !== epoch) return controller.state;
       pending = null; cancelPending = null;
       if (result.stale) return controller.state;
-      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty('error') : decode(result.value));
+      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty(result.notLoaded ? 'not_loaded' : 'error') : decode(result.value));
       // The request epoch changes after the timeout; late results have no side effects.
       epoch++;
       return controller.state;
@@ -86,16 +89,19 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
     let timezone = (typeof displayTimezone === 'function' ? displayTimezone() : null) || context?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
     try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
     catch (_) { timezone = 'UTC'; }
-    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy (liczba)', 'Wynik'] :
-      ['Date', 'Source', 'Kind', 'Cadence', 'Period', 'Recipient count', 'Outcome'];
+    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy', 'Wynik'] :
+      ['Date', 'Source', 'Type', 'How often', 'Period', 'Recipients', 'Result'];
     const text = {
-      idle: pl ? 'Nie sprawdzono. Odśwież, aby odczytać historię serwera.' : 'Not checked. Refresh to read server history.',
-      loading: pl ? 'Wczytywanie historii serwera…' : 'Loading server history…',
-      error: pl ? 'Historia niedostępna. Możesz ponownie odczytać dane.' : 'History unavailable. You can read the data again.',
-      unconfirmed: pl ? 'Odczyt niepotwierdzony. Nie pokazujemy wcześniejszych wierszy.' : 'Read unconfirmed. Previous rows are not shown.',
-      partial: pl ? 'Częściowy odczyt: pokazano wyłącznie poprawne metadane.' : 'Partial read: only valid metadata is shown.',
-      ready: state.attempts.length ? (pl ? 'Odczytano zachowaną historię.' : 'Retained history read.') :
-        (pl ? 'Brak zachowanych prób wysyłki.' : 'No retained send attempts.')
+      idle: pl ? 'Kliknij „Odśwież historię”, aby zobaczyć próby wysyłki.' : 'Select “Refresh history” to see the send attempts.',
+      loading: pl ? 'Wczytywanie historii…' : 'Loading history…',
+      error: pl ? 'Nie udało się wczytać historii. Spróbuj ponownie.' : 'The history could not be loaded. Try again.',
+      // The history is read only for an administrator, so this says what to do, not whom to ask.
+      not_loaded: pl ? 'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem odśwież historię.' :
+        'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then refresh the history.',
+      unconfirmed: pl ? 'Wczytywanie trwało zbyt długo albo odpowiedź była niepełna. Spróbuj ponownie.' : 'Loading took too long or the answer was not complete. Try again.',
+      partial: pl ? 'Części danych nie udało się odczytać. Widać tylko poprawne.' : 'Some of the data could not be read. Only the valid part is shown.',
+      ready: state.attempts.length ? (pl ? 'Historia wczytana.' : 'History loaded.') :
+        (pl ? 'Brak zapisanych prób wysyłki.' : 'No saved send attempts.')
     };
     const date = stamp => {
       if (typeof formatDate === 'function') return formatDate(stamp) || '—';
@@ -104,22 +110,22 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
     };
     const range = state.attempts.map(row => row.timestamp).sort((a, b) => Date.parse(a) - Date.parse(b));
     const outcomeLabels = pl ? {
-      accepted_by_smtp: 'Przyjęte przez serwer SMTP', preparation_failed: 'Błąd przygotowania',
-      authentication_failed: 'Błąd uwierzytelnienia', recipients_refused: 'Odbiorcy odrzuceni',
-      partial_acceptance: 'Częściowe przyjęcie przez SMTP', tls_failed: 'Błąd TLS',
-      transport_outcome_unknown: 'Nieznany wynik transportu', send_failed: 'Błąd wysyłania',
+      accepted_by_smtp: 'Przyjęte przez serwer poczty', preparation_failed: 'Nie udało się przygotować wiadomości',
+      authentication_failed: 'Serwer poczty odrzucił login lub hasło', recipients_refused: 'Serwer poczty odrzucił odbiorców',
+      partial_acceptance: 'Przyjęte tylko dla części odbiorców', tls_failed: 'Błąd bezpiecznego połączenia z serwerem poczty',
+      transport_outcome_unknown: 'Błąd połączenia; wynik nieznany', send_failed: 'Nie udało się wysłać',
       cancelled_outcome_unknown: 'Przerwano; wynik nieznany', outcome_unknown: 'Wynik nieznany'
     } : {
-      accepted_by_smtp: 'Accepted by SMTP server', preparation_failed: 'Preparation failed',
-      authentication_failed: 'Authentication failed', recipients_refused: 'Recipients refused',
-      partial_acceptance: 'Partial SMTP acceptance', tls_failed: 'TLS failed',
-      transport_outcome_unknown: 'Transport outcome unknown', send_failed: 'Send failed',
-      cancelled_outcome_unknown: 'Cancelled; outcome unknown', outcome_unknown: 'Outcome unknown'
+      accepted_by_smtp: 'Accepted by the mail server', preparation_failed: 'The message could not be prepared',
+      authentication_failed: 'The mail server refused the login or password', recipients_refused: 'The mail server refused the recipients',
+      partial_acceptance: 'Accepted for some recipients only', tls_failed: 'Secure connection to the mail server failed',
+      transport_outcome_unknown: 'Connection error; result unknown', send_failed: 'Could not be sent',
+      cancelled_outcome_unknown: 'Interrupted; result unknown', outcome_unknown: 'Result unknown'
     };
     const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Brak danych' } :
       { manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' };
     const kindLabels = pl ? { manual: 'Wiadomość', test: 'Test', log_digest: 'Raport dziennika', energy_report: 'Raport energii' } :
-      { manual: 'Message', test: 'Test', log_digest: 'Log digest', energy_report: 'Energy report' };
+      { manual: 'Message', test: 'Test', log_digest: 'Log report', energy_report: 'Energy report' };
     const cadenceLabels = pl ? { daily: 'Codziennie', weekly: 'Co tydzień', monthly: 'Co miesiąc' } :
       { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
     const periodLabel = value => {
@@ -131,22 +137,22 @@ export function createHaToolsEmailHistory({ escape = value => String(value == nu
     };
     const rows = state.attempts.map(row => [date(row.timestamp), sourceLabels[row.source], kindLabels[row.kind] ?? '—', cadenceLabels[row.cadence] ?? '—',
       periodLabel(row.period), row.recipient_count ?? '—', outcomeLabels[row.outcome]]);
-    const explanation = `<p>${pl ? 'Metadane prób z serwera Home Assistant. Przyjęcie przez SMTP nie potwierdza dostarczenia. Wyniki nieznane i częściowe nie uruchamiają ponownej wysyłki.' :
-        'Attempt metadata from your Home Assistant server. SMTP acceptance does not confirm delivery. Unknown and partial outcomes do not trigger another send.'}</p>
-      <p>${pl ? 'Strefa czasu widoku' : 'Display timezone'}: ${escape(timezone)}.</p>
-      <p>${pl ? 'Maksymalnie 128 prób / 90 dni. To zachowany zakres, nie pełna historia.' : 'At most 128 attempts / 90 days. This is the retained range, not a complete history.'}</p>
-      <p>${pl ? 'Odczytano o' : 'Read at'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}. ${pl ? 'Zakres dotyczy chwili odczytu.' : 'The range describes the time of this read.'}</p>
+    const explanation = `<p>${pl ? 'Próby wysyłki zapisane przez Home Assistant. „Przyjęte przez serwer poczty” nie oznacza jeszcze, że wiadomość dotarła do skrzynki. Gdy wynik jest nieznany lub częściowy, wiadomość nie jest wysyłana ponownie automatycznie.' :
+        'Send attempts saved by Home Assistant. “Accepted by the mail server” does not yet mean that the message reached the inbox. When the result is unknown or partial, the message is not sent again automatically.'}</p>
+      <p>${pl ? 'Strefa czasowa' : 'Time zone'}: ${escape(timezone)}.</p>
+      <p>${pl ? 'Widać najwyżej 128 prób z ostatnich 90 dni. Starsze są usuwane.' : 'At most 128 attempts from the last 90 days are shown. Older ones are removed.'}</p>
+      <p>${pl ? 'Wczytano' : 'Loaded'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}.</p>
       <p>${pl ? 'Najstarsza' : 'Oldest'}: ${range.length ? escape(date(range[0])) : '—'} · ${pl ? 'Najnowsza' : 'Newest'}: ${range.length ? escape(date(range[range.length - 1])) : '—'}</p>`;
-    return `<section class="attempt-history" aria-label="${pl ? 'Historia prób SMTP' : 'SMTP attempt history'}">
-      <h3>${pl ? 'Serwerowa historia prób wysyłki' : 'Server send attempt history'}${typeof renderExplanation === 'function' ? ` (${rows.length})` : ''}</h3>
+    return `<section class="attempt-history" aria-label="${pl ? 'Historia wysyłek' : 'Send history'}">
+      <h3>${pl ? 'Historia wysyłek' : 'Send history'}${typeof renderExplanation === 'function' && ['ready', 'partial'].includes(state.status) ? ` (${rows.length})` : ''}</h3>
       ${typeof renderExplanation === 'function' ? renderExplanation(explanation, { language, state }) : explanation}
       <div class="history-actions"><button type="button" id="history-refresh" ${state.status === 'loading' ? 'aria-busy="true"' : ''}>${pl ? 'Odśwież historię' : 'Refresh history'}</button>
-      <button type="button" id="history-discard">${pl ? 'Odrzuć odczyt' : 'Discard read'}</button></div>
+      <button type="button" id="history-discard"${state.status === 'idle' ? ' disabled' : ''}>${pl ? 'Ukryj historię' : 'Hide history'}</button></div>
       <p role="status" aria-live="polite">${text[state.status]}</p>
-      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zachowane metadane prób' : 'Retained attempt metadata'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
+      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zapisane próby wysyłki' : 'Saved send attempts'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
         <tbody role="rowgroup">${rows.map((cells, index) => {
           const row = state.attempts[index];
-          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
+          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
         }).join('')}</tbody></table>` : ''}
     </section>`;
   };

@@ -2,6 +2,8 @@
 // Node-only dependency; runtime consumers vendor the guard in their own closure.
 if (typeof module !== 'undefined' && module.exports) var { createTariffGuardV3 } = require('./ha-tools-tariff-guard.js');
 
+if (typeof module !== 'undefined' && module.exports) var { energyNotLoadedV53, energyNotLoadedTextV53 } = require('./ha-tools-energy-model.js');
+
 // Vendor inside each card's closure. The parent owns state and its mount; no
 // global registration, helper services, SMTP configuration or browser storage.
 function createTariffSettingsV3({ root, getHass, language = 'en', state, validate, onSaved, onLoaded, onCancel, ui, guard, wireProfile = false }) {
@@ -9,6 +11,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
   const translations = new Map();
   const pl = () => String(typeof language === 'function' ? language() : language).startsWith('pl');
   const t = (en, polish) => { translations.set(en, polish); return pl() ? polish : en; };
+  // Refused before anything was read or written.
+  const notRunning = (en = '', polish = '') => { const admin = getHass()?.user?.is_admin === true; return t(en + energyNotLoadedTextV53(false, admin), polish + energyNotLoadedTextV53(true, admin)); };
   const localMessage = () => {
     const message = state.message || '';
     for (const [en, polish] of translations) {
@@ -151,8 +155,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       else message(result.profile ? 'not_checked' : 'no_data', t('Stored tariff loaded. Review the fields before saving.', 'Wczytano taryfę. Sprawdź pola przed zapisem.'));
       if(wireProfile && state.wireConflict)message('unconfirmed',t('The tariff was changed elsewhere after you started editing. Compare it with the saved version and load the saved one before editing again.', 'Taryfę zmieniono w innym miejscu po rozpoczęciu edycji. Porównaj ją z zapisaną wersją i przed dalszą edycją wczytaj zapisaną.'));
       if (current(token) && typeof onLoaded === 'function') onLoaded(clone(result));
-    } catch (_) {
-      if (current(token)) { state.backendAvailable = false; message('error', t('The tariff could not be read. Your changes are kept.', 'Nie udało się odczytać taryfy. Twoje zmiany zachowano.')); }
+    } catch (error) {
+      if (current(token)) { state.backendAvailable = false; message('error', energyNotLoadedV53(error) ? notRunning() : t('The tariff could not be read. Your changes are kept.', 'Nie udało się odczytać taryfy. Twoje zmiany zachowano.')); }
     } finally { if (current(token)) { state.busy = false; render(); } }
   };
   const save = async () => {
@@ -169,11 +173,12 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       message('error', t('The tariff is not valid. Check these fields: ', 'Niepoprawna taryfa. Sprawdź wskazane pola: ') +
         (result?.errors || []).map(e => `${e.path}: ${e.reason}`).join('; ')); render(); return;
     }
-    const previousRevision = state.revision;
+    const previousRevision = state.revision;let answered=false;
     if(wireProfile)state.wireSaving=true;
     state.busy = true; message('not_checked', t('Saving and checking the saved tariff…', 'Zapisywanie i sprawdzanie zapisanej taryfy…')); render();
     try {
       const written = await call(token, { type: 'ha_tools_email/set_tariff', profile: proposed, expected_revision: previousRevision }, true);
+      answered = true;
       if (!current(token, true)) return;
       if (!object(written) || !Number.isSafeInteger(written.revision) || written.revision !== previousRevision + 1) { unknown(); return; }
       const stored = await call(token, { type: 'ha_tools_email/get_tariff' }, true);
@@ -185,7 +190,9 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       message('success', t('Tariff saved and confirmed.', 'Taryfa zapisana i potwierdzona.'));
       if (current(token, true) && typeof onSaved === 'function') onSaved(clone(stored));
     } catch (error) {
-      if(wireProfile && current(token) && error?.code==='historical_edit_ack_required'){
+      if(!answered && current(token) && energyNotLoadedV53(error)){
+        message('error',notRunning('The tariff was not saved. ','Taryfa nie została zapisana. '));
+      }else if(wireProfile && current(token) && error?.code==='historical_edit_ack_required'){
         message('error',t('This changes past dates. Check the version and tick the confirmation before saving.', 'To zmienia daty z przeszłości. Sprawdź wersję i zaznacz potwierdzenie przed zapisem.'));
       }else if(wireProfile && current(token) && error?.code==='invalid_tariff_profile'){
         message('error',t('The tariff was not accepted. Correct the fields; your changes are kept.', 'Taryfa nie została przyjęta. Popraw pola; Twoje zmiany zachowano.'));
@@ -319,11 +326,12 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     &&equal(stored.profile,preview.envelope.profile);
   const saveMigration = async () => {
     if(disposed||state.busy||guard.occupied()||state.wireMigrationWriteUnknown||!migrationReadAllowed()||state.wireCapabilities?.energy_tariff?.execute!==true||!migrationPreviewCurrent())return;
-    const token=ticket(),preview=clone(state.wireMigrationPreview),dirty=!equal(state.draft,seed(state.profile));
+    const token=ticket(),preview=clone(state.wireMigrationPreview),dirty=!equal(state.draft,seed(state.profile));let answered=false;
     state.busy=true;state.wireMigrationSaving=true;state.wireMigrationDispatched=false;state.wireMigrationDirty=dirty;render();
     try{
       const written=await call(token,{type:'ha_tools_email/set_tariff_profile',profile:clone(preview.envelope.profile),expected_revision:preview.envelope.revision,
         legacy_combined:preview.legacyCombined,historical_edit_ack:state.wireMigrationHistoricalAck===true},true);
+      answered=true;
       if(!current(token))return;
       if(!object(written)||written.revision!==preview.envelope.revision+1)throw {code:'unconfirmed'};
       const stored=await call(token,{type:'ha_tools_email/get_tariff_profile',tariff_id:preview.envelope.tariff_id,version_id:preview.envelope.version_id});
@@ -331,7 +339,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if(!confirmMigrationResult(stored,preview))throw {code:'unconfirmed'};
       finishMigration(stored,dirty);
     }catch(error){if(current(token)){
-      if(error?.code==='historical_edit_ack_required')message('error',t('Check the preview and tick the confirmation about past dates before saving.', 'Sprawdź podgląd i przed zapisem zaznacz potwierdzenie dotyczące przeszłych dat.'));
+      if(!answered&&energyNotLoadedV53(error))message('error',notRunning('The converted tariff was not saved. ','Przekształconej taryfy nie zapisano. '));
+      else if(error?.code==='historical_edit_ack_required')message('error',t('Check the preview and tick the confirmation about past dates before saving.', 'Sprawdź podgląd i przed zapisem zaznacz potwierdzenie dotyczące przeszłych dat.'));
       else if(['tariff_revision_conflict','revision_conflict','conflict'].includes(error?.code)){state.wireMigrationStale=true;message('error',t('The tariff was changed elsewhere. Show the preview again; nothing was saved.', 'Taryfę zmieniono w innym miejscu. Pokaż podgląd ponownie; niczego nie zapisano.'));}
       else if(error?.code==='invalid_tariff_profile'||!state.wireMigrationDispatched)message('error',t('The converted tariff was not saved. The original tariff and your changes are unchanged.', 'Przekształconej taryfy nie zapisano. Oryginalna taryfa i Twoje zmiany pozostają bez zmian.'));
       else{state.wireMigrationWriteUnknown=true;state.writeUnconfirmed=true;unknown();}

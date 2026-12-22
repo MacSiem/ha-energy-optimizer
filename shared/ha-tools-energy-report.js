@@ -1,9 +1,10 @@
 'use strict';
+if (typeof module !== 'undefined' && module.exports) var { energyNotLoadedV53, energyNotLoadedTextV53 } = require('./ha-tools-energy-model.js');
 // One read lane across identities. Invalidating a view does not cancel a wire.
 function createEnergyReportV53({card, format}) {
   let root=null, identity=null, session=0, revision=0, intent=0, active=false;
   let ack=null, unsubscribe=null, raw=null, pending=null, capabilities=null, report=null;
-  let status='idle', legacy=false, watched=null, offline=false, focusHint=null;
+  let status='idle', legacy=false, watched=null, offline=false, focusHint=null, stopped=false;
   let selection={period:'day',comparison:'previous'};
   const urls=new Set();
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,7 +81,7 @@ function createEnergyReportV53({card, format}) {
       }
     }).catch(error=>{
       if(!current(task.session,task.revision)||task.kind==='report'&&task.intent!==intent)return;
-      if(!fallback(error)){purge();if(task.kind==='caps'||error?.code==='unauthorized')capabilities=null;status=error?.code==='unauthorized'?'denied':'error';paint();}
+      if(!fallback(error)){purge();if(task.kind==='caps'||error?.code==='unauthorized')capabilities=null;status=error?.code==='unauthorized'?'denied':'error';stopped=energyNotLoadedV53(error);paint();}
     }).finally(()=>{if(raw===token)raw=null;pump();});
   }
   function signal(){
@@ -100,7 +101,7 @@ function createEnergyReportV53({card, format}) {
       if(typeof dispose!=='function'){if(current(s))throw Error('subscription_unavailable');return;}
       if(!current(s)){try{dispose();}catch(_){}return;}
       unsubscribe=dispose;queue('caps');
-    }).catch(error=>{if(current(s)&&!fallback(error)){status='error';purge();paint();}});
+    }).catch(error=>{if(current(s)&&!fallback(error)){status='error';stopped=energyNotLoadedV53(error);purge();paint();}});
   }
   function read(){
     observe();if(!mounted()||legacy||!unsubscribe||!capabilities?.visible||!capabilities?.read)return;
@@ -153,7 +154,7 @@ function createEnergyReportV53({card, format}) {
     const labels=preferences().language==='pl'?['Dzień','Tydzień','Miesiąc','Rok']:['Day','Week','Month','Year'];
     const comparisons=selection.period==='day'?['previous','same_weekday','mean7']:['previous','year_ago'];
     const names={previous:text('Previous period','Poprzedni okres'),same_weekday:text('Same weekday','Ten sam dzień tygodnia'),mean7:text('Mean of 7 previous days','Średnia z 7 poprzednich dni'),year_ago:text('Same period last year','Ten sam okres rok temu')};
-    const message=status==='ready'?text('Report ready. Downloads use the same report.','Raport gotowy. Pliki zawierają ten sam raport.'):status==='loading'?text('Loading…','Wczytywanie…'):status==='denied'?text('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'):status==='error'?text('Report unavailable. Check access and update HA Tools Email, then retry.','Raport niedostępny. Sprawdź dostęp i zaktualizuj HA Tools Email, a następnie ponów.'):text('Choose a period and read your energy report here. Email setup is optional.','Wybierz okres i odczytaj raport energii tutaj. Konfiguracja email jest opcjonalna.');
+    const message=status==='ready'?text('Report ready. Downloads use the same report.','Raport gotowy. Pliki zawierają ten sam raport.'):status==='loading'?text('Loading…','Wczytywanie…'):status==='denied'?text('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'):status==='error'&&stopped?energyNotLoadedTextV53(preferences().language==='pl',card._hass?.user?.is_admin===true):status==='error'?text('Report unavailable. Check access and update HA Tools Email, then retry.','Raport niedostępny. Sprawdź dostęp i zaktualizuj HA Tools Email, a następnie ponów.'):text('Choose a period and read your energy report here. Email setup is optional.','Wybierz okres i odczytaj raport energii tutaj. Konfiguracja email jest opcjonalna.');
     const enabled=available()&&capabilities?.visible&&capabilities?.read;
     const select=(name,title,values)=>`<label style="display:grid;gap:4px">${title}<select id="energy-report-${name}" data-energy-report="${name}">${values.map(([value,label])=>`<option value="${value}" ${selection[name]===value?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`;
     root.innerHTML=`<section aria-label="${text('Energy report','Raport energii')}" style="min-width:0;overflow-wrap:break-word;font-size:14px"><h3>${text('Energy report in Home Assistant','Raport energii w Home Assistant')}</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">${select('period',text('Period','Okres'),['day','week','month','year'].map((v,i)=>[v,labels[i]]))}<label style="display:grid;gap:4px">${text('Date in the measurement calendar (optional)','Data w kalendarzu pomiarów (opcjonalnie)')}<input id="energy-report-anchor" type="date" data-energy-report="anchor" value="${esc(selection.anchor||'')}" style="min-height:44px;font:inherit"></label>${select('comparison',text('Compare with','Porównaj z'),comparisons.map(v=>[v,names[v]]))}</div><p data-energy-report="status" role="status">${message}</p><button id="energy-report-read" type="button" data-energy-report="read" ${enabled?'':'disabled'}>${text('Read report','Odczytaj raport')}</button>${status==='error'||status==='denied'?`<button type="button" data-energy-report="retry">${text('Check access again','Sprawdź dostęp ponownie')}</button>`:''}<div data-energy-report="output"></div></section>`;

@@ -7,7 +7,7 @@ const tick=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));}
 const defer=()=>{let resolve,reject;return {promise:new Promise((a,b)=>{resolve=a;reject=b;}),get resolve(){return resolve;},get reject(){return reject;}};};
 test('shared report helper keeps occupied capabilities wire over identity change, coalesces fresh intent, and disposes subscriptions',async()=>{
  const dom=new JSDOM('<body><div id="card"></div></body>',{runScripts:'outside-only'}),w=dom.window;
- w.eval(['ha-tools-format.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
+ w.eval(['ha-tools-format.js','ha-tools-energy-model.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
  const card=w.document.getElementById('card');card.attachShadow({mode:'open'});const root=w.document.createElement('section');card.shadowRoot.append(root);card._activeTab='preview';
  const pending=defer(),requests=[],subs=[];let raw=0,max=0;
  const connection={connected:true,async subscribeMessage(fn){const row={fn,count:0};subs.push(row);return ()=>{row.count++;};}};
@@ -24,7 +24,7 @@ test('shared report helper keeps occupied capabilities wire over identity change
 });
 test('a failed ACK retry attempts a new ACK before any capabilities IO',async()=>{
  const dom=new JSDOM('<body><div id="card"></div></body>',{runScripts:'outside-only'}),w=dom.window;
- w.eval(['ha-tools-format.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
+ w.eval(['ha-tools-format.js','ha-tools-energy-model.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
  const card=w.document.getElementById('card');card.attachShadow({mode:'open'});const root=w.document.createElement('section');card.shadowRoot.append(root);card._activeTab='preview';
  const second=defer();let acks=0,reads=0;
  card._hass={user:{id:'one',is_active:true},connection:{connected:true,subscribeMessage(){acks++;return acks===1?Promise.reject({code:'unauthorized'}):second.promise;}},config:{time_zone:'UTC'},callWS:async()=>{reads++;return {status:'ready',capabilities:{energy_reports:{visible:true,read:true,execute:false}}};}};
@@ -35,7 +35,7 @@ test('a failed ACK retry attempts a new ACK before any capabilities IO',async()=
 test('report date language follows system date preference independently of UI; response must echo it',async()=>{
  for(const [uiLanguage,systemLanguage,dateLanguage] of [['en','pl-PL','pl'],['pl','en-US','en']]) {
   const dom=new JSDOM('<body><div id="card"></div></body>',{runScripts:'outside-only'}),w=dom.window;
-  w.eval(['ha-tools-format.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
+  w.eval(['ha-tools-format.js','ha-tools-energy-model.js','ha-tools-energy-report.js'].map(file=>fs.readFileSync(path.join(__dirname,'..','shared',file),'utf8')).join('\n')+'\nwindow.__reportFactory=createEnergyReportV53;window.__formatFactory=createFormatUi;');
   Object.defineProperty(w.navigator,'language',{configurable:true,value:systemLanguage});
   Object.defineProperty(w,'Intl',{configurable:true,value:systemIntl(systemLanguage,w.Intl)});
   const card=w.document.getElementById('card');card.attachShadow({mode:'open'});const root=w.document.createElement('section');card.shadowRoot.append(root);card._activeTab='preview';

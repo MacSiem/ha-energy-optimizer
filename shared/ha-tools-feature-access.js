@@ -1,4 +1,5 @@
 "use strict";
+if (typeof module !== 'undefined' && module.exports) var { energyNotLoadedV53, energyNotLoadedTextV53 } = require('./ha-tools-energy-model.js');
 // Settings only. This editor never derives grants from visibility or from a user list.
 // Native HA authorization is independently rechecked by the backend on every call.
 function createFeatureAccessV53({card, guard}) {
@@ -60,6 +61,9 @@ function createFeatureAccessV53({card, guard}) {
   function failure(error,writing=false) {
     if(error?.code==='unauthorized'||error?.code==='not_allowed') {
       generation++;pendingLoad=false;draft=null;revision=null;baseline=null;users=[];usersUnavailable=false;dirty=false;blocked=true;revoked=true;status='denied';
+    } else if(energyNotLoadedV53(error)) {
+      // Refused before anything was written: the draft stays and can be saved again.
+      status=writing?'not_saved_stopped':'stopped';
     } else {
       if(writing)blocked=true;
       status=error?.code==='unknown_command'?'unsupported':error?.code==='feature_access_revision_conflict'||error?.code==='feature_access_changed'?'conflict':writing?'unconfirmed':'error';
@@ -141,6 +145,7 @@ function createFeatureAccessV53({card, guard}) {
     if(status==='unsupported')return text('Update HA Tools Email to manage household access, then reload. No changes were saved.','Zaktualizuj HA Tools Email, aby zarządzać dostępem domowników, a następnie wczytaj ponownie. Nie zapisano zmian.');
     if(status==='conflict')return text('Access settings changed elsewhere. Your changes are kept here. Reload before saving.','Ustawienia dostępu zmieniły się w innym miejscu. Twoje zmiany zachowano tutaj. Przed zapisem wczytaj ponownie.');
     if(status==='unconfirmed')return text('Save could not be confirmed. Your draft is kept. Reload before trying another save.','Nie udało się potwierdzić zapisu. Zachowano szkic. Wczytaj ponownie przed kolejnym zapisem.');
+    if(['stopped','not_saved_stopped'].includes(status))return (status==='stopped'?'':text('No changes were saved. ','Nie zapisano zmian. '))+esc(energyNotLoadedTextV53(text('en','pl')==='pl',true));
     if(status==='error')return text('Access settings could not be read. Reload to try again.','Nie udało się odczytać ustawień dostępu. Wczytaj ponownie, aby ponowić próbę.');
     if(busy()||pendingLoad)return text('Waiting for the current operation…','Oczekiwanie na bieżącą operację…');
     if(usersUnavailable&&status==='ready')return text('Access loaded. The user account list is unavailable; saved choices are kept.','Wczytano dostęp. Lista kont użytkowników jest niedostępna; zachowano zapisane wybory.');

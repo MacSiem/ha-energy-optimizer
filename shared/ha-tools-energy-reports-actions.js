@@ -1,4 +1,5 @@
 'use strict';
+if(typeof module!=='undefined'&&module.exports)var {energyNotLoadedV53,energyNotLoadedTextV53}=require('./ha-tools-energy-model.js');
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
 function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>false,isModelBusy=()=>false,onChange=()=>{},format=null,createSchedules=typeof createHaToolsEmailSchedules==='function'?createHaToolsEmailSchedules:null}){
  const copy=v=>v==null?v:JSON.parse(JSON.stringify(v)),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,11 +19,13 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const available=()=>isActive()&&readable()&&card.isConnected&&card.preview!==true&&card._hass?.user?.is_active!==false&&guard.available(guard.snapshot());
  let scheduleReview=null;
+ // The Reports list shows this many schedules at a time, plus one just saved further down the list.
+ const schedulePage=25;let schedulesShown=schedulePage,schedulePinned=null;
  let identity=null,epoch=0,raw=null,pending=false,loaded=false,refreshSchedules=false,scheduleDirty=false,scheduleVersion=0,root=null,store=null,proxy=null,unwire=null,unauthority=null,form=null,serial=0;
  let state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};
  const failed=new Set(['preparation_failed','authentication_failed','recipients_refused','tls_failed','send_failed']);
  function emit(){paint();onChange();}
- function clear(){epoch++;pending=false;loaded=false;scheduleDirty=false;scheduleVersion++;form=null;scheduleReview=null;state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};store?.discard?.();store=null;proxy=null;if(root){root.replaceChildren();root._reportMarkup=null;}}
+ function clear(){epoch++;pending=false;loaded=false;scheduleDirty=false;scheduleVersion++;form=null;scheduleReview=null;schedulesShown=schedulePage;schedulePinned=null;state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};store?.discard?.();store=null;proxy=null;if(root){root.replaceChildren();root._reportMarkup=null;}}
  const current=(e,token)=>e===epoch&&available()&&same(identity,context())&&guard.current(token);
  function observe(){if(getCapabilities()?.energy_reports)knownGrants=copy(getCapabilities().energy_reports);const next=context();if(!same(identity,next)){identity=next;clear();}return available();}
  function stop(){identity=null;knownGrants=null;clear();unwire?.();unauthority?.();unwire=unauthority=null;root=null;}
@@ -94,7 +97,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  }
  async function load(){
   if(!observe()||loaded||raw||isModelBusy()||guard.occupied())return;
-  pending=false;const e=epoch,token=guard.snapshot(),lane={};raw=lane;state.status='loading';emit();
+  pending=false;const e=epoch,token=guard.snapshot(),lane={};raw=lane;state.status='loading';state.notLoaded=false;emit();
   try{
    // Safe bounded household facts; never get_config or get_attempt_history here.
    try{state.reportStatus=await guard.call(token,{type:'ha_tools_email/get_report_status',purpose:'energy_report'});}catch(error){state.reportStatus=null;throw error;}
@@ -110,7 +113,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
     }catch(error){state.deliveries=[];throw error;}
    }
    if(!current(e,token))return;loaded=true;state.status='ready';
-  }catch(error){if(current(e,token)){if(error?.code==='wire_occupied'){pending=true;state.status='loading';}else{loaded=true;state.status='error';}}}finally{if(raw===lane)raw=null;if(current(e,token)){emit();if(state.status==='ready'&&card._hass?.user?.is_admin===true){const c=schedules();if(refreshSchedules){refreshSchedules=false;await c?.refresh?.();}else await c?.ensureRead?.();}}}
+  }catch(error){if(current(e,token)){if(error?.code==='wire_occupied'){pending=true;state.status='loading';}else{loaded=true;state.status='error';state.notLoaded=energyNotLoadedV53(error);}}}finally{if(raw===lane)raw=null;if(current(e,token)){emit();if(state.status==='ready'&&card._hass?.user?.is_admin===true){const c=schedules();if(refreshSchedules){refreshSchedules=false;await c?.refresh?.();}else await c?.ensureRead?.();}}}
  }
  function update(){
   if(!unwire)unwire=guard.subscribeWire(()=>queueMicrotask(()=>{if(pending)void load();else emit();refreshDirtySchedules();}));
@@ -152,7 +155,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
    const accepted=result?.ok===true&&parts.length>0&&parts.every(r=>r?.ok===true&&['accepted_by_notify','accepted_by_smtp'].includes(r.status)&&typeof r.attempt_id==='string'&&r.attempt_id.length>0);
    state.outcome=accepted?(statuses.every(s=>s==='accepted_by_notify')?'accepted_by_notify':'accepted_by_smtp'):'outcome_unknown';
    form=null;emit();return accepted;
-  }catch(error){if(associated(e,token)){state.outcome=dispatched?'outcome_unknown':'not_sent';state.message=null;form=null;emit();}return false;}
+  }catch(error){if(associated(e,token)){state.outcome=energyNotLoadedV53(error)?'not_loaded':dispatched?'outcome_unknown':'not_sent';state.message=null;form=null;emit();}return false;}
   finally{if(raw===lane)raw=null;emit();}
  }
  function reviewSchedule(){
@@ -170,8 +173,12 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
   if(!executable()||raw||guard.occupied()||!scheduleReview||scheduleReview.consumed||!sm?.draft||sm.reading||sm.writing||sm.locked)return false;
   if(scheduleReview.signature!==JSON.stringify({draft:sm.draft,recipients:store.recipientModel()||[]})){scheduleReview=null;emit();return false;}
   const scheduleStore=store;
-  scheduleReview.consumed=true;emit();await scheduleStore.save();
+  scheduleReview.consumed=true;schedulePinned=sm.draft.id;emit();await scheduleStore.save();
   return store===scheduleStore&&executable()&&scheduleStore.model().status.state==='success';
+ }
+ function moreSchedules(){
+  const first=state.schedules.find((row,i)=>i>=schedulesShown&&row.id!==schedulePinned)?.id;
+  schedulesShown+=schedulePage;emit();return first;
  }
  function scheduleAction(action,id){
   observe();if(!executable()||raw||guard.occupied())return false;
@@ -194,11 +201,12 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  }
  function paint(){
   if(!root||!available())return;
-  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by the mail server; arrival in the inbox is not confirmed.','Przyjęte przez serwer poczty; dotarcie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
+  const stoppedText=()=>energyNotLoadedTextV53(pl(),card._hass?.user?.is_admin===true),stopped=()=>esc(stoppedText());
+  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by the mail server; arrival in the inbox is not confirmed.','Przyjęte przez serwer poczty; dotarcie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_loaded:t('Not sent.','Nie wysłano.')+' '+stoppedText(),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
   const button=(action,label,disabled=false)=>`<button type="button" data-report-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
   const field=(key,label,type='text',value='')=>`<label>${label}<input type="${type}" data-report-field="${key}" value="${esc(value)}"></label>`;
   let html='<style>[data-build1-reports-host]{padding:0 16px}[data-build1-reports-host] label{display:grid;gap:4px;margin:8px 0}[data-build1-reports-host] input,[data-build1-reports-host] select,[data-build1-reports-host] button{min-height:44px;font:inherit;max-width:100%}[data-build1-reports-host] fieldset{min-width:0;margin:12px 0}[data-build1-reports-host] button{color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;margin:4px 8px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-reports-host] button:disabled{opacity:.5;cursor:not-allowed}[data-build1-reports-host] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}</style>';
-  if(state.status==='error')html+=`<p role="status">${t('Report status could not be loaded. Refresh to retry.','Nie udało się wczytać stanu raportów. Odśwież, aby ponowić.')}</p>`;
+  if(state.status==='error')html+=`<p role="status">${state.notLoaded?stopped():t('Report status could not be loaded. Refresh to retry.','Nie udało się wczytać stanu raportów. Odśwież, aby ponowić.')}</p>`;
   if(state.outcome)html+=`<p role="status">${esc(status[state.outcome]||state.outcome)}</p>`;
   const next=state.reportStatus?.schema===1&&state.reportStatus?.purpose==='energy_report'&&state.reportStatus?.schedule_state==='enabled'?state.reportStatus.next_report_at:null;
   if(typeof next==='string'&&Number.isFinite(Date.parse(next)))html+=`<p>${t('Next report','Następny raport')}: ${esc(format?.forHass?.(card._hass)?.dateTime(next)||next)}</p>`;
@@ -222,7 +230,9 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
    }
 
   }
-  if(sm?.status?.state==='error')html+=`<p role="status">${t('The schedule was not saved. Check the fields, your access and the recipients.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i odbiorców.')}</p>`;
+  const scheduleStopped=sm?.status?.reason==='not_loaded';
+  if(scheduleStopped&&sm.status.state!=='error'&&!state.notLoaded)html+=`<p role="status">${stopped()}</p>`;
+  if(sm?.status?.state==='error')html+=`<p role="status">${scheduleStopped?t('The schedule was not saved.','Harmonogram nie został zapisany.')+' '+stopped():t('The schedule was not saved. Check the fields, your access and the recipients.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i odbiorców.')}</p>`;
   if(sm?.status?.state==='unconfirmed')html+=`<p role="status">${t('Schedule save is unconfirmed. Reload before another change.','Zapis harmonogramu niepotwierdzony. Wczytaj przed kolejną zmianą.')}</p>`;
   html+=button('reload',t('Refresh report status and history','Odśwież stan raportów i historię'),!!raw||guard.occupied());
   if(state.outcome==='outcome_unknown'||state.outcome==='accepted_by_notify'||state.outcome==='accepted_by_smtp')html+=button('new',t('New report','Nowy raport'),!!raw||!executable());
@@ -232,7 +242,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
   root.innerHTML=html;root._reportMarkup=html;
   if(selector){const next=[...root.querySelectorAll('input,select')].find(n=>n.dataset[selector[0]]===selector[1]);next?.focus({preventScroll:true});if(next&&selection)next.setSelectionRange(...selection);}
  }
- function snapshot(){observe();const sm=store?.model(),read=sm?.status?.state;return copy({...state,schedulesStatus:state.status!=='ready'?state.status:card._hass?.user?.is_admin!==true?'administrators':!sm||sm.reading||read==='loading'||read==='not_checked'?'loading':read==='error'?'error':'ready',busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
- return {mount,update,stop,scheduleChanged,state:snapshot,openSend,review,confirm,scheduleAction,reviewSchedule,confirmSchedule,refresh:()=>{refreshSchedules=true;loaded=false;pending=true;void load();}};
+ function snapshot(){observe();const sm=store?.model(),read=sm?.status?.state;return copy({...state,schedulesShown,schedulePinned,schedulesStatus:state.status!=='ready'?state.status:card._hass?.user?.is_admin!==true?'administrators':!sm||sm.reading||read==='loading'||read==='not_checked'&&['initial','loading'].includes(sm.status.reason)?'loading':['error','not_checked'].includes(read)?'error':'ready',busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
+ return {mount,update,stop,scheduleChanged,state:snapshot,openSend,review,confirm,scheduleAction,moreSchedules,reviewSchedule,confirmSchedule,refresh:()=>{refreshSchedules=true;loaded=false;pending=true;void load();}};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={createEnergyReportsActionsV53};

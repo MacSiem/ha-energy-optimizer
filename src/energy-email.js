@@ -168,6 +168,9 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
   const outcomes = new Set(['accepted_by_smtp', 'preparation_failed', 'authentication_failed',
     'recipients_refused', 'partial_acceptance', 'tls_failed', 'transport_outcome_unknown',
     'send_failed', 'cancelled_outcome_unknown', 'outcome_unknown']);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const periodPattern = /^(daily:\d{4}-\d{2}-\d{2}|weekly:\d{4}-W\d{2}|monthly:\d{4}-\d{2})$/;
   let epoch = 0, context = null, pending = null, cancelPending = null;
@@ -228,13 +231,13 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     const read = Promise.resolve().then(() => {
       if (token !== epoch) return { stale: true };
       return hass.callWS({ type: 'ha_tools_email/get_attempt_history' });
-    }).then(value => ({ value }), () => ({ failed: true }));
+    }).then(value => ({ value }), error => ({ failed: true, notLoaded: notLoaded(error) }));
     pending = Promise.race([read, deadline, invalidated]).then(result => {
       clearTimer(timer);
       if (token !== epoch) return controller.state;
       pending = null; cancelPending = null;
       if (result.stale) return controller.state;
-      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty('error') : decode(result.value));
+      publish(result.timeout ? empty('unconfirmed') : result.failed ? empty(result.notLoaded ? 'not_loaded' : 'error') : decode(result.value));
       // The request epoch changes after the timeout; late results have no side effects.
       epoch++;
       return controller.state;
@@ -246,16 +249,19 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     let timezone = (typeof displayTimezone === 'function' ? displayTimezone() : null) || context?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
     try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
     catch (_) { timezone = 'UTC'; }
-    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy (liczba)', 'Wynik'] :
-      ['Date', 'Source', 'Kind', 'Cadence', 'Period', 'Recipient count', 'Outcome'];
+    const labels = pl ? ['Data', 'Źródło', 'Rodzaj', 'Częstotliwość', 'Okres', 'Odbiorcy', 'Wynik'] :
+      ['Date', 'Source', 'Type', 'How often', 'Period', 'Recipients', 'Result'];
     const text = {
-      idle: pl ? 'Nie sprawdzono. Odśwież, aby odczytać historię serwera.' : 'Not checked. Refresh to read server history.',
-      loading: pl ? 'Wczytywanie historii serwera…' : 'Loading server history…',
-      error: pl ? 'Historia niedostępna. Możesz ponownie odczytać dane.' : 'History unavailable. You can read the data again.',
-      unconfirmed: pl ? 'Odczyt niepotwierdzony. Nie pokazujemy wcześniejszych wierszy.' : 'Read unconfirmed. Previous rows are not shown.',
-      partial: pl ? 'Częściowy odczyt: pokazano wyłącznie poprawne metadane.' : 'Partial read: only valid metadata is shown.',
-      ready: state.attempts.length ? (pl ? 'Odczytano zachowaną historię.' : 'Retained history read.') :
-        (pl ? 'Brak zachowanych prób wysyłki.' : 'No retained send attempts.')
+      idle: pl ? 'Kliknij „Odśwież historię”, aby zobaczyć próby wysyłki.' : 'Select “Refresh history” to see the send attempts.',
+      loading: pl ? 'Wczytywanie historii…' : 'Loading history…',
+      error: pl ? 'Nie udało się wczytać historii. Spróbuj ponownie.' : 'The history could not be loaded. Try again.',
+      // The history is read only for an administrator, so this says what to do, not whom to ask.
+      not_loaded: pl ? 'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem odśwież historię.' :
+        'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then refresh the history.',
+      unconfirmed: pl ? 'Wczytywanie trwało zbyt długo albo odpowiedź była niepełna. Spróbuj ponownie.' : 'Loading took too long or the answer was not complete. Try again.',
+      partial: pl ? 'Części danych nie udało się odczytać. Widać tylko poprawne.' : 'Some of the data could not be read. Only the valid part is shown.',
+      ready: state.attempts.length ? (pl ? 'Historia wczytana.' : 'History loaded.') :
+        (pl ? 'Brak zapisanych prób wysyłki.' : 'No saved send attempts.')
     };
     const date = stamp => {
       if (typeof formatDate === 'function') return formatDate(stamp) || '—';
@@ -264,22 +270,22 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     };
     const range = state.attempts.map(row => row.timestamp).sort((a, b) => Date.parse(a) - Date.parse(b));
     const outcomeLabels = pl ? {
-      accepted_by_smtp: 'Przyjęte przez serwer SMTP', preparation_failed: 'Błąd przygotowania',
-      authentication_failed: 'Błąd uwierzytelnienia', recipients_refused: 'Odbiorcy odrzuceni',
-      partial_acceptance: 'Częściowe przyjęcie przez SMTP', tls_failed: 'Błąd TLS',
-      transport_outcome_unknown: 'Nieznany wynik transportu', send_failed: 'Błąd wysyłania',
+      accepted_by_smtp: 'Przyjęte przez serwer poczty', preparation_failed: 'Nie udało się przygotować wiadomości',
+      authentication_failed: 'Serwer poczty odrzucił login lub hasło', recipients_refused: 'Serwer poczty odrzucił odbiorców',
+      partial_acceptance: 'Przyjęte tylko dla części odbiorców', tls_failed: 'Błąd bezpiecznego połączenia z serwerem poczty',
+      transport_outcome_unknown: 'Błąd połączenia; wynik nieznany', send_failed: 'Nie udało się wysłać',
       cancelled_outcome_unknown: 'Przerwano; wynik nieznany', outcome_unknown: 'Wynik nieznany'
     } : {
-      accepted_by_smtp: 'Accepted by SMTP server', preparation_failed: 'Preparation failed',
-      authentication_failed: 'Authentication failed', recipients_refused: 'Recipients refused',
-      partial_acceptance: 'Partial SMTP acceptance', tls_failed: 'TLS failed',
-      transport_outcome_unknown: 'Transport outcome unknown', send_failed: 'Send failed',
-      cancelled_outcome_unknown: 'Cancelled; outcome unknown', outcome_unknown: 'Outcome unknown'
+      accepted_by_smtp: 'Accepted by the mail server', preparation_failed: 'The message could not be prepared',
+      authentication_failed: 'The mail server refused the login or password', recipients_refused: 'The mail server refused the recipients',
+      partial_acceptance: 'Accepted for some recipients only', tls_failed: 'Secure connection to the mail server failed',
+      transport_outcome_unknown: 'Connection error; result unknown', send_failed: 'Could not be sent',
+      cancelled_outcome_unknown: 'Interrupted; result unknown', outcome_unknown: 'Result unknown'
     };
     const sourceLabels = pl ? { manual: 'Ręcznie', schedule: 'Harmonogram', unknown: 'Brak danych' } :
       { manual: 'Manual', schedule: 'Scheduled', unknown: 'No data' };
     const kindLabels = pl ? { manual: 'Wiadomość', test: 'Test', log_digest: 'Raport dziennika', energy_report: 'Raport energii' } :
-      { manual: 'Message', test: 'Test', log_digest: 'Log digest', energy_report: 'Energy report' };
+      { manual: 'Message', test: 'Test', log_digest: 'Log report', energy_report: 'Energy report' };
     const cadenceLabels = pl ? { daily: 'Codziennie', weekly: 'Co tydzień', monthly: 'Co miesiąc' } :
       { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
     const periodLabel = value => {
@@ -291,22 +297,22 @@ function createHaToolsEmailHistory({ escape = value => String(value == null ? ''
     };
     const rows = state.attempts.map(row => [date(row.timestamp), sourceLabels[row.source], kindLabels[row.kind] ?? '—', cadenceLabels[row.cadence] ?? '—',
       periodLabel(row.period), row.recipient_count ?? '—', outcomeLabels[row.outcome]]);
-    const explanation = `<p>${pl ? 'Metadane prób z serwera Home Assistant. Przyjęcie przez SMTP nie potwierdza dostarczenia. Wyniki nieznane i częściowe nie uruchamiają ponownej wysyłki.' :
-        'Attempt metadata from your Home Assistant server. SMTP acceptance does not confirm delivery. Unknown and partial outcomes do not trigger another send.'}</p>
-      <p>${pl ? 'Strefa czasu widoku' : 'Display timezone'}: ${escape(timezone)}.</p>
-      <p>${pl ? 'Maksymalnie 128 prób / 90 dni. To zachowany zakres, nie pełna historia.' : 'At most 128 attempts / 90 days. This is the retained range, not a complete history.'}</p>
-      <p>${pl ? 'Odczytano o' : 'Read at'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}. ${pl ? 'Zakres dotyczy chwili odczytu.' : 'The range describes the time of this read.'}</p>
+    const explanation = `<p>${pl ? 'Próby wysyłki zapisane przez Home Assistant. „Przyjęte przez serwer poczty” nie oznacza jeszcze, że wiadomość dotarła do skrzynki. Gdy wynik jest nieznany lub częściowy, wiadomość nie jest wysyłana ponownie automatycznie.' :
+        'Send attempts saved by Home Assistant. “Accepted by the mail server” does not yet mean that the message reached the inbox. When the result is unknown or partial, the message is not sent again automatically.'}</p>
+      <p>${pl ? 'Strefa czasowa' : 'Time zone'}: ${escape(timezone)}.</p>
+      <p>${pl ? 'Widać najwyżej 128 prób z ostatnich 90 dni. Starsze są usuwane.' : 'At most 128 attempts from the last 90 days are shown. Older ones are removed.'}</p>
+      <p>${pl ? 'Wczytano' : 'Loaded'}: ${state.observedAt ? escape(date(state.observedAt)) : '—'}.</p>
       <p>${pl ? 'Najstarsza' : 'Oldest'}: ${range.length ? escape(date(range[0])) : '—'} · ${pl ? 'Najnowsza' : 'Newest'}: ${range.length ? escape(date(range[range.length - 1])) : '—'}</p>`;
-    return `<section class="attempt-history" aria-label="${pl ? 'Historia prób SMTP' : 'SMTP attempt history'}">
-      <h3>${pl ? 'Serwerowa historia prób wysyłki' : 'Server send attempt history'}${typeof renderExplanation === 'function' ? ` (${rows.length})` : ''}</h3>
+    return `<section class="attempt-history" aria-label="${pl ? 'Historia wysyłek' : 'Send history'}">
+      <h3>${pl ? 'Historia wysyłek' : 'Send history'}${typeof renderExplanation === 'function' && ['ready', 'partial'].includes(state.status) ? ` (${rows.length})` : ''}</h3>
       ${typeof renderExplanation === 'function' ? renderExplanation(explanation, { language, state }) : explanation}
       <div class="history-actions"><button type="button" id="history-refresh" ${state.status === 'loading' ? 'aria-busy="true"' : ''}>${pl ? 'Odśwież historię' : 'Refresh history'}</button>
-      <button type="button" id="history-discard">${pl ? 'Odrzuć odczyt' : 'Discard read'}</button></div>
+      <button type="button" id="history-discard"${state.status === 'idle' ? ' disabled' : ''}>${pl ? 'Ukryj historię' : 'Hide history'}</button></div>
       <p role="status" aria-live="polite">${text[state.status]}</p>
-      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zachowane metadane prób' : 'Retained attempt metadata'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
+      ${rows.length ? `<table class="history-records" role="table"><caption>${pl ? 'Zapisane próby wysyłki' : 'Saved send attempts'}</caption><thead role="rowgroup"><tr role="row">${labels.map(label => `<th scope="col" role="columnheader">${label}</th>`).join('')}</tr></thead>
         <tbody role="rowgroup">${rows.map((cells, index) => {
           const row = state.attempts[index];
-          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Surowy czas' : 'Raw time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
+          return `<tr role="row" data-attempt-id="${escape(row.id)}" data-source="${escape(row.source)}" data-kind="${escape(row.kind ?? '')}" data-cadence="${escape(row.cadence ?? '')}" data-period="${escape(row.period ?? '')}" data-outcome="${escape(row.outcome)}">${cells.map((cell, i) => `<td role="cell" data-label="${labels[i]}">${escape(cell)}${i === 0 && typeof formatDate === 'function' ? `<details data-log-disclosure-key="attempt-${escape(row.id)}"><summary>${pl ? 'Dokładny czas' : 'Exact time'}</summary><p>${escape(row.timestamp)}</p></details>` : ''}</td>`).join('')}</tr>`;
         }).join('')}</tbody></table>` : ''}
     </section>`;
   };
@@ -373,7 +379,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     key === 'channels' ? JSON.stringify(expected.channels || ['email']) === JSON.stringify(actual.channels || ['email']) : Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
     (pendingRecipients === null || JSON.stringify(pendingRecipients) === JSON.stringify(privateRows.get(expected.id)));
   const cleanRows = result => {
-    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 500) throw { code: 'invalid_response' };
+    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 5000) throw { code: 'invalid_response' };
     const ids = new Set(), nextPrivate = new Map();
     const cleanList = result.schedules.map(raw => {
       if (!raw || typeof raw.id !== 'string' || !/^[\w.:-]{1,255}$/.test(raw.id) || ids.has(raw.id) || typeof raw.kind !== 'string') throw { code: 'invalid_response' };
@@ -409,6 +415,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     return version.every(Number.isSafeInteger) && version.join('.') === manifest.version && (version[0] > 2 || version[0] === 2 && version[1] >= minimumMinor);
   };
   const unavailable = error => ['unknown_command', 'not_found'].includes(error?.code);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const read = () => {
     if (!allowed()) return Promise.resolve();
     if (typeof hass.callWS !== 'function') { checked = true; status = { state: 'not_checked', reason: 'unavailable' }; notify(); return Promise.resolve(); }
@@ -421,6 +430,8 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         mailCompatible = supportsCalendar(manifest, 3);
         if (!supportsCalendar(manifest)) throw { code: 'not_found' };
+        // The whole list, without offset and limit: every version answers it the same way (before 2.5.1 the extra
+        // keys are refused as invalid_format), and a page would also count schedules of the other report type.
         const response = await request(source, { type: 'ha_tools_email/list_schedules' }, token);
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = cleanRows(response); calendarCompatible = true;
@@ -434,7 +445,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = []; privateRows.clear();
         status = { state: pendingExpected ? 'unconfirmed' : 'not_checked',
-          reason: unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+          reason: notLoaded(error) ? 'not_loaded' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && reading === token) { reading = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -472,9 +483,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
       await read();
     } catch (error) {
       if (requestEpoch !== epoch || !allowed()) return;
-      const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+      const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
       if (rejected) { pendingExpected = null; pendingRecipients = null; }
-      status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+      status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
     } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
   };
   const previewRead = (manual = null) => {
@@ -538,16 +549,22 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
           response.source?.name !== 'system_log' || response.source.count_semantics !== 'retained_aggregates' ||
           typeof response.source.complete !== 'boolean' || !Number.isInteger(response.source.retained_entries) ||
           response.source.retained_entries < 0) throw { code: 'invalid_response' };
+        const c = response.source.coverage;
+        const storedCoverage = c && typeof c === 'object' && !Array.isArray(c) &&
+          typeof c.complete === 'boolean' && c.complete === response.source.complete &&
+          Number.isFinite(c.covered_seconds) && c.covered_seconds >= 0 &&
+          Number.isFinite(c.requested_seconds) && c.requested_seconds > 0 && c.covered_seconds <= c.requested_seconds
+          ? { complete: c.complete, covered_seconds: c.covered_seconds, requested_seconds: c.requested_seconds } : null;
         preview = { cadence: response.cadence, total: response.total,
           unique_problems: Number.isInteger(response.unique_problems) && response.unique_problems >= 0 ? response.unique_problems : null,
           counts_complete: response.counts_complete === true,
           period: { from: response.period.from, to: response.period.to, semantics: response.period.semantics },
           effective_timezone: response.effective_timezone,
-          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries } };
-        previewStatus = { state: response.source.complete ? (response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
+          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries, coverage: storedCoverage } };
+        previewStatus = { state: response.source.complete ? (storedCoverage || response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
       } catch (error) {
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
-        preview = null; previewStatus = { state: 'not_checked', reason: error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+        preview = null; previewStatus = { state: 'not_checked', reason: notLoaded(error) ? 'not_loaded' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && previewing === token) { previewing = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -631,9 +648,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (requestEpoch === epoch && allowed()) await read();
       } catch (error) {
         if (requestEpoch !== epoch || !allowed()) return;
-        const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+        const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
         if (rejected) pendingExpected = null;
-        status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+        status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
       } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
     },
     model() { return { rows: rows.map(cloneRow), draft: draft ? cloneRow(draft) : null, status: { ...status },
@@ -659,7 +676,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
     render(html, id, title) {
       const state = stateFor(id), themed = supportsTheme(html);
       if (!themed) state.theme = 'light';
-      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;cursor:pointer">${label}</button>`;
+      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;border:1px solid var(--divider-color,#888);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);${disabled ? 'opacity:.5;cursor:not-allowed' : 'cursor:pointer'}">${label}</button>`;
       return `<div data-mail-presentation="${escape(id)}" style="min-width:0;max-width:100%">
         <div role="group" aria-label="${text('Rozmiar podglądu', 'Preview size')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Rozmiar:', 'Size:')}</span>${button('device', 'phone', text('Telefon', 'Phone'))}${button('device', 'desktop', text('Komputer', 'Computer'))}</div>
         <div role="group" aria-label="${text('Motyw podglądu', 'Preview theme')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Motyw:', 'Theme:')}</span>${button('theme', 'light', text('Jasny', 'Light'))}${button('theme', 'dark', text('Ciemny', 'Dark'), !themed)}</div>
@@ -718,11 +735,12 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
    */
   // HA_ENERGY_REPORT_V53_START
 'use strict';
+
 // One read lane across identities. Invalidating a view does not cancel a wire.
 function createEnergyReportV53({card, format}) {
   let root=null, identity=null, session=0, revision=0, intent=0, active=false;
   let ack=null, unsubscribe=null, raw=null, pending=null, capabilities=null, report=null;
-  let status='idle', legacy=false, watched=null, offline=false, focusHint=null;
+  let status='idle', legacy=false, watched=null, offline=false, focusHint=null, stopped=false;
   let selection={period:'day',comparison:'previous'};
   const urls=new Set();
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -799,7 +817,7 @@ function createEnergyReportV53({card, format}) {
       }
     }).catch(error=>{
       if(!current(task.session,task.revision)||task.kind==='report'&&task.intent!==intent)return;
-      if(!fallback(error)){purge();if(task.kind==='caps'||error?.code==='unauthorized')capabilities=null;status=error?.code==='unauthorized'?'denied':'error';paint();}
+      if(!fallback(error)){purge();if(task.kind==='caps'||error?.code==='unauthorized')capabilities=null;status=error?.code==='unauthorized'?'denied':'error';stopped=energyNotLoadedV53(error);paint();}
     }).finally(()=>{if(raw===token)raw=null;pump();});
   }
   function signal(){
@@ -819,7 +837,7 @@ function createEnergyReportV53({card, format}) {
       if(typeof dispose!=='function'){if(current(s))throw Error('subscription_unavailable');return;}
       if(!current(s)){try{dispose();}catch(_){}return;}
       unsubscribe=dispose;queue('caps');
-    }).catch(error=>{if(current(s)&&!fallback(error)){status='error';purge();paint();}});
+    }).catch(error=>{if(current(s)&&!fallback(error)){status='error';stopped=energyNotLoadedV53(error);purge();paint();}});
   }
   function read(){
     observe();if(!mounted()||legacy||!unsubscribe||!capabilities?.visible||!capabilities?.read)return;
@@ -872,7 +890,7 @@ function createEnergyReportV53({card, format}) {
     const labels=preferences().language==='pl'?['Dzień','Tydzień','Miesiąc','Rok']:['Day','Week','Month','Year'];
     const comparisons=selection.period==='day'?['previous','same_weekday','mean7']:['previous','year_ago'];
     const names={previous:text('Previous period','Poprzedni okres'),same_weekday:text('Same weekday','Ten sam dzień tygodnia'),mean7:text('Mean of 7 previous days','Średnia z 7 poprzednich dni'),year_ago:text('Same period last year','Ten sam okres rok temu')};
-    const message=status==='ready'?text('Report ready. Downloads use the same report.','Raport gotowy. Pliki zawierają ten sam raport.'):status==='loading'?text('Loading…','Wczytywanie…'):status==='denied'?text('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'):status==='error'?text('Report unavailable. Check access and update HA Tools Email, then retry.','Raport niedostępny. Sprawdź dostęp i zaktualizuj HA Tools Email, a następnie ponów.'):text('Choose a period and read your energy report here. Email setup is optional.','Wybierz okres i odczytaj raport energii tutaj. Konfiguracja email jest opcjonalna.');
+    const message=status==='ready'?text('Report ready. Downloads use the same report.','Raport gotowy. Pliki zawierają ten sam raport.'):status==='loading'?text('Loading…','Wczytywanie…'):status==='denied'?text('Ask your administrator for access to energy reports.','Poproś administratora o dostęp do raportów energii.'):status==='error'&&stopped?energyNotLoadedTextV53(preferences().language==='pl',card._hass?.user?.is_admin===true):status==='error'?text('Report unavailable. Check access and update HA Tools Email, then retry.','Raport niedostępny. Sprawdź dostęp i zaktualizuj HA Tools Email, a następnie ponów.'):text('Choose a period and read your energy report here. Email setup is optional.','Wybierz okres i odczytaj raport energii tutaj. Konfiguracja email jest opcjonalna.');
     const enabled=available()&&capabilities?.visible&&capabilities?.read;
     const select=(name,title,values)=>`<label style="display:grid;gap:4px">${title}<select id="energy-report-${name}" data-energy-report="${name}">${values.map(([value,label])=>`<option value="${value}" ${selection[name]===value?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`;
     root.innerHTML=`<section aria-label="${text('Energy report','Raport energii')}" style="min-width:0;overflow-wrap:break-word;font-size:14px"><h3>${text('Energy report in Home Assistant','Raport energii w Home Assistant')}</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">${select('period',text('Period','Okres'),['day','week','month','year'].map((v,i)=>[v,labels[i]]))}<label style="display:grid;gap:4px">${text('Date in the measurement calendar (optional)','Data w kalendarzu pomiarów (opcjonalnie)')}<input id="energy-report-anchor" type="date" data-energy-report="anchor" value="${esc(selection.anchor||'')}" style="min-height:44px;font:inherit"></label>${select('comparison',text('Compare with','Porównaj z'),comparisons.map(v=>[v,names[v]]))}</div><p data-energy-report="status" role="status">${message}</p><button id="energy-report-read" type="button" data-energy-report="read" ${enabled?'':'disabled'}>${text('Read report','Odczytaj raport')}</button>${status==='error'||status==='denied'?`<button type="button" data-energy-report="retry">${text('Check access again','Sprawdź dostęp ponownie')}</button>`:''}<div data-energy-report="output"></div></section>`;
@@ -900,6 +918,7 @@ function createEnergyReportV53({card, format}) {
 
 // HA_FEATURE_ACCESS_V53_START
 "use strict";
+
 // Settings only. This editor never derives grants from visibility or from a user list.
 // Native HA authorization is independently rechecked by the backend on every call.
 function createFeatureAccessV53({card, guard}) {
@@ -961,6 +980,9 @@ function createFeatureAccessV53({card, guard}) {
   function failure(error,writing=false) {
     if(error?.code==='unauthorized'||error?.code==='not_allowed') {
       generation++;pendingLoad=false;draft=null;revision=null;baseline=null;users=[];usersUnavailable=false;dirty=false;blocked=true;revoked=true;status='denied';
+    } else if(energyNotLoadedV53(error)) {
+      // Refused before anything was written: the draft stays and can be saved again.
+      status=writing?'not_saved_stopped':'stopped';
     } else {
       if(writing)blocked=true;
       status=error?.code==='unknown_command'?'unsupported':error?.code==='feature_access_revision_conflict'||error?.code==='feature_access_changed'?'conflict':writing?'unconfirmed':'error';
@@ -1042,6 +1064,7 @@ function createFeatureAccessV53({card, guard}) {
     if(status==='unsupported')return text('Update HA Tools Email to manage household access, then reload. No changes were saved.','Zaktualizuj HA Tools Email, aby zarządzać dostępem domowników, a następnie wczytaj ponownie. Nie zapisano zmian.');
     if(status==='conflict')return text('Access settings changed elsewhere. Your changes are kept here. Reload before saving.','Ustawienia dostępu zmieniły się w innym miejscu. Twoje zmiany zachowano tutaj. Przed zapisem wczytaj ponownie.');
     if(status==='unconfirmed')return text('Save could not be confirmed. Your draft is kept. Reload before trying another save.','Nie udało się potwierdzić zapisu. Zachowano szkic. Wczytaj ponownie przed kolejnym zapisem.');
+    if(['stopped','not_saved_stopped'].includes(status))return (status==='stopped'?'':text('No changes were saved. ','Nie zapisano zmian. '))+esc(energyNotLoadedTextV53(text('en','pl')==='pl',true));
     if(status==='error')return text('Access settings could not be read. Reload to try again.','Nie udało się odczytać ustawień dostępu. Wczytaj ponownie, aby ponowić próbę.');
     if(busy()||pendingLoad)return text('Waiting for the current operation…','Oczekiwanie na bieżącą operację…');
     if(usersUnavailable&&status==='ready')return text('Access loaded. The user account list is unavailable; saved choices are kept.','Wczytano dostęp. Lista kont użytkowników jest niedostępna; zachowano zapisane wybory.');
@@ -1091,6 +1114,9 @@ function createFeatureAccessV53({card, guard}) {
 }
 // HA_FEATURE_ACCESS_V53_END
 
+  // Schedules shown at a time on the Schedule tab.
+  const ENERGY_SCHEDULE_PAGE = 25;
+
   class HAEnergyEmail extends HTMLElement {
     static getConfigElement() { return document.createElement('ha-energy-email-editor'); }
     constructor() {
@@ -1128,6 +1154,7 @@ function createFeatureAccessV53({card, guard}) {
       this._mailPresentation = createHaToolsMailPresentation({ escape: _esc, language: () => this._lang });
       this._mailCadence = 'daily';
       this._mailPeriodMode = 'rolling';
+      this._scheduleShown = ENERGY_SCHEDULE_PAGE; this._schedulePinned = null;
       this._mailPreview = createHaToolsEmailSchedules({ kind: 'energy_report',
         changed: () => { if (this._activeTab === 'preview') this._renderTab(); } });
       this._attemptHistory = createHaToolsEmailHistory({ escape: _esc, changed: () => { if (this._activeTab === 'history') this._renderTab(); } });
@@ -1157,6 +1184,7 @@ function createFeatureAccessV53({card, guard}) {
       this._emailBackendConfig = null;
       this._emailBackendError = null;
       this._emailBackendMissing = false;
+      this._emailBackendNotLoaded = false;
       this._backendReportPreviews = {};
       this._emailSchedules = [];
       this._scheduleBusy = {};
@@ -1393,7 +1421,7 @@ function createFeatureAccessV53({card, guard}) {
     }
     _getTariffHostV3() {
       if (this._tariffHostController) return this._tariffHostController;
-      // HA_TARIFF_V3_START sha256=55c621bc991224044623b7cb79f82317f52a9c6cca0b543922575c3e5b59f9d3
+      // HA_TARIFF_V3_START sha256=0278a1514618bf70f03c5f152675e2cdd8e24cec1a16e192bf499225f84a9bd1
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -1925,6 +1953,8 @@ function createTariffGuardV3({ getHass, getContext = () => null, browser = typeo
 // Node-only dependency; runtime consumers vendor the guard in their own closure.
 
 
+
+
 // Vendor inside each card's closure. The parent owns state and its mount; no
 // global registration, helper services, SMTP configuration or browser storage.
 function createTariffSettingsV3({ root, getHass, language = 'en', state, validate, onSaved, onLoaded, onCancel, ui, guard, wireProfile = false }) {
@@ -1932,6 +1962,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
   const translations = new Map();
   const pl = () => String(typeof language === 'function' ? language() : language).startsWith('pl');
   const t = (en, polish) => { translations.set(en, polish); return pl() ? polish : en; };
+  // Refused before anything was read or written.
+  const notRunning = (en = '', polish = '') => { const admin = getHass()?.user?.is_admin === true; return t(en + energyNotLoadedTextV53(false, admin), polish + energyNotLoadedTextV53(true, admin)); };
   const localMessage = () => {
     const message = state.message || '';
     for (const [en, polish] of translations) {
@@ -2074,8 +2106,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       else message(result.profile ? 'not_checked' : 'no_data', t('Stored tariff loaded. Review the fields before saving.', 'Wczytano taryfę. Sprawdź pola przed zapisem.'));
       if(wireProfile && state.wireConflict)message('unconfirmed',t('The tariff was changed elsewhere after you started editing. Compare it with the saved version and load the saved one before editing again.', 'Taryfę zmieniono w innym miejscu po rozpoczęciu edycji. Porównaj ją z zapisaną wersją i przed dalszą edycją wczytaj zapisaną.'));
       if (current(token) && typeof onLoaded === 'function') onLoaded(clone(result));
-    } catch (_) {
-      if (current(token)) { state.backendAvailable = false; message('error', t('The tariff could not be read. Your changes are kept.', 'Nie udało się odczytać taryfy. Twoje zmiany zachowano.')); }
+    } catch (error) {
+      if (current(token)) { state.backendAvailable = false; message('error', energyNotLoadedV53(error) ? notRunning() : t('The tariff could not be read. Your changes are kept.', 'Nie udało się odczytać taryfy. Twoje zmiany zachowano.')); }
     } finally { if (current(token)) { state.busy = false; render(); } }
   };
   const save = async () => {
@@ -2092,11 +2124,12 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       message('error', t('The tariff is not valid. Check these fields: ', 'Niepoprawna taryfa. Sprawdź wskazane pola: ') +
         (result?.errors || []).map(e => `${e.path}: ${e.reason}`).join('; ')); render(); return;
     }
-    const previousRevision = state.revision;
+    const previousRevision = state.revision;let answered=false;
     if(wireProfile)state.wireSaving=true;
     state.busy = true; message('not_checked', t('Saving and checking the saved tariff…', 'Zapisywanie i sprawdzanie zapisanej taryfy…')); render();
     try {
       const written = await call(token, { type: 'ha_tools_email/set_tariff', profile: proposed, expected_revision: previousRevision }, true);
+      answered = true;
       if (!current(token, true)) return;
       if (!object(written) || !Number.isSafeInteger(written.revision) || written.revision !== previousRevision + 1) { unknown(); return; }
       const stored = await call(token, { type: 'ha_tools_email/get_tariff' }, true);
@@ -2108,7 +2141,9 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       message('success', t('Tariff saved and confirmed.', 'Taryfa zapisana i potwierdzona.'));
       if (current(token, true) && typeof onSaved === 'function') onSaved(clone(stored));
     } catch (error) {
-      if(wireProfile && current(token) && error?.code==='historical_edit_ack_required'){
+      if(!answered && current(token) && energyNotLoadedV53(error)){
+        message('error',notRunning('The tariff was not saved. ','Taryfa nie została zapisana. '));
+      }else if(wireProfile && current(token) && error?.code==='historical_edit_ack_required'){
         message('error',t('This changes past dates. Check the version and tick the confirmation before saving.', 'To zmienia daty z przeszłości. Sprawdź wersję i zaznacz potwierdzenie przed zapisem.'));
       }else if(wireProfile && current(token) && error?.code==='invalid_tariff_profile'){
         message('error',t('The tariff was not accepted. Correct the fields; your changes are kept.', 'Taryfa nie została przyjęta. Popraw pola; Twoje zmiany zachowano.'));
@@ -2242,11 +2277,12 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     &&equal(stored.profile,preview.envelope.profile);
   const saveMigration = async () => {
     if(disposed||state.busy||guard.occupied()||state.wireMigrationWriteUnknown||!migrationReadAllowed()||state.wireCapabilities?.energy_tariff?.execute!==true||!migrationPreviewCurrent())return;
-    const token=ticket(),preview=clone(state.wireMigrationPreview),dirty=!equal(state.draft,seed(state.profile));
+    const token=ticket(),preview=clone(state.wireMigrationPreview),dirty=!equal(state.draft,seed(state.profile));let answered=false;
     state.busy=true;state.wireMigrationSaving=true;state.wireMigrationDispatched=false;state.wireMigrationDirty=dirty;render();
     try{
       const written=await call(token,{type:'ha_tools_email/set_tariff_profile',profile:clone(preview.envelope.profile),expected_revision:preview.envelope.revision,
         legacy_combined:preview.legacyCombined,historical_edit_ack:state.wireMigrationHistoricalAck===true},true);
+      answered=true;
       if(!current(token))return;
       if(!object(written)||written.revision!==preview.envelope.revision+1)throw {code:'unconfirmed'};
       const stored=await call(token,{type:'ha_tools_email/get_tariff_profile',tariff_id:preview.envelope.tariff_id,version_id:preview.envelope.version_id});
@@ -2254,7 +2290,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if(!confirmMigrationResult(stored,preview))throw {code:'unconfirmed'};
       finishMigration(stored,dirty);
     }catch(error){if(current(token)){
-      if(error?.code==='historical_edit_ack_required')message('error',t('Check the preview and tick the confirmation about past dates before saving.', 'Sprawdź podgląd i przed zapisem zaznacz potwierdzenie dotyczące przeszłych dat.'));
+      if(!answered&&energyNotLoadedV53(error))message('error',notRunning('The converted tariff was not saved. ','Przekształconej taryfy nie zapisano. '));
+      else if(error?.code==='historical_edit_ack_required')message('error',t('Check the preview and tick the confirmation about past dates before saving.', 'Sprawdź podgląd i przed zapisem zaznacz potwierdzenie dotyczące przeszłych dat.'));
       else if(['tariff_revision_conflict','revision_conflict','conflict'].includes(error?.code)){state.wireMigrationStale=true;message('error',t('The tariff was changed elsewhere. Show the preview again; nothing was saved.', 'Taryfę zmieniono w innym miejscu. Pokaż podgląd ponownie; niczego nie zapisano.'));}
       else if(error?.code==='invalid_tariff_profile'||!state.wireMigrationDispatched)message('error',t('The converted tariff was not saved. The original tariff and your changes are unchanged.', 'Przekształconej taryfy nie zapisano. Oryginalna taryfa i Twoje zmiany pozostają bez zmian.'));
       else{state.wireMigrationWriteUnknown=true;state.writeUnconfirmed=true;unknown();}
@@ -3590,7 +3627,7 @@ function createEnergyAnalysisV53({card, onChange = () => {}, refreshMs = 300000}
       set('ready',job.selection,snapshot);
     }).catch(error => {
       if (current(job)) { cache = null; set('error',job.selection,null,
-        typeof error?.code === 'string' ? error.code : ['invalid_analysis_response','invalid_patterns_response'].includes(error?.message) ? error.message : 'energy_analysis_unavailable'); }
+        error?.code === 'not_loaded' || error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded' ? 'not_loaded' : typeof error?.code === 'string' ? error.code : ['invalid_analysis_response','invalid_patterns_response'].includes(error?.message) ? error.message : 'energy_analysis_unavailable'); }
     }).then(() => {
       if (raw === job) raw = null;
       job.resolve(state()); pump();
@@ -4594,7 +4631,7 @@ function createEnergyAnalysisHostV53({card}) {
     const html=`<style>${view.styles()}</style>` +
       (section==='patterns'?view.markup(state.status==='ready'&&state.snapshot?.kind==='patterns'?state.snapshot:null,patterns,state):state.status==='ready' ? view.markup(state.snapshot,{...selection,...options,section}) :
         `<p role="status">${state.status==='loading'?text('Loading energy analysis…','Ładowanie analizy energii…'):
-          state.status==='error'?text('Energy analysis is unavailable. Check your access and try again.','Analiza energii jest niedostępna. Sprawdź dostęp i spróbuj ponownie.'):text('Energy analysis','Analiza energii')}</p>`) +
+          state.status==='error'&&state.error==='not_loaded'?energyNotLoadedTextV53(pl(),card._hass?.user?.is_admin===true):state.status==='error'?text('Energy analysis is unavailable. Check your access and try again.','Analiza energii jest niedostępna. Sprawdź dostęp i spróbuj ponownie.'):text('Energy analysis','Analiza energii')}</p>`) +
       `<button type="button" data-analysis-action="retry">${text('Retry','Ponów')}</button>`;
     // Live updates repeat the same view; unchanged markup keeps open details, scroll and focus.
     if(html===painted.html && painted.root===root && painted.first===root.firstChild && painted.first)return;
@@ -5094,6 +5131,7 @@ this._installTariffConsumerV3();
       this._emailBackendConfig = null;
       this._emailBackendError = null;
       this._emailBackendMissing = false;
+      this._emailBackendNotLoaded = false;
       this._emailBackendReportsUnsupported = false;
       this._backendReportPreviews = {};
       this._emailSchedules = [];
@@ -5108,6 +5146,7 @@ this._installTariffConsumerV3();
       this._smtpTesting = !!this._smtpRequest;
       this._sending = !!this._emailSendRequest;
       this._scheduleSaveFocus = null;
+      this._scheduleShown = ENERGY_SCHEDULE_PAGE; this._schedulePinned = null;
       this._lastSent = {};
       this._lastSentOutcome = {};
     }
@@ -5193,7 +5232,7 @@ this._installTariffConsumerV3();
           const resp = await this._emailReadonlyWs(hass, { type: 'ha_tools_email/get_config' });
           if (!this._emailContextCurrent(token)) return null;
           this._emailBackendChecked = true;
-          this._emailBackendMissing = false;
+          this._emailBackendMissing = this._emailBackendNotLoaded = false;
           this._emailBackendConfig = resp || {};
           this._emailSchedules = Array.isArray(resp?.schedules) ? resp.schedules : [];
           this._emailBackendError = null;
@@ -5215,8 +5254,9 @@ this._installTariffConsumerV3();
           this._emailBackendChecked = true; this._emailBackendAvailable = false;
           this._emailBackendConfig = null; this._emailSchedules = [];
           this._emailBackendMissing = e?.code === 'unknown_command';
+          this._emailBackendNotLoaded = energyNotLoadedV53(e);
           this._emailBackendError = 'Email configuration read unavailable';
-          if (options.showErrors) this._showToast(this._lang === 'pl' ? 'Nie udało się odczytać konfiguracji email.' : 'Email configuration could not be read.');
+          if (options.showErrors) this._showToast(this._emailBackendNotLoaded ? this._notLoadedText() : this._lang === 'pl' ? 'Nie udało się odczytać konfiguracji email.' : 'Email configuration could not be read.');
           this._render(); return null;
         }
       })();
@@ -5224,6 +5264,14 @@ this._installTariffConsumerV3();
       try { return await operation; } finally { if (this._backendConfigRead === operation) this._backendConfigRead = null; }
     }
 
+
+    _notLoadedText() { return energyNotLoadedTextV53(this._lang === 'pl', this._hass?.user?.is_admin === true); }
+
+    // Before a send: the integration may have been started since the card last asked.
+    async _stillNotLoaded() {
+      if (!this._sending && !this._smtpTesting) await this._loadEmailBackendConfig();
+      return this._emailBackendNotLoaded;
+    }
 
     _getEnergySchedule(cadence) {
       return this._serverSchedules.model().rows.find(s => s.kind === 'energy_report' && s.cadence === cadence) || (this._emailSchedules || []).find(s => s && s.kind === 'energy_report' && s.cadence === cadence) || null;
@@ -5590,7 +5638,7 @@ this._installTariffConsumerV3();
           .smtp-table th { background: var(--bento-border); padding: 8px 12px; text-align: left; font-weight: 600; }
           .smtp-table td { padding: 8px 12px; border-bottom: 1px solid var(--bento-border); }
           .smtp-table tr:hover td { background: var(--bento-border); }
-          .toast { display: none; position: fixed; bottom: 24px; right: 24px; z-index: 9999; background: #1e293b; color: #e2e8f0; padding: 12px 24px; border-radius: var(--bento-radius-sm); font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.3); max-width: 320px; }
+          .toast { display: none; position: fixed; bottom: 24px; right: 24px; z-index: 9999; background: #1e293b; color: #e2e8f0; padding: 12px 24px; border-radius: var(--bento-radius-sm); font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.3); box-sizing: border-box; max-width: min(368px, calc(100vw - 48px)); }
           .toast.show { display: block; animation: slideUp .3s ease-out; }
           @keyframes slideUp { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: translateY(0); } }
           .preview-box { background: var(--bento-bg); border: 1px solid var(--bento-border); border-radius: var(--bento-radius-sm); padding: 16px; font-size: 14px; color: var(--bento-text); max-height: 320px; overflow-y: auto; }
@@ -5684,11 +5732,11 @@ this._installTariffConsumerV3();
           .history-actions button:focus-visible{outline:3px solid var(--bento-primary);outline-offset:2px}
           .attempt-history p{line-height:1.55}.history-records{font-size:14px}
           .attempt-history{overflow-wrap:break-word;color:var(--bento-text)}
-          .history-records{width:100%;border-collapse:collapse}
+          .history-records{width:100%;border-collapse:collapse}.history-records caption{text-align:left;font-weight:600;padding-block:12px}
           .history-records th,.history-records td{padding:12px;text-align:left;border-bottom:1px solid var(--bento-border);overflow-wrap:break-word}
           @container energy-card (max-width:499px){
             .history-records thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-            .history-records,.history-records tbody{display:block}
+            .history-records,.history-records caption,.history-records tbody{display:block}
             .history-records tbody tr{display:block;border:1px solid var(--bento-border);border-radius:10px;margin-block:12px;padding:8px}
             .history-records tbody td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px;border:0;padding:8px}
             .history-records tbody td::before{content:attr(data-label);font-weight:600}
@@ -6125,7 +6173,8 @@ this._installTariffConsumerV3();
       const m = this._serverSchedules.model(), pl = this._lang === 'pl', ui = this._getTariffHostV3().ui();
       const tr = (polish, english) => pl ? polish : english;
       const dates = createFormatUi.forHass(this._hass), when = value => dates.dateTime(value) || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? dates.calendarDate(value) : value) || '—';
-      const status = value => `<p role="status" aria-live="polite" data-state="${_esc(value.state)}">${ui.statusHtml(value.state)}</p>`;
+      const status = value => { const code = value.reason === 'not_loaded' ? 'error' : value.state;
+        return `<p role="status" aria-live="polite" data-state="${_esc(code)}">${ui.statusHtml(code)}</p>`; };
       const reasons = { initial: tr('Nie odczytano harmonogramów.', 'Schedules have not been read.'), loading: tr('Odczytywanie…', 'Reading…'),
         loaded: tr('Harmonogramy odczytane.', 'Schedules loaded.'), saving: tr('Zapisywanie…', 'Saving…'),
         saved: tr('Zapisano i sprawdzono.', 'Saved and checked.'),
@@ -6133,6 +6182,7 @@ this._installTariffConsumerV3();
         readback_mismatch: tr('Nie potwierdzono zapisu. Nie zapisuj ponownie; najpierw odśwież.', 'The save was not confirmed. Do not save again; refresh first.'),
         write_unknown: tr('Nie wiadomo, czy zapisano. Odśwież; do tego czasu zapis jest zablokowany.', 'It is not known whether this was saved. Refresh; saving is locked until then.'),
         unavailable: tr('Kalendarz niedostępny. Wymagana integracja HA Tools Email 2.2.0+. Zaktualizuj ją i odśwież.', 'Calendar unavailable. HA Tools Email 2.2.0+ is required. Update it and refresh.'),
+        not_loaded: this._notLoadedText(),
         read_timeout: tr('Odczyt trwał zbyt długo. Odśwież.', 'Reading took too long. Refresh.'),
         read_failed: tr('Nie udało się odczytać. Odśwież.', 'Could not be read. Refresh.'),
         save_rejected: tr('Zapis nie został przyjęty.', 'The save was not accepted.'), invalid_fields: tr('Sprawdź godzinę i dzień.', 'Check time and day.'),
@@ -6141,7 +6191,7 @@ this._installTariffConsumerV3();
       const cadence = value => ({ daily: tr('Codziennie', 'Daily'), weekly: tr('Co tydzień', 'Weekly'), monthly: tr('Co miesiąc', 'Monthly') })[value] || tr('Nieznane', 'Unknown');
       const days = pl ? ['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'] : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
       const busy = m.reading || m.writing || m.locked, editable = this._serverSchedules.online() && !busy && ['success','no_data','error'].includes(m.status.state);
-      const rows = m.rows.filter(row => row.kind === 'energy_report'), d = m.draft;
+      const rows = m.rows.filter(row => row.kind === 'energy_report'), shown = this._visibleSchedules(rows), d = m.draft;
       const field = (id, label, type, value, extra = '') => `<label for="${id}">${label}<input id="${id}" type="${type}" value="${_esc(value)}" ${extra} ${busy ? 'disabled' : ''}></label>`;
       const select = (id, label, values, selected) => `<label for="${id}">${label}<select id="${id}" ${busy ? 'disabled' : ''}>${values.map(([value,label]) => `<option value="${_esc(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${_esc(label)}</option>`).join('')}</select></label>`;
       const editor = d ? `<fieldset class="schedule-editor"><legend>${tr('Edycja harmonogramu energii','Edit energy schedule')}</legend><div class="server-schedule-fields">
@@ -6188,20 +6238,43 @@ this._installTariffConsumerV3();
         .server-schedules button:focus-visible,.server-schedules input:focus-visible,.server-schedules select:focus-visible{outline:3px solid var(--bento-primary);outline-offset:2px}
         .server-schedule-fields label{display:flex;flex-direction:column;gap:6px;min-width:0}
         .server-schedule-fields .schedule-checkbox{flex-direction:row;align-items:center;cursor:pointer}
-        .server-schedule-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.server-schedules input[type=checkbox]{width:24px;height:24px}.server-schedules label{min-height:44px}
+        .server-schedule-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.server-schedule-more{align-items:center;margin-block:12px}.server-schedule-more p{margin:0}.server-schedules input[type=checkbox]{width:24px;height:24px}.server-schedules label{min-height:44px}
         .server-schedules dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}.server-schedules dd{margin:0}
         @container energy-schedules (max-width:499.99px){.server-schedule-list,.server-schedule-fields,.server-schedules dl{grid-template-columns:minmax(0,1fr)}.server-schedule-actions button{flex:1 1 150px}}
-      </style><section class="server-schedules"><h3>${tr('Kalendarz raportów energii','Energy report calendar')}</h3>${status(m.status)}<p>${_esc(reasons[m.status.reason] || reasons.read_failed)}</p>
+      </style><section class="server-schedules"><h3>${tr('Kalendarz raportów energii','Energy report calendar')}</h3>${status(m.status)}<p>${m.status.reason === 'not_loaded' && m.status.state === 'error' ? tr('Nie zapisano zmian. ','No changes were saved. ') : ''}${_esc(reasons[m.status.reason] || reasons.read_failed)}</p>
       <div class="server-schedule-actions"><button id="schedule-refresh" type="button" ${m.reading || m.writing ? 'disabled' : ''}>${tr('Odśwież harmonogramy','Refresh schedules')}</button>
       <button id="schedule-new" type="button" ${editable && ['success','no_data'].includes(m.status.state) ? '' : 'disabled'}>${tr('Nowy harmonogram','New schedule')}</button></div>
       <p>${tr('Dzień 31 oznacza w krótszym miesiącu jego ostatni dzień. Przy zmianie czasu pominięta godzina przesuwa się do przodu, a z powtórzonej używana jest pierwsza.','In a shorter month, day 31 means its last day. When the clock changes, a skipped time moves forward and a repeated time is used once, the first time.')}</p>
-      <div class="server-schedule-list">${rows.map((row,i)=>`<article><h4>${_esc(cadence(row.cadence))}</h4><p>${_esc(row.time)} · ${row.enabled ? tr('Włączony','Enabled') : tr('Wyłączony','Disabled')} · ${_esc(row.effective_timezone ?? tr('Nieznana strefa','Unknown timezone'))}</p>
+      <div class="server-schedule-list">${shown.map(([row,i])=>`<article><h4>${_esc(cadence(row.cadence))}</h4><p>${_esc(row.time)} · ${row.enabled ? tr('Włączony','Enabled') : tr('Wyłączony','Disabled')} · ${_esc(row.effective_timezone ?? tr('Nieznana strefa','Unknown timezone'))}</p>
       <p>${tr('Kolejna wysyłka','Next report')}: ${_esc(row.next_fire ? when(row.next_fire) : tr('Brak','None'))}</p>
       ${row.cadence === 'weekly' ? `<p>${_esc(days[row.weekday] ?? tr('Nieznany dzień','Unknown weekday'))}</p>` : row.cadence === 'monthly' ? `<p>${tr('Dzień miesiąca','Day of month')}: ${_esc(row.month_day ?? '—')}</p>` : ''}
       <div class="server-schedule-actions"><button id="schedule-edit-${i}" type="button" data-calendar-edit="${_esc(row.id)}" ${editable ? '' : 'disabled'}>${tr('Edytuj','Edit')}</button>
       <button id="schedule-send-${i}" type="button" data-calendar-send="${_esc(row.id)}" ${busy || !this._serverSchedules.online() || this._sending || this._smtpRequest ? 'disabled' : ''}>${tr('Wyślij teraz — ','Send now — ')}${_esc(this._mailPeriodLabel(row.cadence, 'rolling'))}</button>
       <button id="schedule-send-calendar-${i}" type="button" data-calendar-period-send="${_esc(row.id)}" ${busy || !this._serverSchedules.online() || this._sending || this._smtpRequest ? 'disabled' : ''}>${tr('Wyślij poprzedni okres kalendarzowy','Send previous calendar period')}</button>
-      <button id="schedule-delete-${i}" type="button" data-calendar-delete="${_esc(row.id)}" ${editable ? '' : 'disabled'}>${tr('Usuń','Delete')}</button></div></article>`).join('')}</div>${editor}${preview}</section>`;
+      <button id="schedule-delete-${i}" type="button" data-calendar-delete="${_esc(row.id)}" ${editable ? '' : 'disabled'}>${tr('Usuń','Delete')}</button></div></article>`).join('')}</div>
+      ${rows.length > ENERGY_SCHEDULE_PAGE ? `<div class="server-schedule-actions server-schedule-more"><p role="status" data-schedule-count>${tr('Pokazano','Shown')} ${shown.length} ${tr('z','of')} ${rows.length}</p>${shown.length < rows.length ? `<button id="schedule-more" type="button">${tr('Pokaż więcej','Show more')}</button>` : ''}</div>` : ''}${editor}${preview}</section>`;
+    }
+
+    // [row, index] pairs on screen: the first pages, plus a schedule just saved further down the list.
+    _visibleSchedules(rows) {
+      return rows.map((row, i) => [row, i]).filter(([row, i]) => i < this._scheduleShown || row.id === this._schedulePinned);
+    }
+
+    _showMoreSchedules() {
+      const first = this._scheduleShown, root = this.shadowRoot;
+      this._scheduleShown += ENERGY_SCHEDULE_PAGE;
+      this._renderTab();
+      // The page stays where it is; focus goes to the first new schedule, right below the ones already seen.
+      const edit = root.getElementById('schedule-edit-' + first);
+      (edit && !edit.disabled ? edit : root.getElementById('schedule-more') || root.getElementById('schedule-refresh'))?.focus({ preventScroll: true });
+    }
+
+    // The editor sits below the list, so opening it brings it into view.
+    _showScheduleEditor() {
+      const field = this.shadowRoot.getElementById('schedule-cadence');
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      field.closest('fieldset')?.scrollIntoView?.({ block: 'nearest' });
     }
 
     _bindEnergyCalendar() {
@@ -6209,12 +6282,18 @@ this._installTariffConsumerV3();
       this._bindMailFrame('schedule-mail-frame', c.model().preview);
       root.querySelectorAll('[data-calendar-period-send]').forEach(button => button.addEventListener('click', () => this._sendCalendarPeriodNow(button.dataset.calendarPeriodSend)));
       root.getElementById('schedule-refresh')?.addEventListener('click', () => c.refresh());
-      root.getElementById('schedule-new')?.addEventListener('click', () => { c.create(); root.getElementById('schedule-cadence')?.focus(); });
-      root.querySelectorAll('[data-calendar-edit]').forEach(button => button.addEventListener('click', () => { c.edit(button.dataset.calendarEdit); root.getElementById('schedule-cadence')?.focus(); }));
+      root.getElementById('schedule-new')?.addEventListener('click', () => { c.create(); this._showScheduleEditor(); });
+      root.getElementById('schedule-more')?.addEventListener('click', () => this._showMoreSchedules());
+      root.querySelectorAll('[data-calendar-edit]').forEach(button => button.addEventListener('click', () => { c.edit(button.dataset.calendarEdit); this._showScheduleEditor(); }));
       root.querySelectorAll('[data-calendar-delete]').forEach(button => button.addEventListener('click', () => c.remove(button.dataset.calendarDelete)));
       root.querySelectorAll('[data-calendar-send]').forEach(button => button.addEventListener('click', () => this._sendCalendarNow(button.dataset.calendarSend)));
-      root.getElementById('schedule-save')?.addEventListener('click', () => { this._scheduleSaveFocus = c.model().draft?.id; void c.save(); });
-      root.getElementById('schedule-cancel')?.addEventListener('click', () => { c.cancel(); root.getElementById('schedule-refresh')?.focus(); });
+      root.getElementById('schedule-save')?.addEventListener('click', () => { this._scheduleSaveFocus = this._schedulePinned = c.model().draft?.id || null; void c.save(); });
+      root.getElementById('schedule-cancel')?.addEventListener('click', () => {
+        const id = c.model().draft?.id;
+        c.cancel();
+        const index = c.model().rows.filter(row => row.kind === 'energy_report').findIndex(row => row.id === id);
+        (root.getElementById(index < 0 ? 'schedule-new' : 'schedule-edit-' + index) || root.getElementById('schedule-refresh'))?.focus();
+      });
       root.getElementById('schedule-preview')?.addEventListener('click', () => c.preview());
       for (const [id,key] of [['schedule-cadence','cadence'],['schedule-time','time'],['schedule-timezone','timezone'],['schedule-weekday','weekday'],['schedule-month-day','month_day'],['schedule-enabled','enabled']]) {
         const input = root.getElementById(id);
@@ -6437,11 +6516,12 @@ this._installTariffConsumerV3();
       const pl = this._lang === 'pl', m = this._mailPreview.model(), ui = this._getTariffHostV3().ui();
       const reasons = {initial: pl ? 'Nie odczytano maila.' : 'Mail has not been read.', loading: pl ? 'Odczytywanie…' : 'Reading…',
         loaded: pl ? 'Podgląd gotowy; nic nie wysłano.' : 'Preview ready; nothing was sent.',
+        not_loaded: this._notLoadedText(),
         mail_upgrade_required: pl ? 'Podgląd maila wymaga HA Tools Email 2.3.0+.' : 'Mail preview requires HA Tools Email 2.3.0+.'};
       return `<h3>${pl ? 'Podgląd prawdziwego maila' : 'Preview of the actual email'}</h3>${this._renderMailControls()}
         <p>${_esc(this._mailPeriodLabel(this._mailCadence))}</p><button class="btn" type="button" id="mail-preview" ${m.previewing || !this._mailPreview.online() ? 'disabled' : ''}>${pl ? 'Odczytaj podgląd maila' : 'Read mail preview'}</button>
         <button class="btn" type="button" id="mail-discard">${pl ? 'Odrzuć podgląd' : 'Discard preview'}</button>
-        <div role="status">${ui.statusHtml(m.previewStatus.state)}<p>${_esc(reasons[m.previewStatus.reason] || (pl ? 'Nie udało się odczytać podglądu. Spróbuj ponownie.' : 'The preview could not be read. Try again.'))}</p></div>
+        <div role="status">${ui.statusHtml(m.previewStatus.reason === 'not_loaded' ? 'error' : m.previewStatus.state)}<p>${_esc(reasons[m.previewStatus.reason] || (pl ? 'Nie udało się odczytać podglądu. Spróbuj ponownie.' : 'The preview could not be read. Try again.'))}</p></div>
         ${this._renderMailFrame(m.preview, 'manual-mail-frame')}
         <details><summary>${pl ? 'Zestawienie energii (to nie jest podgląd maila)' : 'Energy summary (not an email preview)'}</summary>${this._tabLegacyPreview()}</details>`;
     }
@@ -6783,6 +6863,7 @@ this._installTariffConsumerV3();
         not_tested: ['The mail server is configured. No test was sent; use Send Now to request a report.', 'Serwer poczty jest skonfigurowany. Nie wysłano testu; użyj Wyślij teraz, aby zamówić raport.'],
         prepare_failed: ['The report could not be prepared. No email was sent. Check HA logs.', 'Nie udało się przygotować raportu. Nie wysłano emaila. Sprawdź logi HA.']
       };
+      if (result?.reason === 'not_loaded') return (pl ? 'Nie wysłano emaila. ' : 'No email was sent. ') + this._notLoadedText();
       return (texts[result?.reason] || texts.transport_unknown)[pl ? 1 : 0];
     }
 
@@ -6794,6 +6875,8 @@ this._installTariffConsumerV3();
 
     _setEmailActionResult(kind, state, reason) {
       const result = { state, reason };
+      // A refusal is newer than the last read: the mail server section must not say "configured" next to it.
+      if (reason === 'not_loaded') { this._emailBackendNotLoaded = true; this._emailBackendAvailable = false; this._emailBackendConfig = null; }
       if (kind === 'smtp') this._smtpStatus = result; else this._sendResult = result;
       const status = this._getTariffHostV3().ui().status(state);
       this._showToast(status.icon + ' ' + status.label + ': ' + this._emailResultText(result));
@@ -6801,13 +6884,14 @@ this._installTariffConsumerV3();
 
     async _sendReportViaBackend(cadence, options = {}) {
       if (!this._requireAdmin()) return;
+      const stopped = !this._emailBackendConfig && await this._stillNotLoaded();
       const mode = options.period_mode ?? this._mailPeriodMode;
       if (!['rolling', 'calendar'].includes(mode)) return;
       if (mode === 'rolling' && this._emailBackendReportsUnsupported) return this._sendReport(cadence, {legacy:true});
       if (!this._hass || this._sending || this._emailSendRequest || this._smtpRequest) return;
       if (!['daily', 'weekly', 'monthly'].includes(cadence)) return;
       if (!this._emailBackendConfig?.smtp_configured) {
-        this._setEmailActionResult('send', 'error', 'smtp_unconfigured'); this._renderTab(); return;
+        this._setEmailActionResult('send', 'error', stopped ? 'not_loaded' : 'smtp_unconfigured'); this._renderTab(); return;
       }
       const recipients = [...(options.recipients ?? this._scheduleRecipients(cadence))];
       const timezone = mode === 'calendar' ? options.timezone : undefined;
@@ -6841,7 +6925,8 @@ this._installTariffConsumerV3();
         this._lastSent[cadence] = this._lastSentTimeV412();
         this._setEmailActionResult('send', 'success', 'accepted_by_smtp');
       } catch (error) {
-        if (this._emailContextCurrent(token)) this._setEmailActionResult('send', dispatched ? 'unconfirmed' : 'error', dispatched ? 'transport_unknown' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : 'prepare_failed');
+        const refused = energyNotLoadedV53(error);
+        if (this._emailContextCurrent(token)) this._setEmailActionResult('send', dispatched && !refused ? 'unconfirmed' : 'error', refused ? 'not_loaded' : dispatched ? 'transport_unknown' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : 'prepare_failed');
       } finally {
         if (this._emailSendRequest === request) { this._emailSendRequest = null; this._sending = false; }
         if (this._emailContextCurrent(token)) this._scheduleBusy[cadence] = false;
@@ -6851,7 +6936,9 @@ this._installTariffConsumerV3();
 
     async _sendReport(type, options = {}) {
       if (!this._requireAdmin()) return;
+      const stopped = this._emailBackendNotLoaded && await this._stillNotLoaded();
       if (!this._hass || this._sending || this._emailSendRequest || this._smtpRequest) return;
+      if (stopped) { this._setEmailActionResult('send', 'error', 'not_loaded'); this._renderTab(); return; }
       if (!options.legacy && ['daily', 'weekly', 'monthly'].includes(type) && (this._mailPeriodMode === 'calendar' || this._emailBackendAvailable && !this._emailBackendReportsUnsupported)) {
         await this._sendReportViaBackend(type);
         return;
@@ -6951,8 +7038,9 @@ this._installTariffConsumerV3();
         this._lastSentOutcome[type] = 'request_completed';
         this._lastSent[type] = nowStr;
         this._setEmailActionResult('send', 'unconfirmed', 'request_completed');
-      } catch (_) {
-        if (this._emailContextCurrent(token)) this._setEmailActionResult('send', dispatched ? 'unconfirmed' : 'error', dispatched ? 'transport_unknown' : 'prepare_failed');
+      } catch (error) {
+        const refused = energyNotLoadedV53(error);
+        if (this._emailContextCurrent(token)) this._setEmailActionResult('send', dispatched && !refused ? 'unconfirmed' : 'error', refused ? 'not_loaded' : dispatched ? 'transport_unknown' : 'prepare_failed');
       } finally {
         if (this._emailSendRequest === request) { this._emailSendRequest = null; this._sending = false; }
         if (this.isConnected) this._renderTab();
@@ -7018,6 +7106,15 @@ this._installTariffConsumerV3();
           ${statusBadge}
         </div>`;
       }
+      if ((this._emailBackendNotLoaded || this._serverSchedules.model().status.reason === 'not_loaded') && this._hass?.user?.is_admin === true) {
+        return `<div class="smtp-section smtp-missing">
+          <div class="smtp-header"><div class="smtp-icon">\u26A0\uFE0F</div><div>
+            <div class="smtp-title">${L ? 'HA Tools Email nie działa' : 'HA Tools Email is not running'}</div>
+            <div class="smtp-detail">${L ? 'Przeładuj ją, włącz lub dodaj ponownie: ' : 'Reload it, turn it on or add it again: '}<b><a href="/config/integrations/integration/ha_tools_email">${L ? 'Ustawienia → Urządzenia oraz usługi → HA Tools Email' : 'Settings → Devices &amp; services → HA Tools Email'}</a></b></div>
+          </div></div>
+          ${statusBadge}
+        </div>`;
+      }
       if (this._hasLegacyHaToolsEmail()) {
         return `<div class="smtp-section">
           <div class="smtp-header"><div class="smtp-icon">\u2705</div><div>
@@ -7046,8 +7143,10 @@ this._installTariffConsumerV3();
     }
 
     async _testSmtp() {
-      const token = this._emailContextToken();
-      if (!this._requireAdmin() || !this._hass || this._smtpTesting || this._smtpRequest || this._emailSendRequest) return;
+      if (!this._requireAdmin()) return;
+      const stopped = this._emailBackendNotLoaded && await this._stillNotLoaded(), token = this._emailContextToken();
+      if (!this._hass || this._smtpTesting || this._smtpRequest || this._emailSendRequest) return;
+      if (stopped) { this._setEmailActionResult('smtp', 'error', 'not_loaded'); this._render(); return; }
       if (this._emailBackendReportsUnsupported && !this._hasLegacyHaToolsEmail()) {
         this._setEmailActionResult('smtp', 'error', 'upgrade_required'); this._render(); return;
       }
@@ -7066,8 +7165,9 @@ this._installTariffConsumerV3();
       try {
         await source.callService('ha_tools_email', 'test', {}, undefined, false);
         if (this._emailContextCurrent(token)) this._setEmailActionResult('smtp', 'unconfirmed', 'request_completed');
-      } catch (_) {
-        if (this._emailContextCurrent(token)) this._setEmailActionResult('smtp', 'unconfirmed', 'transport_unknown');
+      } catch (error) {
+        const refused = energyNotLoadedV53(error);
+        if (this._emailContextCurrent(token)) this._setEmailActionResult('smtp', refused ? 'error' : 'unconfirmed', refused ? 'not_loaded' : 'transport_unknown');
       } finally {
         if (this._smtpRequest === request) { this._smtpRequest = null; this._smtpTesting = false; }
         if (this.isConnected) this._render();
@@ -7303,7 +7403,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     key === 'channels' ? JSON.stringify(expected.channels || ['email']) === JSON.stringify(actual.channels || ['email']) : Object.prototype.hasOwnProperty.call(expected, key) ? actual[key] === expected[key] : key !== 'timezone' || actual[key] === undefined) &&
     (pendingRecipients === null || JSON.stringify(pendingRecipients) === JSON.stringify(privateRows.get(expected.id)));
   const cleanRows = result => {
-    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 500) throw { code: 'invalid_response' };
+    if (!result || !Array.isArray(result.schedules) || result.schedules.length > 5000) throw { code: 'invalid_response' };
     const ids = new Set(), nextPrivate = new Map();
     const cleanList = result.schedules.map(raw => {
       if (!raw || typeof raw.id !== 'string' || !/^[\w.:-]{1,255}$/.test(raw.id) || ids.has(raw.id) || typeof raw.kind !== 'string') throw { code: 'invalid_response' };
@@ -7339,6 +7439,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
     return version.every(Number.isSafeInteger) && version.join('.') === manifest.version && (version[0] > 2 || version[0] === 2 && version[1] >= minimumMinor);
   };
   const unavailable = error => ['unknown_command', 'not_found'].includes(error?.code);
+  // HA Tools Email 2.5.1+ answers with this code while it is installed but not running.
+  const notLoaded = error => error?.code === 'not_loaded' ||
+    (error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded');
   const read = () => {
     if (!allowed()) return Promise.resolve();
     if (typeof hass.callWS !== 'function') { checked = true; status = { state: 'not_checked', reason: 'unavailable' }; notify(); return Promise.resolve(); }
@@ -7351,6 +7454,8 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         mailCompatible = supportsCalendar(manifest, 3);
         if (!supportsCalendar(manifest)) throw { code: 'not_found' };
+        // The whole list, without offset and limit: every version answers it the same way (before 2.5.1 the extra
+        // keys are refused as invalid_format), and a page would also count schedules of the other report type.
         const response = await request(source, { type: 'ha_tools_email/list_schedules' }, token);
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = cleanRows(response); calendarCompatible = true;
@@ -7364,7 +7469,7 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (epoch !== token.epoch || reading !== token || !allowed()) return;
         rows = []; privateRows.clear();
         status = { state: pendingExpected ? 'unconfirmed' : 'not_checked',
-          reason: unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+          reason: notLoaded(error) ? 'not_loaded' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && reading === token) { reading = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -7402,9 +7507,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
       await read();
     } catch (error) {
       if (requestEpoch !== epoch || !allowed()) return;
-      const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+      const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
       if (rejected) { pendingExpected = null; pendingRecipients = null; }
-      status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+      status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
     } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
   };
   const previewRead = (manual = null) => {
@@ -7468,16 +7573,22 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
           response.source?.name !== 'system_log' || response.source.count_semantics !== 'retained_aggregates' ||
           typeof response.source.complete !== 'boolean' || !Number.isInteger(response.source.retained_entries) ||
           response.source.retained_entries < 0) throw { code: 'invalid_response' };
+        const c = response.source.coverage;
+        const storedCoverage = c && typeof c === 'object' && !Array.isArray(c) &&
+          typeof c.complete === 'boolean' && c.complete === response.source.complete &&
+          Number.isFinite(c.covered_seconds) && c.covered_seconds >= 0 &&
+          Number.isFinite(c.requested_seconds) && c.requested_seconds > 0 && c.covered_seconds <= c.requested_seconds
+          ? { complete: c.complete, covered_seconds: c.covered_seconds, requested_seconds: c.requested_seconds } : null;
         preview = { cadence: response.cadence, total: response.total,
           unique_problems: Number.isInteger(response.unique_problems) && response.unique_problems >= 0 ? response.unique_problems : null,
           counts_complete: response.counts_complete === true,
           period: { from: response.period.from, to: response.period.to, semantics: response.period.semantics },
           effective_timezone: response.effective_timezone,
-          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries } };
-        previewStatus = { state: response.source.complete ? (response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
+          source: { name: response.source.name, complete: response.source.complete, count_semantics: response.source.count_semantics, retained_entries: response.source.retained_entries, coverage: storedCoverage } };
+        previewStatus = { state: response.source.complete ? (storedCoverage || response.source.retained_entries ? 'success' : 'no_data') : 'partial', reason: 'loaded' };
       } catch (error) {
         if (epoch !== token.epoch || previewing !== token || !allowed()) return;
-        preview = null; previewStatus = { state: 'not_checked', reason: error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
+        preview = null; previewStatus = { state: 'not_checked', reason: notLoaded(error) ? 'not_loaded' : error?.code === 'mail_upgrade_required' ? 'mail_upgrade_required' : unavailable(error) ? 'unavailable' : error?.code === 'request_timeout' ? 'read_timeout' : 'read_failed' };
       } finally { if (epoch === token.epoch && previewing === token) { previewing = null; notify(); } }
     })();
     notify(); return token.promise;
@@ -7561,9 +7672,9 @@ function createHaToolsEmailSchedules({ changed = () => {}, timeoutMs = 8000,
         if (requestEpoch === epoch && allowed()) await read();
       } catch (error) {
         if (requestEpoch !== epoch || !allowed()) return;
-        const rejected = ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
+        const rejected = notLoaded(error) || ['invalid_payload', 'unauthorized', 'unknown_command', 'not_found'].includes(error?.code);
         if (rejected) pendingExpected = null;
-        status = { state: rejected ? 'error' : 'unconfirmed', reason: rejected ? 'save_rejected' : 'write_unknown' };
+        status = { state: rejected ? 'error' : 'unconfirmed', reason: notLoaded(error) ? 'not_loaded' : rejected ? 'save_rejected' : 'write_unknown' };
       } finally { if (requestEpoch === epoch) { writing = false; notify(); } }
     },
     model() { return { rows: rows.map(cloneRow), draft: draft ? cloneRow(draft) : null, status: { ...status },
@@ -7589,7 +7700,7 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
     render(html, id, title) {
       const state = stateFor(id), themed = supportsTheme(html);
       if (!themed) state.theme = 'light';
-      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;cursor:pointer">${label}</button>`;
+      const button = (group, value, label, disabled = false) => `<button type="button" data-mail-preview-${group}="${value}" aria-pressed="${state[group] === value}" ${disabled ? 'disabled' : ''} style="min-height:44px;min-width:44px;padding:8px 12px;font:inherit;border:1px solid var(--divider-color,#888);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);${disabled ? 'opacity:.5;cursor:not-allowed' : 'cursor:pointer'}">${label}</button>`;
       return `<div data-mail-presentation="${escape(id)}" style="min-width:0;max-width:100%">
         <div role="group" aria-label="${text('Rozmiar podglądu', 'Preview size')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Rozmiar:', 'Size:')}</span>${button('device', 'phone', text('Telefon', 'Phone'))}${button('device', 'desktop', text('Komputer', 'Computer'))}</div>
         <div role="group" aria-label="${text('Motyw podglądu', 'Preview theme')}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><span>${text('Motyw:', 'Theme:')}</span>${button('theme', 'light', text('Jasny', 'Light'))}${button('theme', 'dark', text('Ciemny', 'Dark'), !themed)}</div>
@@ -7624,6 +7735,12 @@ function createHaToolsMailPresentation({ escape = value => String(value), langua
     }
   };
 }
+// HA Tools Email 2.5.1+ is installed but not running. Some commands keep their older code, so the
+// translation key decides. Household members cannot reload an integration: they are told whom to ask.
+function energyNotLoadedV53(error){return error?.code==='not_loaded'||error?.translation_domain==='ha_tools_email'&&error?.translation_key==='not_loaded';}
+function energyNotLoadedTextV53(pl,admin){return admin
+  ?pl?'Integracja HA Tools Email jest zainstalowana, ale nie działa. Otwórz Ustawienia → Urządzenia oraz usługi → HA Tools Email i przeładuj ją, włącz lub dodaj ponownie. Potem spróbuj jeszcze raz.':'The HA Tools Email integration is installed but not running. Open Settings → Devices & services → HA Tools Email and reload it, turn it on or add it again. Then try again.'
+  :pl?'Dane energii są teraz niedostępne. Poproś administratora, aby sprawdził integrację HA Tools Email.':'The energy data is unavailable right now. Ask an administrator to check the HA Tools Email integration.';}
 // Per-card transport; raw calls stay occupied across every identity/selection edge.
 function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChange=()=>{},isActive=()=>true}) {
   const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
@@ -7760,7 +7877,10 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       // A preview clicked during the model read goes before the today snapshot.
       if(previewQueued){liveLater=true;return;}
       await live(e,call);
-    } catch(error){
+    } catch(failure){
+      // Only versions with this energy model answer "not loaded", so the card shows it as its own state.
+      const stopped=energyNotLoadedV53(failure),error=stopped?{code:'not_loaded'}:failure;
+      if(stopped&&current(e))view.supported=true;
       // The newest read timed out while HA Tools Email still works on it: stay loading and
       // read the newest selection again once the wire settles (once per selection).
       if(current(e)&&error?.code==='timeout'&&timeouts<1){timeouts++;pending=true;view.status='loading';view.error=null;emit();}
@@ -7819,13 +7939,13 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       if(typeof result?.html!=='string'||result.context?.access_purpose!=='report_read'||result.period?.kind!==s.period||result.display?.timezone!==request.timezone||result.display?.language!==request.language||result.display?.hour_cycle!==request.hour_cycle||result.display?.date_language!==request.date_language)throw Error('invalid_report_preview');
       view.preview={html:result.html,id:++previewSeq,at:Date.now()};view.previewStatus=null;emit();return true;
     }catch(error){if(current(e)){
-      const code=error?.code;view.error=code||'preview_unavailable';
+      const code=energyNotLoadedV53(error)?'not_loaded':error?.code;view.error=code||'preview_unavailable';
       if(['unauthorized','not_allowed'].includes(code)){clear('denied');pending=false;}
       // 4.1.2: a failed refresh keeps the preview on screen with the time it shows.
       else if(view.preview)view.previewStatus='refresh_failed';
       // energy_report_unavailable is HA Tools Email's answer to any failure, so it means
       // "no data" only when the model read for this period has no data either.
-      else{view.previewStatus=code==='timeout'?'timeout':code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
+      else{view.previewStatus=['timeout','not_loaded'].includes(code)?code:code==='energy_report_unavailable'?missingStatus(s):'error';unavailableBeforeModel=code==='energy_report_unavailable'&&loadedKey!==JSON.stringify(s);}
       emit();}return false;}
     finally{if(raw===lane)raw=null;reservation?.release();if(current(e))refreshing=false;emit();afterRead();if(pending||grantsOnly||liveLater)void pump();}
   }
@@ -7834,6 +7954,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   function state(){observe();const out=clone({...view,preview:null,busy:!!raw&&!raw.checkOnly,previewRefreshing:refreshing,selection});out.preview=view.preview?{html:view.preview.html,id:view.preview.id,at:view.preview.at}:null;return out;}
   return {update,state,preview,stop,refresh:invalidate};
 }
+
 // Existing server stores and send_now dispatcher; no scheduler, SMTP setup or auto retry.
 function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>false,isModelBusy=()=>false,onChange=()=>{},format=null,createSchedules=typeof createHaToolsEmailSchedules==='function'?createHaToolsEmailSchedules:null}){
  const copy=v=>v==null?v:JSON.parse(JSON.stringify(v)),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -7853,11 +7974,13 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const available=()=>isActive()&&readable()&&card.isConnected&&card.preview!==true&&card._hass?.user?.is_active!==false&&guard.available(guard.snapshot());
  let scheduleReview=null;
+ // The Reports list shows this many schedules at a time, plus one just saved further down the list.
+ const schedulePage=25;let schedulesShown=schedulePage,schedulePinned=null;
  let identity=null,epoch=0,raw=null,pending=false,loaded=false,refreshSchedules=false,scheduleDirty=false,scheduleVersion=0,root=null,store=null,proxy=null,unwire=null,unauthority=null,form=null,serial=0;
  let state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};
  const failed=new Set(['preparation_failed','authentication_failed','recipients_refused','tls_failed','send_failed']);
  function emit(){paint();onChange();}
- function clear(){epoch++;pending=false;loaded=false;scheduleDirty=false;scheduleVersion++;form=null;scheduleReview=null;state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};store?.discard?.();store=null;proxy=null;if(root){root.replaceChildren();root._reportMarkup=null;}}
+ function clear(){epoch++;pending=false;loaded=false;scheduleDirty=false;scheduleVersion++;form=null;scheduleReview=null;schedulesShown=schedulePage;schedulePinned=null;state={status:'idle',schedules:[],deliveries:[],targets:[],reportStatus:null,outcome:null,message:null};store?.discard?.();store=null;proxy=null;if(root){root.replaceChildren();root._reportMarkup=null;}}
  const current=(e,token)=>e===epoch&&available()&&same(identity,context())&&guard.current(token);
  function observe(){if(getCapabilities()?.energy_reports)knownGrants=copy(getCapabilities().energy_reports);const next=context();if(!same(identity,next)){identity=next;clear();}return available();}
  function stop(){identity=null;knownGrants=null;clear();unwire?.();unauthority?.();unwire=unauthority=null;root=null;}
@@ -7929,7 +8052,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  }
  async function load(){
   if(!observe()||loaded||raw||isModelBusy()||guard.occupied())return;
-  pending=false;const e=epoch,token=guard.snapshot(),lane={};raw=lane;state.status='loading';emit();
+  pending=false;const e=epoch,token=guard.snapshot(),lane={};raw=lane;state.status='loading';state.notLoaded=false;emit();
   try{
    // Safe bounded household facts; never get_config or get_attempt_history here.
    try{state.reportStatus=await guard.call(token,{type:'ha_tools_email/get_report_status',purpose:'energy_report'});}catch(error){state.reportStatus=null;throw error;}
@@ -7945,7 +8068,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
     }catch(error){state.deliveries=[];throw error;}
    }
    if(!current(e,token))return;loaded=true;state.status='ready';
-  }catch(error){if(current(e,token)){if(error?.code==='wire_occupied'){pending=true;state.status='loading';}else{loaded=true;state.status='error';}}}finally{if(raw===lane)raw=null;if(current(e,token)){emit();if(state.status==='ready'&&card._hass?.user?.is_admin===true){const c=schedules();if(refreshSchedules){refreshSchedules=false;await c?.refresh?.();}else await c?.ensureRead?.();}}}
+  }catch(error){if(current(e,token)){if(error?.code==='wire_occupied'){pending=true;state.status='loading';}else{loaded=true;state.status='error';state.notLoaded=energyNotLoadedV53(error);}}}finally{if(raw===lane)raw=null;if(current(e,token)){emit();if(state.status==='ready'&&card._hass?.user?.is_admin===true){const c=schedules();if(refreshSchedules){refreshSchedules=false;await c?.refresh?.();}else await c?.ensureRead?.();}}}
  }
  function update(){
   if(!unwire)unwire=guard.subscribeWire(()=>queueMicrotask(()=>{if(pending)void load();else emit();refreshDirtySchedules();}));
@@ -7987,7 +8110,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
    const accepted=result?.ok===true&&parts.length>0&&parts.every(r=>r?.ok===true&&['accepted_by_notify','accepted_by_smtp'].includes(r.status)&&typeof r.attempt_id==='string'&&r.attempt_id.length>0);
    state.outcome=accepted?(statuses.every(s=>s==='accepted_by_notify')?'accepted_by_notify':'accepted_by_smtp'):'outcome_unknown';
    form=null;emit();return accepted;
-  }catch(error){if(associated(e,token)){state.outcome=dispatched?'outcome_unknown':'not_sent';state.message=null;form=null;emit();}return false;}
+  }catch(error){if(associated(e,token)){state.outcome=energyNotLoadedV53(error)?'not_loaded':dispatched?'outcome_unknown':'not_sent';state.message=null;form=null;emit();}return false;}
   finally{if(raw===lane)raw=null;emit();}
  }
  function reviewSchedule(){
@@ -8005,8 +8128,12 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
   if(!executable()||raw||guard.occupied()||!scheduleReview||scheduleReview.consumed||!sm?.draft||sm.reading||sm.writing||sm.locked)return false;
   if(scheduleReview.signature!==JSON.stringify({draft:sm.draft,recipients:store.recipientModel()||[]})){scheduleReview=null;emit();return false;}
   const scheduleStore=store;
-  scheduleReview.consumed=true;emit();await scheduleStore.save();
+  scheduleReview.consumed=true;schedulePinned=sm.draft.id;emit();await scheduleStore.save();
   return store===scheduleStore&&executable()&&scheduleStore.model().status.state==='success';
+ }
+ function moreSchedules(){
+  const first=state.schedules.find((row,i)=>i>=schedulesShown&&row.id!==schedulePinned)?.id;
+  schedulesShown+=schedulePage;emit();return first;
  }
  function scheduleAction(action,id){
   observe();if(!executable()||raw||guard.occupied())return false;
@@ -8029,11 +8156,12 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  }
  function paint(){
   if(!root||!available())return;
-  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by the mail server; arrival in the inbox is not confirmed.','Przyjęte przez serwer poczty; dotarcie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
+  const stoppedText=()=>energyNotLoadedTextV53(pl(),card._hass?.user?.is_admin===true),stopped=()=>esc(stoppedText());
+  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by the mail server; arrival in the inbox is not confirmed.','Przyjęte przez serwer poczty; dotarcie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_loaded:t('Not sent.','Nie wysłano.')+' '+stoppedText(),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
   const button=(action,label,disabled=false)=>`<button type="button" data-report-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
   const field=(key,label,type='text',value='')=>`<label>${label}<input type="${type}" data-report-field="${key}" value="${esc(value)}"></label>`;
   let html='<style>[data-build1-reports-host]{padding:0 16px}[data-build1-reports-host] label{display:grid;gap:4px;margin:8px 0}[data-build1-reports-host] input,[data-build1-reports-host] select,[data-build1-reports-host] button{min-height:44px;font:inherit;max-width:100%}[data-build1-reports-host] fieldset{min-width:0;margin:12px 0}[data-build1-reports-host] button{color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;margin:4px 8px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-reports-host] button:disabled{opacity:.5;cursor:not-allowed}[data-build1-reports-host] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}</style>';
-  if(state.status==='error')html+=`<p role="status">${t('Report status could not be loaded. Refresh to retry.','Nie udało się wczytać stanu raportów. Odśwież, aby ponowić.')}</p>`;
+  if(state.status==='error')html+=`<p role="status">${state.notLoaded?stopped():t('Report status could not be loaded. Refresh to retry.','Nie udało się wczytać stanu raportów. Odśwież, aby ponowić.')}</p>`;
   if(state.outcome)html+=`<p role="status">${esc(status[state.outcome]||state.outcome)}</p>`;
   const next=state.reportStatus?.schema===1&&state.reportStatus?.purpose==='energy_report'&&state.reportStatus?.schedule_state==='enabled'?state.reportStatus.next_report_at:null;
   if(typeof next==='string'&&Number.isFinite(Date.parse(next)))html+=`<p>${t('Next report','Następny raport')}: ${esc(format?.forHass?.(card._hass)?.dateTime(next)||next)}</p>`;
@@ -8057,7 +8185,9 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
    }
 
   }
-  if(sm?.status?.state==='error')html+=`<p role="status">${t('The schedule was not saved. Check the fields, your access and the recipients.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i odbiorców.')}</p>`;
+  const scheduleStopped=sm?.status?.reason==='not_loaded';
+  if(scheduleStopped&&sm.status.state!=='error'&&!state.notLoaded)html+=`<p role="status">${stopped()}</p>`;
+  if(sm?.status?.state==='error')html+=`<p role="status">${scheduleStopped?t('The schedule was not saved.','Harmonogram nie został zapisany.')+' '+stopped():t('The schedule was not saved. Check the fields, your access and the recipients.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i odbiorców.')}</p>`;
   if(sm?.status?.state==='unconfirmed')html+=`<p role="status">${t('Schedule save is unconfirmed. Reload before another change.','Zapis harmonogramu niepotwierdzony. Wczytaj przed kolejną zmianą.')}</p>`;
   html+=button('reload',t('Refresh report status and history','Odśwież stan raportów i historię'),!!raw||guard.occupied());
   if(state.outcome==='outcome_unknown'||state.outcome==='accepted_by_notify'||state.outcome==='accepted_by_smtp')html+=button('new',t('New report','Nowy raport'),!!raw||!executable());
@@ -8067,8 +8197,8 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
   root.innerHTML=html;root._reportMarkup=html;
   if(selector){const next=[...root.querySelectorAll('input,select')].find(n=>n.dataset[selector[0]]===selector[1]);next?.focus({preventScroll:true});if(next&&selection)next.setSelectionRange(...selection);}
  }
- function snapshot(){observe();const sm=store?.model(),read=sm?.status?.state;return copy({...state,schedulesStatus:state.status!=='ready'?state.status:card._hass?.user?.is_admin!==true?'administrators':!sm||sm.reading||read==='loading'||read==='not_checked'?'loading':read==='error'?'error':'ready',busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
- return {mount,update,stop,scheduleChanged,state:snapshot,openSend,review,confirm,scheduleAction,reviewSchedule,confirmSchedule,refresh:()=>{refreshSchedules=true;loaded=false;pending=true;void load();}};
+ function snapshot(){observe();const sm=store?.model(),read=sm?.status?.state;return copy({...state,schedulesShown,schedulePinned,schedulesStatus:state.status!=='ready'?state.status:card._hass?.user?.is_admin!==true?'administrators':!sm||sm.reading||read==='loading'||read==='not_checked'&&['initial','loading'].includes(sm.status.reason)?'loading':['error','not_checked'].includes(read)?'error':'ready',busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
+ return {mount,update,stop,scheduleChanged,state:snapshot,openSend,review,confirm,scheduleAction,moreSchedules,reviewSchedule,confirmSchedule,refresh:()=>{refreshSchedules=true;loaded=false;pending=true;void load();}};
 }
 /** Pure Build1 presentation. No clock, persistence, network or HA calls.
  * markup accepts an energy_report/1 and options:
@@ -8080,6 +8210,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  * Without a model: status loading|future|error|denied, periodLabel names the chosen period.
  * Controls only emit data-energy-build1/action/value/id attributes; host owns authority.
  */
+
 function createEnergyBuild1ViewV53({format, language = format?.language || 'en'} = {}) {
   const pl=String(language).startsWith('pl'), t=(en,polish)=>pl?polish:en;
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -8092,6 +8223,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
   const previewNote=(status,admin=true)=>{
     const notes={loading:t('Loading preview…','Wczytywanie podglądu…'),waiting:t('The report is still loading. The preview starts right after it.','Trwa wczytywanie raportu. Podgląd zacznie się zaraz potem.'),
       timeout:admin?t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'):t('The preview took too long. Home Assistant may still be preparing it.','Podgląd wczytywał się zbyt długo. Home Assistant może go jeszcze przygotowywać.'),
+      not_loaded:energyNotLoadedTextV53(pl,admin),
       error:admin?t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'):t('Preview unavailable. Try again later.','Podgląd niedostępny. Spróbuj ponownie później.'),
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
       no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
@@ -8247,12 +8379,13 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     return `<div class="two"><div>${heading(t('Cost for the period','Koszt okresu'),m.price_basis==='gross'?t('gross','brutto'):m.price_basis==='net'?t('net','netto'):unknown())}${m.coverage?.complete!==true?`<p class="info">${knownProjection(m)?t('Costs cover known source readings; fixed charges are shown separately.','Koszty dotyczą znanych odczytów źródeł; opłaty stałe są pokazane osobno.'):t('Energy and usage costs cover complete-source intervals; fixed charges are shown separately.','Koszty energii i zużycia dotyczą przedziałów z kompletem źródeł; opłaty stałe są pokazane osobno.')}</p>`:''}${table(t('Cost components','Składniki kosztu'),[t('Component','Składnik'),t('Cost','Koszt')],charges)}${list(m.zones).length?table(t('Energy and cost by zone','Energia i koszt według stref'),[t('Zone','Strefa'),t('Energy','Energia'),t('Usage cost','Koszt zużycia')],list(m.zones).map(z=>[esc(zoneTitle(z,tf)),energy(z.kwh,m.period?.kind),money(z.cost,c)])):''}${alternatives}</div><div>${heading(`${t('Tariff','Taryfa')} ${esc(tf.name||unknown())}`,`${tf.valid_from?date(tf.valid_from):unknown()} · ${action('tariff-history',t('History','Historia'))}`)}${table(t('Zone rates','Stawki stref'),[t('Zone / hours','Strefa / godziny'),t('Energy + distribution = rate','Energia + dystrybucja = stawka')],list(tf.zones).map(z=>[`${esc(zoneTitle(z,tf))}<small>${esc(zoneHours(z))}</small>`,tf.rateSemantics==='legacy_combined'?`${t('Cost parts unknown','Składniki nieznane')} · <b>${rate(z.rate,c)}</b>`:`${rate(z.energy_rate,c)} + ${rate(z.variable_rate,c)} = <b>${rate(z.rate,c)}</b>`]))}${list(tf.zones).some(z=>z.hours_label)?`<p class="info">${t('Hours do not distinguish dates or repeated hours when clocks change.','Godziny nie rozróżniają dat ani powtórzeń przy zmianie czasu.')}</p>`:''}${heading(t('Fixed charges','Opłaty stałe'),`${money(tf.fixed_monthly,c)} / ${t('month','mies.')}`)}${table(t('Monthly fixed charges','Miesięczne opłaty stałe'),[t('Component','Składnik'),t('Monthly','Miesięcznie')],list(tf.fixed).map(f=>[esc(fixedTitle(f,tf)),money(f.monthly,c)]))}<div class="hat-acts">${action('tariff-edit',t('Edit tariff','Edytuj taryfę'))}${action('tariff-template',t('Tariff templates','Szablony taryf'))}</div></div></div>`;
   }
   function reports(m,o){
-    const schedules=list(o.schedules),deliveries=list(o.deliveries).slice(0,5),editable=o.canManageReports===true;
+    const allSchedules=list(o.schedules),shown=o.schedulesShown??allSchedules.length;
+    const schedules=allSchedules.filter((s,i)=>i<shown||s.id===o.schedulePinned),deliveries=list(o.deliveries).slice(0,5),editable=o.canManageReports===true;
     // An empty list means "none" only after it was read.
     const empty=(status,none)=>`<p>${status===undefined||status==='ready'?none:status==='administrators'?t('Only administrators see this list.','Tę listę widzą tylko administratorzy.'):status==='error'?t('This list could not be loaded.','Nie udało się wczytać tej listy.'):t('Loading…','Wczytywanie…')}</p>`;
     const disabled=editable?'':'disabled',scheduleDisabled=(o.canManageSchedules??editable)?'':'disabled';
     const status={delivered:t('Delivered','Dostarczone'),failed:t('Failed','Błąd'),pending:t('Pending','Oczekuje'),accepted_by_notify:t('Accepted by HA','Przyjęte przez HA'),accepted_by_smtp:t('Accepted by the mail server','Przyjęte przez serwer poczty'),outcome_unknown:t('Outcome unknown','Wynik nieznany'),transport_outcome_unknown:t('Outcome unknown','Wynik nieznany'),partial_acceptance:t('Partly accepted','Częściowo przyjęte'),sent:t('Sent','Wysłano')};
-    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):empty(o.schedulesStatus,t('No schedules yet.','Brak harmonogramów.'))}</div><div class="hat-acts">${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:previewNote(o.previewStatus,o.admin!==false)}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):empty(o.deliveriesStatus,t('No recent deliveries.','Brak ostatnich wysyłek.'))}</div>`;
+    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):empty(o.schedulesStatus,t('No schedules yet.','Brak harmonogramów.'))}</div>${allSchedules.length>25?`<p class="info" role="status" data-schedule-count>${t('Shown','Pokazano')} ${schedules.length} ${t('of','z')} ${allSchedules.length}</p>`:''}<div class="hat-acts">${schedules.length<allSchedules.length?action('schedule-more',t('Show more','Pokaż więcej')):''}${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:previewNote(o.previewStatus,o.admin!==false)}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):empty(o.deliveriesStatus,t('No recent deliveries.','Brak ostatnich wysyłek.'))}</div>`;
   }
   function markup(model,options={}){
     const m=model&&typeof model==='object'?model:{},o=options,section=Object.hasOwn(sections,o.section)?o.section:'overview';
@@ -8450,7 +8583,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,status:s.model?undefined:s.status,periodLabel:s.model?undefined:periodLabel(card,s,ui),admin:card._hass?.user?.is_admin===true,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,schedulesStatus:refreshingReport?'loading':reportState?.schedulesStatus,deliveriesStatus:refreshingReport?'loading':reportState?.schedulesStatus==='administrators'?'administrators':reportState?.status,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,status:s.model?undefined:s.status,periodLabel:s.model?undefined:periodLabel(card,s,ui),admin:card._hass?.user?.is_admin===true,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,schedulesShown:reportState?.schedulesShown,schedulePinned:reportState?.schedulePinned,deliveries:refreshingReport?[]:reportState?.deliveries,schedulesStatus:refreshingReport?'loading':reportState?.schedulesStatus,deliveriesStatus:refreshingReport?'loading':reportState?.schedulesStatus==='administrators'?'administrators':reportState?.status,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -8461,13 +8594,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
       const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',s.status==='error'&&s.error==='timeout',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',s.status==='error'&&['timeout','not_loaded'].includes(s.error)&&s.error,staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
-      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):s.error==='timeout'?text(card,'Loading took too long. Home Assistant may still be reading the data. Try again or choose another period.','Wczytywanie trwało zbyt długo. Home Assistant może jeszcze odczytywać dane. Spróbuj ponownie albo wybierz inny okres.'):card._hass?.user?.is_admin===true?text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.'):text(card,'The energy report is unavailable right now. Try again, and if it keeps happening, tell your administrator.','Raport energii jest teraz niedostępny. Spróbuj ponownie, a jeśli to się powtarza, powiedz administratorowi.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):s.error==='not_loaded'?energyNotLoadedTextV53(pl(card),card._hass?.user?.is_admin===true):s.error==='timeout'?text(card,'Loading took too long. Home Assistant may still be reading the data. Try again or choose another period.','Wczytywanie trwało zbyt długo. Home Assistant może jeszcze odczytywać dane. Spróbuj ponownie albo wybierz inny okres.'):card._hass?.user?.is_admin===true?text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.'):text(card,'The energy report is unavailable right now. Try again, and if it keeps happening, tell your administrator.','Raport energii jest teraz niedostępny. Spróbuj ponownie, a jeśli to się powtarza, powiedz administratorowi.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // 4.1.2: a period that has not started yet is a status, with a way back to the current one.
       if(extraChanged&&s.status==='future'){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-period-future','');p.textContent=text(card,'This period has not started yet.','Ten okres jeszcze się nie zaczął.');extra.append(p);const back=document.createElement('button');back.textContent=text(card,'Back to the current period','Wróć do bieżącego okresu');back.onclick=()=>{const period=ctl.state().selection?.period||'day';card._build1SelectionV53={period,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);};extra.append(back);}
       // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
@@ -8525,7 +8658,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         if(!r||r.status==='error'||(r.status==='ready'&&!r.canExecute))card._build1SendOnOpenV412=false;
         else if(r.status==='ready'&&!r.busy&&!r.formOpen){card._build1SendOnOpenV412=false;queueMicrotask(()=>{if(active(card)&&card._build1SectionV53==='reports')reportActions.openSend();});}
       }
-      const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry']:[])]);
+      const implemented=new Set(['section','group','period','previous','next','more','preview-load','preview-device','preview-theme','tariff-edit','tariff-history','tariff-template','configure-energy',...(reportActions?['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','schedule-more','delivery-retry']:[])]);
       for(const b of root.querySelectorAll('[data-energy-build1]')){
         const action=b.dataset.energyBuild1;
         if(!implemented.has(action)){b.disabled=true;b.title=text(card,'This action is not connected in this version.','Ta akcja nie jest podłączona w tej wersji.');}
@@ -8579,6 +8712,11 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='delivery-retry'){reports(card)?.openSend({retryId:value});}
     else if(action==='schedule-add'){reports(card)?.scheduleAction('add');}
     else if(action==='schedule-toggle'){reports(card)?.scheduleAction('toggle',value);}
+    else if(action==='schedule-more'){
+      // The page stays where it is; focus goes to the first new schedule.
+      const first=reports(card)?.moreSchedules();paint(card);
+      [...card.shadowRoot.querySelectorAll('[data-energy-build1="schedule-edit"]')].find(b=>b.dataset.value===first&&!b.disabled)?.focus({preventScroll:true});
+    }
     else if(action==='schedule-edit'){reports(card)?.scheduleAction('edit',value);}
     else if(action==='preview-load')await ctl.preview();
     else if(action==='preview-device'){card._build1DeviceV53=value;paint(card);}

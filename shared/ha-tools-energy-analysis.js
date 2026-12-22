@@ -229,7 +229,7 @@ function createEnergyAnalysisV53({card, onChange = () => {}, refreshMs = 300000}
       set('ready',job.selection,snapshot);
     }).catch(error => {
       if (current(job)) { cache = null; set('error',job.selection,null,
-        typeof error?.code === 'string' ? error.code : ['invalid_analysis_response','invalid_patterns_response'].includes(error?.message) ? error.message : 'energy_analysis_unavailable'); }
+        error?.code === 'not_loaded' || error?.translation_domain === 'ha_tools_email' && error?.translation_key === 'not_loaded' ? 'not_loaded' : typeof error?.code === 'string' ? error.code : ['invalid_analysis_response','invalid_patterns_response'].includes(error?.message) ? error.message : 'energy_analysis_unavailable'); }
     }).then(() => {
       if (raw === job) raw = null;
       job.resolve(state()); pump();
