@@ -1,7 +1,7 @@
 {
- "_note": "Run: node shoot.mjs <this file>. Harness: docs/screenshots/marketing/harness.html inside the exported v4.1.2 release tree (root). Clock is shifted to today 21:30 local; data is generated, invented home.",
- "root": "/private/tmp/claude-501/s/313991504018/scratchpad/shots/render/ha-energy-optimizer-v4.1.2",
- "out": "/Volumes/Samsung_SSD/dev/repos/ha-energy-optimizer-shots-20261221/docs/screenshots/marketing",
+ "_note": "Run: node shoot.mjs <this file>. Harness: docs/screenshots/marketing/harness.html inside the exported release tree of the version shown (root); out is relative to the repository. Clock is shifted to today 21:30 local; data is generated, invented home.",
+ "root": "<root>",
+ "out": "docs/screenshots/marketing",
  "dpr": 2,
  "forbid": [
   "QA ",
