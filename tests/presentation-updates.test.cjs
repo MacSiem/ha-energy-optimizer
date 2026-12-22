@@ -55,7 +55,7 @@ for (const language of ['en', 'pl']) {
       view.innerHTML = card._tabSchedule();
       assert.match(view.textContent, language === 'pl' ? /✅ Aktywny/ : /✅ Active/);
       assert.match(view.textContent, language === 'pl' ? /❌ Wyłączony/ : /❌ Disabled/);
-      assert.match(view.textContent, /localStorage/);
+      assert.match(view.textContent, language === 'pl' ? /tylko w tej przeglądarce/ : /only in this browser/);assert.doesNotMatch(view.textContent, /localStorage/);
       assert.equal(dom.window.localStorage.length, 0);
     } finally { dom.window.close(); }
   });

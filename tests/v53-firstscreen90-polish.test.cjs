@@ -8,7 +8,7 @@ const {patterns}=require('./helpers/energy-patterns-fixture.cjs');
 const producer=JSON.parse(fs.readFileSync('tests/fixtures/analysis-wholeperiod78-v53.json','utf8'));
 const clone=x=>JSON.parse(JSON.stringify(x));
 async function settle(){for(let i=0;i<4;i++)await drainBackend();}
-function setup({language='en',config={},states={},snapshot=producer,analysisError=null}={}){
+function setup({language='en',config={},states={},snapshot=producer,analysisError=null,admin=false}={}){
  const errors=[],requests=[],unexpected=[],network=[],services=[],subscriptions=[];
  const console=new VirtualConsole();console.on('jsdomError',e=>{if(e.type!=='css parsing'&&!e.message.includes('CSS stylesheet'))errors.push(e.message);});
  console.on('error',(...a)=>errors.push(a.join(' ')));
@@ -31,7 +31,7 @@ function setup({language='en',config={},states={},snapshot=producer,analysisErro
   if(q.type==='ha_tools_email/get_tariff')return {profile:clone(producer.rates[0].profile),revision:4,updated_at:null};
   unexpected.push(q);throw {code:'unexpected_command'};
  },{profile:producer.rates[0].profile,revision:4});
- let hass={user:{id:'reader',is_active:true,is_admin:false,groups:[],group_ids:[]},connected:true,connection,
+ let hass={user:{id:'reader',is_active:true,is_admin:admin,groups:[],group_ids:[]},connected:true,connection,
   language,locale:{language,time_zone:'server',time_format:'24'},config:{time_zone:snapshot.period.timezone,currency:'EUR'},states,services:{},
   callWS:q=>{requests.push(clone(q));return backend(q);},callService:(...a)=>{services.push(a);throw Error('write forbidden');}};
  card.setConfig({title:'Energy',show_support:false,instance_id:'firstscreen90',...config});
@@ -52,7 +52,7 @@ for(const language of ['en','pl'])test('firstscreen hierarchy uses real producer
   assert.equal(root.querySelectorAll('.analysis-tile-primary strong')[1].textContent,language==='pl'?'247,00 EUR':'247.00 EUR');
   assert.ok(root.querySelector('.analysis-tile-secondary[data-analysis-cheap-share]'));assert.ok(root.querySelector('.analysis-tile-secondary[data-analysis-peak]'));
   const heading=root.querySelector('.optimizer-heading');assert.ok(heading);assert.ok(heading.querySelector('.card-title'));assert.ok(heading.querySelector('[data-energy-options-help]'));
-  assert.equal(root.querySelector('[data-energy-options-help]').open,false);assert.ok(root.querySelector('.optimizer-tools [data-power-setup]'));
+  assert.equal(root.querySelector('[data-energy-options-help]').open,false);assert.equal(root.querySelector('.optimizer-tools [data-power-setup]'),null,'the sensor guide is for administrators');
   const nav=root.querySelector('.optimizer-navigation');assert.ok(nav);assert.equal(nav.querySelectorAll('[data-tab]').length,4);
   assert.equal(nav.querySelectorAll('[tabindex="0"]').length,1);assert.equal(nav.querySelector('[aria-selected="true"]').dataset.tab,'dashboard');
   const reads=f.requests.length;f.control('view','data').click();assert.equal(root.querySelectorAll('[data-analysis-bin]').length,24);
@@ -74,12 +74,12 @@ test('help manual state remains user/instance bound in compact heading; other ca
 for(const [state,unit,expect] of [['0','W','0.00'],['1000','W','1.00'],['2','kW','2.00'],['unavailable','W',null],['10','kWh',null]])test('compact tools retain configured power semantics '+state+' '+unit,async()=>{
  const f=setup({config:{power_entity:'sensor.power'},states:{'sensor.power':{state,attributes:{unit_of_measurement:unit}}}});try{await f.mount();const root=f.card.shadowRoot,tools=root.querySelector('.optimizer-tools');assert.ok(tools);
   if(expect!==null){assert.equal(tools.querySelector('.power-draw-value').textContent,expect);assert.equal(tools.querySelector('[data-power-status]'),null);}
-  else {assert.ok(tools.querySelector('[data-power-status]'));assert.ok(tools.querySelector('[data-power-setup]'));assert.equal(tools.querySelector('.power-draw'),null);}
+  else {assert.ok(tools.querySelector('[data-power-status]'));assert.equal(tools.querySelector('[data-power-setup]'),null);assert.doesNotMatch(tools.textContent,/Check the sensor|Choose sensor/);assert.equal(tools.querySelector('.power-draw'),null);}
   f.quiet();
  }finally{f.close();}
 });
 test('optional power guide preserves W/kW-only snippet workflow and focus without saving YAML',async()=>{
- const f=setup({states:{'sensor.power':{state:'0',attributes:{unit_of_measurement:'W',friendly_name:'Meter'}},'sensor.energy':{state:'1',attributes:{unit_of_measurement:'kWh'}}}});try{await f.mount();const root=f.card.shadowRoot,guide=root.querySelector('[data-power-setup]');
+ const f=setup({admin:true,states:{'sensor.power':{state:'0',attributes:{unit_of_measurement:'W',friendly_name:'Meter'}},'sensor.energy':{state:'1',attributes:{unit_of_measurement:'kWh'}}}});try{await f.mount();const root=f.card.shadowRoot,guide=root.querySelector('[data-power-setup]');
   assert.equal(guide.open,false);assert.equal(root.querySelector('[data-power-status]'),null);guide.open=true;
   const select=guide.querySelector('select');assert.deepEqual([...select.options].map(n=>n.value),['','sensor.power']);select.value='sensor.power';select.dispatchEvent(new f.w.Event('change',{bubbles:true}));select.focus();
   assert.match(guide.querySelector('code').textContent,/power_entity: sensor.power/);assert.equal(f.card._config.power_entity,undefined);const reads=f.requests.length;
@@ -109,6 +109,6 @@ test('ordinary peak follows 12/24/System without redundant offset; exact calenda
 });
 test('denied analysis retains an explicit access error and cannot fall back to private Recorder rows',async()=>{
  const f=setup({analysisError:{code:'unauthorized'}});try{await f.mount();const root=f.card.shadowRoot;
-  assert.equal(root.querySelector('.analysis-tiles'),null);assert.match(root.textContent,/Access or backend response could not be confirmed/);assert.equal(f.requests.filter(q=>q.type==='ha_tools_email/energy_analysis').length,1);f.quiet();
+  assert.equal(root.querySelector('.analysis-tiles'),null);assert.match(root.textContent,/Energy analysis is unavailable\. Check your access/);assert.equal(f.requests.filter(q=>q.type==='ha_tools_email/energy_analysis').length,1);f.quiet();
  }finally{f.close();}
 });

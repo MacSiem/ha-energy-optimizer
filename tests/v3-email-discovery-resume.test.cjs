@@ -59,7 +59,7 @@ for(const boundary of ['user','admin','connection','offline','remount']) test(`f
     if(boundary==='offline') f.hass.connection.connected=true;
     f.card.hass=f.hass;await f.settle();
     assert.equal(f.card._periodStatus_day,'ready','valid context resumes without click, reload or clock advance');
-    assert.equal(f.card._getOverviewData()[0]?.month,24);
+    assert.equal(f.card._getOverviewDataForPeriod(f.card._overviewPeriod||'day')[0]?.month,24);
     const count=f.calls.length;
     f.card.hass=f.hass;f.card.hass={...f.hass,themes:{darkMode:true}};await f.settle();
     assert.equal(f.calls.length,count,'stable context does not duplicate completed reads');
@@ -71,7 +71,7 @@ for(const partial of [false,true]) test(`hass before mount automatically loads $
     assert.equal(f.calls.length,0,'unmounted card waits for mount');
     f.dom.window.document.body.append(f.card);await tick();f.release();await f.settle();
     assert.equal(f.card._periodStatus_day,partial?'partial':'ready');
-    assert.equal(f.card._getOverviewData()[0]?.month,partial?1:24);
+    assert.equal(f.card._getOverviewDataForPeriod(f.card._overviewPeriod||'day')[0]?.month,partial?1:24);
     const count=f.calls.length;
     f.card.hass=f.hass;await f.settle();assert.equal(f.calls.length,count);
   }finally{await f.close();}
@@ -107,6 +107,6 @@ test('a mount after abandoned first discovery settled resumes without another ha
   assert.equal(f.calls.length,1);
   f.dom.window.document.body.append(f.card);await f.settle();
   assert.equal(f.card._periodStatus_day,'ready');
-  assert.equal(f.card._getOverviewData()[0]?.month,24);
+  assert.equal(f.card._getOverviewDataForPeriod(f.card._overviewPeriod||'day')[0]?.month,24);
  }finally{await f.close();}
 });

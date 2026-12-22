@@ -1,6 +1,6 @@
 'use strict';
 // 4.1.1: button, tile and compact open the full card in the shared full-card
-// dialog (card layout 1.0.3, revision 2) instead of expanding in place; inside
+// dialog (card layout 1.0.4, revision 2) instead of expanding in place; inside
 // the dialog the card hides only its own title text (show_title: false).
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');

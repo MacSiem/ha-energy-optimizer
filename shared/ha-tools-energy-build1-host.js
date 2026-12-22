@@ -31,6 +31,38 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   // The card's clock follows the HA profile (12/24 h, zone): "3:18 AM" or "03:18".
   const refreshFailedText=(card,at)=>{let time='';try{time=Number.isFinite(at)?format.forHass(card._hass).clock(at)||'':'';}catch(_){time='';}
     return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
+  // ---- 4.1.3: the chosen period without a report, and the arrows ----
+  const pad=(n,size=2)=>String(n).padStart(size,'0');
+  const isoDate=d=>`${pad(d.getUTCFullYear(),4)}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
+  // Calendar date in the Home Assistant time zone, which owns the periods.
+  const zoneDate=(card,at)=>{try{const f=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:card._hass?.config?.time_zone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(at).map(p=>[p.type,p.value]));return `${f.year}-${f.month}-${f.day}`;}catch(_){return isoDate(new Date(at));}};
+  const periodStart=(date,period,step=0)=>{
+    const d=new Date(`${date}T00:00:00Z`);
+    if(period==='year'){d.setUTCMonth(0,1);d.setUTCFullYear(d.getUTCFullYear()+step);}
+    else if(period==='month'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+step);}
+    else if(period==='week')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7+7*step);
+    else d.setUTCDate(d.getUTCDate()+step);
+    return isoDate(d);
+  };
+  const chosenDate=(card,s)=>s.selection?.date||zoneDate(card,Date.now());
+  function periodLabel(card,s,ui){
+    const period=s.selection?.period||'day',start=periodStart(chosenDate(card,s),period);
+    if(period==='day')return ui.calendarDate?.(start)||'';
+    if(period==='week')return [start,isoDate(new Date(Date.parse(start)+6*86400000))].map(d=>ui.calendarDate?.(d)||d).join(' – ');
+    if(period==='year')return start.slice(0,4);
+    try{return new Intl.DateTimeFormat(ui.dateLanguage,{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(start));}catch(_){return start.slice(0,7);}
+  }
+  // Where an arrow leads: {date}, or {reason} when it is unavailable. A period can also be
+  // changed while one loads, after an error and from a period that has not started yet.
+  function arrow(card,s,step){
+    const h=card._hass,period=s.selection?.period||'day';
+    if(h?.connected===false||h?.connection?.connected===false||s.status==='idle')return {reason:text(card,'No connection to Home Assistant','Brak połączenia z Home Assistant')};
+    if(s.status==='denied')return {reason:text(card,'This account has no access to energy data','To konto nie ma dostępu do danych energii')};
+    if(s.status==='not_configured')return {reason:text(card,'The Energy dashboard is not configured','Panel Energia nie jest skonfigurowany')};
+    const from=Date.parse(s.model?.period?.start),date=periodStart(Number.isFinite(from)?zoneDate(card,from):chosenDate(card,s),period,step);
+    const notStarted=step>0&&(s.model?!(Date.parse(s.model.period?.end)<=Date.now()):date>zoneDate(card,Date.now()));
+    return notStarted?{reason:text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął')}:{date};
+  }
   let painting=new WeakSet();
   const presentations=new WeakMap();
   const startupReads=new WeakMap();
@@ -77,7 +109,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       card._build1MountedV53=true;
       // While a background update re-reads grants, the model already shown keeps
       // its display grant; actions below still use the current (cleared) grant.
-      const grants=s.capabilities||(s.model?s.displayCapabilities:null)||null;
+      const grants=s.capabilities||(s.model||['loading','future','error'].includes(s.status)?s.displayCapabilities:null)||null;
       const analysisAllowed=grants?.energy_analysis?.visible===true&&grants?.energy_analysis?.read===true;
       const reportAllowed=grants?.energy_reports?.visible===true&&grants?.energy_reports?.read===true;
       const section=!analysisAllowed&&reportAllowed?'reports':card._build1SectionV53||defaults;card._build1SectionV53=section;
@@ -112,7 +144,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,status:s.model?undefined:s.status,periodLabel:s.model?undefined:periodLabel(card,s,ui),admin:card._hass?.user?.is_admin===true,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,schedulesStatus:refreshingReport?'loading':reportState?.schedulesStatus,deliveriesStatus:refreshingReport?'loading':reportState?.schedulesStatus==='administrators'?'administrators':reportState?.status,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -123,13 +155,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
       const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',s.status==='error'&&s.error==='timeout',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
-      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):s.error==='timeout'?text(card,'Loading took too long. Home Assistant may still be reading the data. Try again or choose another period.','Wczytywanie trwało zbyt długo. Home Assistant może jeszcze odczytywać dane. Spróbuj ponownie albo wybierz inny okres.'):card._hass?.user?.is_admin===true?text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.'):text(card,'The energy report is unavailable right now. Try again, and if it keeps happening, tell your administrator.','Raport energii jest teraz niedostępny. Spróbuj ponownie, a jeśli to się powtarza, powiedz administratorowi.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // 4.1.2: a period that has not started yet is a status, with a way back to the current one.
       if(extraChanged&&s.status==='future'){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-period-future','');p.textContent=text(card,'This period has not started yet.','Ten okres jeszcze się nie zaczął.');extra.append(p);const back=document.createElement('button');back.textContent=text(card,'Back to the current period','Wróć do bieżącego okresu');back.onclick=()=>{const period=ctl.state().selection?.period||'day';card._build1SelectionV53={period,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);};extra.append(back);}
       // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
@@ -200,9 +232,12 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         // for it would also rebuild the open preview frame (211 KB for a year) on every read.
         if(['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry'].includes(action)){if(!markupDisabled.has(b))markupDisabled.set(b,b.disabled);b.disabled=markupDisabled.get(b)||reportState?.busy===true;}
         if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
-        // 4.1.2: the next period is unavailable until it starts (its start is this period's end).
-        if(['previous','next'].includes(action)){const notStarted=action==='next'&&!!s.model&&!(Date.parse(s.model.period?.end)<=Date.now());b.disabled=!s.model||notStarted;if(notStarted)b.setAttribute('aria-disabled','true');else b.removeAttribute('aria-disabled');
-          if(notStarted)b.title=text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął');else if(action==='next')b.removeAttribute('title');}
+        // The next period is unavailable until it starts; every unavailable arrow says why.
+        if(['previous','next'].includes(action)){
+          const {reason}=arrow(card,s,action==='next'?1:-1);b.disabled=!!reason;
+          if(reason){b.setAttribute('aria-disabled','true');b.title=reason;}else{b.removeAttribute('aria-disabled');b.removeAttribute('title');}
+          if(!b.dataset.value){const label=action==='next'?text(card,'Next period','Następny okres'):text(card,'Previous period','Poprzedni okres');b.setAttribute('aria-label',reason?`${label}. ${reason}`:label);}
+        }
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
@@ -229,9 +264,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='group'){card._build1GroupV53=value;paint(card);}
     else if(action==='period'){card._build1SelectionV53={period:value,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);}
     else if(action==='previous'||action==='next'){
-      if(!s.model||action==='next'&&!(Date.parse(s.model.period?.end)<=Date.now()))return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
-      if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
-      card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
+      const {date}=arrow(card,s,action==='next'?1:-1),period=s.selection?.period||'day';if(!date)return;
+      card._build1SelectionV53={period,mode:'full',date};ctl.update(card._build1SelectionV53);paint(card);
       // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.
       if(value==='preview')await ctl.preview();
     } else if(action==='send-now'){reports(card)?.openSend();}

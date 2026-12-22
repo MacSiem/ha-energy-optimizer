@@ -49,7 +49,7 @@ test('groups show backend rooms, floors and included children without summing',(
 });
 test('Reports never invent schedules, preview HTML or delivered history',()=>{
  const html=view('en').markup(fixture(),{section:'reports',previewText:'<script>bad()</script>'});
- assert.match(html,/No schedules supplied/);assert.match(html,/No delivery history supplied/);
+ assert.match(html,/No schedules yet/);assert.match(html,/No recent deliveries/);
  assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>/);
  assert.doesNotMatch(html,/Delivered/);assert.match(html,/data-energy-build1="send-now"[^>]*disabled/);
 });

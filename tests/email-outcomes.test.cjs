@@ -20,7 +20,7 @@ for(const kind of ['legacy','smtp'])for(const outcome of ['resolved','rejected']
  }finally{f.close()}
 });
 for(const [ack,state] of [[{status:'accepted_by_smtp'},'success'],[{success:true},'success'],[{},'unconfirmed'],[null,'unconfirmed'],[{success:true,status:'failed'},'unconfirmed'],[{success:false,status:'accepted_by_smtp'},'unconfirmed']])test(`backend acknowledgement ${JSON.stringify(ack)} maps to ${state}`,async()=>{
- const f=fixture({backend:true});try{const {work}=await f.start('backend');f.resolve(ack);await work;const region=f.root.querySelector('[data-email-result="send"]');assert.ok(region?.querySelector(`[data-result-state="${state}"]`));assert.match(region.textContent,/delivery unconfirmed|outcome unconfirmed/i);assert.doesNotMatch(region.textContent,/delivered successfully|report sent/i);assert.equal(f.calls.length,1)}finally{f.close()}
+ const f=fixture({backend:true});try{const {work}=await f.start('backend');f.resolve(ack);await work;const region=f.root.querySelector('[data-email-result="send"]');assert.ok(region?.querySelector(`[data-result-state="${state}"]`));assert.match(region.textContent,/delivery unconfirmed|not known whether the email was sent/i);assert.doesNotMatch(region.textContent,/delivered successfully|report sent/i);assert.equal(f.calls.length,1)}finally{f.close()}
 });
 for(const kind of ['legacy','smtp','backend'])for(const change of ['user','offline','connection','detach','browser-event','connection-event'])test(`${kind} late result after ${change} is dropped while the raw request stays single-flight`,async()=>{
  const f=fixture({backend:kind==='backend'});try{const {work}=await f.start(kind);assert.equal(f.calls.length,1);

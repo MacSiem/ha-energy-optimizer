@@ -78,7 +78,7 @@ test('grid import uses unique configured roots and converts Wh without counting 
     const summary = card.shadowRoot.querySelector('[data-energy-period-summary]');
     assert.ok(summary);assert.match(summary.textContent, /2 sources/);
     const details = card.shadowRoot.querySelector('[data-energy-period-details]');
-    assert.match(details.textContent, /sensor.grid_a/);assert.match(details.textContent, /sensor.grid_b/);
+    assert.doesNotMatch(details.textContent, /sensor\.grid/, 'sources are named, never listed by ID');
     assert.doesNotMatch(card._getTemplate(), /Demo data/);
     assert.deepEqual(Array.from(calls.find(call => call.type === 'recorder/statistics_during_period').statistic_ids), ['sensor.grid_a', 'sensor.grid_b']);
   } finally { dom.window.close(); }
@@ -96,7 +96,6 @@ test('fall DST repeated local hour counts both distinct Recorder buckets once', 
     assert.equal(card._calculateTodayUsage(), 3);
     assert.equal(card._energyData[2], 3);
     assert.equal(card._hourlyBucketCounts[2], 2);
-    assert.equal(card._calculateOffPeakAverage(), 0.5);
   } finally { dom.window.close(); }
 });
 
@@ -112,7 +111,6 @@ test('spring DST skipped hour and future hours are not displayed as measured zer
     assert.equal(card._calculateTodayUsage(), 3);
     assert.equal(card._energyData[2], null);
     assert.equal(card._energyData[23], null);
-    assert.equal(card._calculatePeakRatio(), null);
   } finally { dom.window.close(); }
 });
 
@@ -220,7 +218,7 @@ test('configured grid without recent Recorder buckets stays empty', async () => 
   try {
     await card._fetchEnergyStats();
     assert.equal(card._hasRealData, false);
-    assert.match(card._getTemplate(), /No recent Recorder statistics/);
+    assert.match(card._getTemplate(), /No recent readings/);
   } finally { dom.window.close(); }
 });
 
@@ -243,7 +241,7 @@ test('Insights ignores unconfigured power sensors and omits cost without a tarif
     assert.equal(insights._data.todayKwh, 2.5);
     assert.equal(insights._data.todayCost, null);
     assert.equal(insights._data.topDevices.length, 0);
-    assert.match(insights._renderOverview(), /N\/A/);
+    assert.match(insights._renderOverview(), /No data/);
   } finally { dom.window.close(); }
 });
 
@@ -281,7 +279,7 @@ test('Energy Email requires timestamped backend pricing and preserves an explici
     email._hass = { user: { id: 'measurement-fixture', is_admin: true }, connection: { connected: true }, config: { currency: 'EUR', time_zone: 'UTC' } };
     assert.equal(email._getAvgRate(), null);
     assert.equal(email._cost(5), null);
-    assert.equal(email._formatCost(email._cost(5)), 'N/A');
+    assert.equal(email._formatCost(email._cost(5)), 'No data');
     assert.match(email._getTariffLabel(), /not configured/);
     email.setConfig({ energy_price: 0 });
     assert.equal(email._getAvgRate(), 0);

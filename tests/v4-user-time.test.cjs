@@ -133,7 +133,7 @@ test('Patterns source explanation starts closed; coverage warnings remain outsid
   const summary=root.querySelector('[data-pattern-source-summary]');
   assert.match(summary.textContent,/Energy Dashboard.*Źródła: 1.*15 paź.*1\/2/);
   assert.doesNotMatch(summary.textContent,/sensor\.qa_grid|Only complete|Sumujemy|\d{4}-\d\d-\d\dT/);
-  assert.match(source.textContent,/sensor\.qa_grid/);assert.match(source.textContent,/Sumujemy tylko pełne dni lokalne/);
+  assert.match(source.textContent,/sensor\.qa_grid/);assert.match(source.textContent,/Sumujemy tylko pełne dni/);
   assert.match(source.textContent,/2026-10-15T22:00:00\.000Z/);
   const warning=root.querySelector('[data-pattern-coverage-warning]');assert.ok(warning);assert.equal(warning.closest('details'),null);
   assert.match(warning.textContent,/Niepełny okres.*Brak pomiaru/);

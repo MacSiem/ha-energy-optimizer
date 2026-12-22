@@ -43,7 +43,7 @@ for (const source of sources.slice(0, 3)) {
 const layoutPath = 'shared/ha-tools-card-layout.js';
 const layoutRaw = fs.readFileSync(path.join(root, layoutPath));
 const layoutInline = layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
-const layoutProvenance = { path: layoutPath, version: '1.0.3', sha256: digest(layoutRaw) };
+const layoutProvenance = { path: layoutPath, version: '1.0.4', sha256: digest(layoutRaw) };
 if (JSON.stringify(manifest.sharedCardLayout) !== JSON.stringify(layoutProvenance)) throw new Error('Card layout provenance mismatch; run scripts/sync-card-options.cjs --write');
 for (const source of sources.slice(0, 3)) {
   const matches = [...source.matchAll(/^\/\/ Provenance: ha-tools-shared shared\/ha-tools-card-layout\.js (\S+) SHA256 ([0-9a-f]{64})\n\/\/ HA_CARD_LAYOUT_START\n([\s\S]*?)\n\/\/ HA_CARD_LAYOUT_END\n\/\/ HA_DASHBOARD_PLACEMENT_V53_START$/gm)];
@@ -81,6 +81,9 @@ if (bundleBlocks.length !== 1 || bundleBlocks[0][1] !== layoutProvenance.version
 //    kind) stay in each card.
 // 3. The result (readable bundle) is minified with the pinned esbuild. The header
 //    with the release version literal and the vendored Chart.js are kept byte for byte.
+// The result is one self-contained file on purpose: with "filename" and
+// "content_in_root" in hacs.json HACS downloads only ha-energy-optimizer.js, so a
+// second file next to it would be missing after an update.
 const OUTER_BLOCKS = ['HA_FORMAT_UI', 'HA_ENERGY_BUILD1_V53', 'HA_DASHBOARD_PLACEMENT_V53', 'HA_ENERGY_CARD_OPTIONS_V5'];
 const blockOf = (source, name) => {
   const start = source.indexOf(`// ${name}_START`), end = source.indexOf(`// ${name}_END`);
@@ -110,6 +113,17 @@ const tariffScope = `// HA_TARIFF_V3_SCOPE_START: the tariff declarations of the
   + `function ${TARIFF_SCOPE}() {\n'use strict';\n${tariff[0].declarations}return { ${tailNames.join(', ')} };\n}\n// HA_TARIFF_V3_SCOPE_END\n`;
 const useTariffScope = (source, part) => source.slice(0, part.start) + part.head
   + `const { ${tailNames.join(', ')} } = ${TARIFF_SCOPE}();\n` + part.tail + source.slice(part.end);
+// 4.1.3: Build1 already declares the schedule and mail preview factories at the bundle's
+// top level, from the same shared file, so the e-mail card's second copy is left out.
+const SCHEDULES_BLOCK = `// BEGIN vendored ha-tools-email-schedules factory\n${inline}// END vendored ha-tools-email-schedules factory\n`;
+const functionsOf = text => text.split(/^(?=function \w+\()/m).filter(part => part.startsWith('function ')).map(part => part.slice(0, part.lastIndexOf('\n}') + 2));
+const build1Text = blockOf(sources[0], 'HA_ENERGY_BUILD1_V53').text;
+if (!functionsOf(inline).length || !functionsOf(inline).every(text => build1Text.includes(`${text}\n`)))
+  throw new Error('Build1 must declare the same e-mail schedule factories as shared/ha-tools-email-schedules.js');
+const withoutSchedules = source => {
+  if (source.split(SCHEDULES_BLOCK).length !== 2) throw new Error('The e-mail source must carry the schedule factories once');
+  return source.replace(SCHEDULES_BLOCK, () => '');
+};
 const withoutOuterBlocks = source => OUTER_BLOCKS.reduce((text, name) => { const block = blockOf(text, name); return text.slice(0, block.start) + text.slice(block.end); }, source);
 const HEADER = /^(\/\/ HA Energy Optimizer Bundle v\S+\n(?:\/\/[^\n]*\n)*)(const HA_ENERGY_OPTIMIZER_VERSION = \(\(\) => \{ const VERSION = '[0-9]+\.[0-9]+\.[0-9]+'; return VERSION; \}\)\(\);\n)/;
 const header = sources[0].match(HEADER);
@@ -117,7 +131,7 @@ if (!header) throw new Error('The optimizer source must start with the banner an
 const optimizerBody = useTariffScope(sources[0], tariff[0]).slice(header[0].length);
 const cards = [optimizerBody + tariffScope,
   withoutOuterBlocks(withoutLayout(useTariffScope(sources[1], tariffParts(sources[1])))),
-  withoutOuterBlocks(withoutLayout(useTariffScope(sources[2], tariffParts(sources[2]))))].join('');
+  withoutSchedules(withoutOuterBlocks(withoutLayout(useTariffScope(sources[2], tariffParts(sources[2])))))].join('');
 // Readable form of the served file: one strict script, as Home Assistant runs a module.
 const readable = `${header[1]}'use strict';\n${header[2]}${cards}${sources[3]}`;
 const esbuildVersion = require('esbuild/package.json').version;

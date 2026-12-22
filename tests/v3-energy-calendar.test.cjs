@@ -57,7 +57,7 @@ test('explicit calendar Preview uses flag; zero stays zero; null remains unavail
   const data={...calendar('weekly'),effective_timezone:'Asia/Tokyo',unexpected:'PRIVATE',smtp_password:'SECRET',error:'RAW_ERROR',source_ids:['sensor.grid'],raw_config:{password:'SECRET'}};
   const f=fixture(t,{preview:data});await f.open();f.click('schedule-edit-0');f.input('schedule-timezone','Asia/Tokyo');f.click('schedule-preview');await settle();
   const msg=f.calls.find(c=>c.type.endsWith('/preview_energy_report'));assert.equal(msg.calendar_period,true);assert.equal(msg.timezone,'Asia/Tokyo');
-  const p=f.root.querySelector('.schedule-preview');assert.match(p.textContent,/0[.,]00.*kWh/);assert.match(p.textContent,/2026-10-05/);assert.match(p.textContent,/Grid import sources/);assert.doesNotMatch(JSON.stringify(f.card._serverSchedules.model().preview),/sensor.grid/);
+  const p=f.root.querySelector('.schedule-preview');assert.match(p.textContent,/0[.,]00.*kWh/);assert.match(p.textContent,/5 Oct 2026|Oct 5, 2026/);assert.match(p.textContent,/Grid import sources/);assert.doesNotMatch(JSON.stringify(f.card._serverSchedules.model().preview),/sensor.grid/);
   assert.match(p.textContent,/Variable|zmienne/);assert.match(p.textContent,/Fixed|stała/);assert.doesNotMatch(p.textContent,/PRIVATE|SECRET|RAW_ERROR/);
   assert.equal(f.calls.some(c=>/set_schedule|send_now|history/.test(c.type)),false);assert.equal(f.services.length,0);
 });
@@ -92,7 +92,7 @@ test('config retains three default previews with original current-range payload'
 });
 test('known legacy IDs and local status warn about duplicate sends; Send now/Delete remain explicit controls',async t=>{
   const f=fixture(t,{states:{'automation.send_daily_energy_report':{state:'unavailable'},'automation.send_weekly_energy_report':{state:'off'}}});await f.open();
-  assert.match(f.root.textContent,/automation.send_daily_energy_report/);assert.match(f.root.textContent,/Unknown|Nieznany/);assert.match(f.root.textContent,/duplicate|duplikat/i);
+  assert.match(f.root.textContent,/automation.send_daily_energy_report/);assert.match(f.root.textContent,/Unknown|Nieznany/);assert.match(f.root.textContent,/arrive twice|przyjść dwa razy/);
   assert.ok(f.root.getElementById('schedule-send-0'));assert.ok(f.root.getElementById('schedule-delete-0'));assert.ok(f.root.getElementById('btn-smtp-test'));
   assert.equal(f.calls.some(c=>/send_now|set_schedule/.test(c.type)),false);f.click('schedule-delete-0');await settle();assert.equal(f.calls.filter(c=>c.type.endsWith('/set_schedule')).length,1);
 });
@@ -133,7 +133,7 @@ test('calendar DST explanation matches the existing server gap-forward policy',a
 });
 test('manual send acknowledgement says SMTP acceptance and unknown acknowledgement never claims sent',async t=>{
  const accepted=fixture(t,{sendAck:{status:'accepted_by_smtp'}});await accepted.open();accepted.click('schedule-send-0');await settle();
- assert.match(accepted.root.textContent,/Accepted by SMTP/);assert.doesNotMatch(accepted.root.textContent,/Report sent by backend/);
+ assert.match(accepted.root.textContent,/Accepted by the mail server/);assert.doesNotMatch(accepted.root.textContent,/Report sent by backend/);
  const unknown=fixture(t,{sendAck:{status:'unknown'}});await unknown.open();unknown.click('schedule-send-0');await settle();
  assert.match(unknown.root.textContent,/unconfirmed/i);assert.equal(unknown.card._lastSent.weekly,undefined);
 });
@@ -147,7 +147,7 @@ test('readonly SMTP configuration deadline releases pending state and ignores la
 test('last SMTP acceptance follows its acknowledgement when backend availability changes; quick remains a request',async t=>{
  const f=fixture(t,{sendAck:{status:'accepted_by_smtp'}});await f.open();f.click('schedule-send-0');await settle();
  f.card._emailBackendAvailable=false;f.card._lastSent.quick='12:00';f.card.setActiveTab('send');
- assert.match(f.root.getElementById('last-weekly').textContent,/Last accepted by SMTP/);assert.match(f.root.getElementById('last-quick').textContent,/Last send request/);
+ assert.match(f.root.getElementById('last-weekly').textContent,/Last accepted by the mail server/);assert.match(f.root.getElementById('last-quick').textContent,/Last send request/);
 });
 
 for(const backendVersion of ['2.1.2','2.1.99','2.2.0b1']) test('actual Energy source blocks unsupported calendar '+backendVersion+' before mutation',async t=>{

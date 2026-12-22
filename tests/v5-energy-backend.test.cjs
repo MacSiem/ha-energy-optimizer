@@ -46,7 +46,7 @@ test('transient failure permits a later bounded retry only when the raw slot is 
   const b=createEnergyBackendV5({card:s.card,guard:s.guard,describe:()=>({profile,source:'override',revision:null}),retryMs:10});
   const markup=priceStatusMarkup(s);
   b.priceBuckets([row()]);await drain();assert.equal(b.priceBuckets([row()]).energyCost,null);
-  assert.equal(s.card._energyPriceStatusV5,'backend_unavailable');assert.match(markup(),/Energy pricing is unavailable/);
+  assert.equal(s.card._energyPriceStatusV5,'backend_unavailable');assert.match(markup(),/Energy costs are unavailable right now/);
   assert.equal(n,1,'no retry before the retry interval');
   t.mock.timers.tick(10);b.priceBuckets([row()]);await tick();assert.equal(s.guard.occupied(),true);
   assert.equal(s.card._energyPriceStatusV5,'backend_unavailable','pending retry is not recovery');
@@ -74,7 +74,7 @@ test('price status aggregates independent failures until every retry recovers',a
   assert.equal(s.card._energyPriceStatusV5,'backend_request_limit','retain the retrying record error');
   release.get(row(0).from)();await drain();assert.equal(b.priceBuckets([row(0)]).energyCost,6);
   assert.equal(s.card._energyPriceStatusV5,'backend_unavailable','another failed record survives an unrelated successful batch');
-  assert.match(markup(),/Energy pricing is unavailable/);assert.doesNotMatch(markup(),/history exceeds the pricing limit/);
+  assert.match(markup(),/Energy costs are unavailable right now/);assert.doesNotMatch(markup(),/history exceeds the pricing limit/);
   b.priceBuckets([row(1)]);await tick();assert.equal(s.card._energyPriceStatusV5,'backend_unavailable');
   release.get(row(1).from)();await drain();assert.equal(b.priceBuckets([row(1)]).energyCost,6);
   assert.equal(s.card._energyPriceStatusV5,null);
@@ -185,6 +185,6 @@ test('automatic price refresh preserves a dirty editor baseline and its save sti
   editor.render();
   dom.window.document.querySelector('[data-action="save"]').click();await drain();
   const writes=s.calls.filter(req=>req.type==='ha_tools_email/set_tariff');assert.equal(writes.length,1);assert.equal(writes[0].expected_revision,1);
-  assert.equal(state.writeUnconfirmed,true);assert.match(state.message,/conflict/i);assert.equal(state.draft.zones[0].energyRate,3);
+  assert.equal(state.writeUnconfirmed,true);assert.match(state.message,/changed elsewhere/i);assert.equal(state.draft.zones[0].energyRate,3);
  }finally{editor?.dispose();s.host.guard.dispose();dom.window.close();}
 });

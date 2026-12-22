@@ -51,7 +51,7 @@ for(const file of ['src/energy-email.js','ha-energy-optimizer.js']) {
   assert.match(f.root.querySelector('.schedule-preview h4').textContent,/<script>/);
   await f.open('send');assert.equal(f.root.getElementById('mail-period-mode').value,mode);f.click('send-'+cadence);await tick();
   assert.equal(f.sends().length,1);assert.equal(f.sends()[0].period_mode,mode);assert.equal(f.sends()[0].cadence,cadence);
-  assert.match(f.root.textContent,/Accepted by SMTP; delivery unconfirmed/);assert.equal(f.services.length,0);
+  assert.match(f.root.textContent,/Accepted by the mail server; delivery unconfirmed/);assert.equal(f.services.length,0);
  });
  test(`${file}: mail preview needs neither discovery nor SMTP`,async t=>{
   const f=fixture(t,file,{smtp:false});await f.open('preview');f.click('mail-preview');await tick();

@@ -48,22 +48,22 @@ for (const language of ['en', 'pl']) {
           assert.equal(section.querySelector('a[href="/hacs"]')?.textContent, 'HACS');
           assert.ok(text.indexOf('HACS') < text.indexOf(language === 'pl' ? 'Dodaj' : 'Add'));
           assert.ok(text.indexOf(language === 'pl' ? 'Dodaj' : 'Add') < text.indexOf(language === 'pl' ? 'Konfiguruj' : 'Configure'));
-          assert.doesNotMatch(text, /SMTP Not Configured|SMTP nie skonfigurowany/);
+          assert.doesNotMatch(text, /mail server is not set up|poczty nie jest skonfigurowany/);
           if (language === 'pl') assert.match(text, /Ustawienia → Urządzenia oraz usługi → Dodaj integrację → HA Tools Email/);
           assert.equal(email.shadowRoot.querySelectorAll('a[href="/config/integrations/integration/ha_tools_email"]').length, 0);
         } else if (state === 'unconfigured') {
-          assert.match(text, language === 'pl' ? /SMTP nie skonfigurowany/ : /SMTP Not Configured/);
+          assert.match(text, language === 'pl' ? /Serwer poczty nie jest skonfigurowany/ : /The mail server is not set up/);
           assert.equal(section.querySelector('a')?.getAttribute('href'), '/config/integrations/integration/ha_tools_email');
           if (language === 'pl') assert.equal(section.querySelector('a').textContent, 'Ustawienia → Urządzenia oraz usługi → HA Tools Email → Konfiguruj');
           assert.doesNotMatch(text, /HACS/);
         } else if (state === 'configured' || state === 'legacy') {
-          assert.match(text, state === 'legacy' ? (language === 'pl' ? /Usługi HA Tools Email dostępne/ : /HA Tools Email services available/) : (language === 'pl' ? /SMTP skonfigurowany/ : /SMTP Configured/));
+          assert.match(text, state === 'legacy' ? (language === 'pl' ? /HA Tools Email jest gotowe do wysyłki/ : /HA Tools Email is ready to send/) : (language === 'pl' ? /Serwer poczty skonfigurowany/ : /Mail server configured/));
           if (state === 'legacy') assert.doesNotMatch(text, /SMTP Configured|SMTP skonfigurowany/);
           assert.doesNotMatch(text, /HACS/);
-          if (state === 'legacy') assert.match(text, /legacy/);
+          if (state === 'legacy') assert.doesNotMatch(text, /legacy/);
         } else {
           assert.match(text, language === 'pl' ? /(?:niedostępny|sprawd)/i : /(?:unavailable|check)/i);
-          assert.doesNotMatch(text, /HACS|not installed|nie.*zainstalowana|SMTP Not Configured|SMTP nie skonfigurowany|private diagnostic/);
+          assert.doesNotMatch(text, /HACS|not installed|nie.*zainstalowana|mail server is not set up|poczty nie jest skonfigurowany|private diagnostic/);
         }
         const send = [...email.shadowRoot.querySelectorAll('#send-daily, #send-weekly, #send-monthly, #send-quick')];
         assert.equal(send.length, 4);
@@ -121,7 +121,7 @@ test('a later transport failure or successful configuration clears earlier missi
     assert.doesNotMatch(email._renderSmtpSection(), /HACS|not installed/);
     state = 'configured';
     await email._loadEmailBackendConfig();
-    assert.match(email._renderSmtpSection(), /SMTP Configured/);
+    assert.match(email._renderSmtpSection(), /Mail server configured/);
     assert.doesNotMatch(email._renderSmtpSection(), /HACS|not installed/);
   } finally { dom.window.close(); }
 });
@@ -175,7 +175,6 @@ test('ordinary users get a read-only message and cannot mutate settings or sched
     }
     await email._saveToHelper('recipient', 'nobody@example.invalid');
     await email._saveBackendSchedule('daily');
-    await email._deleteBackendSchedule('daily');
     await email._createAutomation('daily');
     await email._testSmtp();
     assert.deepEqual(writes, []);
@@ -251,7 +250,7 @@ test('Email first run identifies the missing grid source and links to Energy Das
     assert.match(view.textContent, /configure.*grid.import source/i);
     assert.equal(view.querySelector('a')?.getAttribute('href'), '/energy');
     assert.deepEqual(calls, ['energy/get_prefs']);
-    assert.equal(email._getOverviewData().length, 0);
+    assert.equal(email._getOverviewDataForPeriod(email._overviewPeriod||'day').length, 0);
   } finally { dom.window.close(); }
 });
 
@@ -275,14 +274,14 @@ test('Email distinguishes failed Recorder reads from sources with no measurement
     failed.innerHTML = email._tabOverview();
     assert.match(failed.textContent, /could not.*load|could not.*read/i);
     assert.doesNotMatch(failed.textContent, /private diagnostic|\(no_data\)/);
-    assert.equal(email._getOverviewData().length, 0);
+    assert.equal(email._getOverviewDataForPeriod(email._overviewPeriod||'day').length, 0);
     fail = false;
     await email._fetchRecorderStats('day');
     const empty = dom.window.document.createElement('div');
     empty.innerHTML = email._tabOverview();
-    assert.match(empty.textContent, /no.*Recorder statistics/i);
+    assert.match(empty.textContent, /no readings for the configured sources/i);
     assert.doesNotMatch(empty.textContent, /could not.*load|could not.*read|configure.*grid.import source/i);
-    assert.equal(email._getOverviewData().length, 0);
+    assert.equal(email._getOverviewDataForPeriod(email._overviewPeriod||'day').length, 0);
   } finally { dom.window.close(); }
 });
 
@@ -299,7 +298,7 @@ test('legacy Schedule describes actual settings storage with and without existin
         view.innerHTML = email._tabSchedule();
         const footer = view.lastElementChild.textContent;
         if (helpersReady) {
-          assert.match(footer, language === 'pl' ? /starszych automatyzacji HA.*Home Assistant/ : /legacy HA automation fields.*Home Assistant/);
+          assert.match(footer, language === 'pl' ? /starszych automatyzacji HA.*Home Assistant/ : /fields of the older HA automations.*Home Assistant/);
           assert.match(footer, language === 'pl' ? /Harmonogramy lokalne.*tylko.*przeglądarce/ : /Local schedules.*only.*browser/);
         } else {
           assert.match(footer, language === 'pl' ? /tylko.*przeglądarce/ : /only.*browser/);

@@ -116,12 +116,12 @@ test('mixed currencies or bases suppress comparable geometry and deltas, not ori
 test('legacy combined rates and charges stay combined without invented energy distribution',()=>{
  const dto=fixture(),rate=dto.rates[0];rate.rate_semantics='legacy_combined';rate.legacy_combined_monthly='4.00';rate.profile.zones[0].energyRate='0.90';rate.profile.zones[0].variableRate=null;
  Object.assign(dto.totals,{energy_cost:null,variable_cost:null,legacy_combined_cost:'10.00',components_complete:false});
- use(dto,root=>{const visible=main(root);assert.match(visible.textContent,/Combined usage \/ kWh/);assert.match(visible.textContent,/Legacy combined monthly fee.*4\.00 EUR/);assert.match(node(root,'[data-analysis-rate76-cost]').textContent,/Legacy combined usage.*10\.00 EUR/);assert.equal(node(root,'[data-analysis-rate76-cost]').querySelector('[data-analysis-rate76-bar]'),null);assert.match(node(root,'[data-analysis-rate-history]').textContent,/0.9 EUR/);});
+ use(dto,root=>{const visible=main(root);assert.match(visible.textContent,/Combined usage \/ kWh/);assert.match(visible.textContent,/Monthly fee \(earlier tariff, one amount\).*4\.00 EUR/);assert.match(node(root,'[data-analysis-rate76-cost]').textContent,/Usage \(earlier tariff, one rate\).*10\.00 EUR/);assert.equal(node(root,'[data-analysis-rate76-cost]').querySelector('[data-analysis-rate76-bar]'),null);assert.match(node(root,'[data-analysis-rate-history]').textContent,/0.9 EUR/);});
 });
 
 test('alternative cards copy server amounts and comparable delta with no activation or local subtraction',()=>{
  const dto=fixture();dto.alternatives.push({tariff_id:'other',tariff_name:'Other tariff',currency:'EUR',price_basis:'gross',kwh:'250',total_cost:'123.45',delta_cost:'-123.55',comparable:true});
- use(dto,root=>{const alt=node(main(root),'[data-analysis-rate76-alternative]');assert.match(alt.textContent,/123.45 EUR/);assert.match(alt.textContent,/-123.55 EUR/);assert.match(alt.textContent,/250\.0 kWh/);assert.match(alt.textContent,/no activation/);assert.equal(alt.querySelector('button'),null);});
+ use(dto,root=>{const alt=node(main(root),'[data-analysis-rate76-alternative]');assert.match(alt.textContent,/123.45 EUR/);assert.match(alt.textContent,/-123.55 EUR/);assert.match(alt.textContent,/250\.0 kWh/);assert.match(alt.textContent,/your tariff does not change/);assert.equal(alt.querySelector('button'),null);});
  dto.alternatives[1].comparable=false;
  use(dto,root=>{const alt=node(root,'[data-analysis-rate76-alternative]');assert.doesNotMatch(alt.textContent,/-123.55/);assert.match(alt.textContent,/No comparable difference/);});
 });

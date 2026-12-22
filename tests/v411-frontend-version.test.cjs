@@ -2,7 +2,7 @@
 // The frontend publish check reads a plugin's version from every
 // `const VERSION = 'x.y.z'` literal in the served asset and rejects the asset
 // when they disagree. Vendored modules must therefore not declare their own
-// `VERSION` constant (card layout 1.0.3 calls it LAYOUT_VERSION). Same pattern
+// `VERSION` constant (card layout 1.0.4 calls it LAYOUT_VERSION). Same pattern
 // as the check, kept here because CI has no access to the release scripts.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');

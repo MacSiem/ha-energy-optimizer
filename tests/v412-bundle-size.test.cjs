@@ -29,10 +29,10 @@ test('the committed file is the minified build of the sources, byte for byte',()
  assert.ok(shipped.endsWith(read('src/chart-vendor.js')));
 });
 
-test('the served file is less than half of 4.1.1 (2 608 234 bytes raw, 719 634 gzip)',()=>{
+test('the served file is less than half of 4.1.1 and smaller than 4.1.2 (1 082 606 bytes raw, 329 770 gzip)',()=>{
  const raw=Buffer.byteLength(shipped),gzip=zlib.gzipSync(shipped,{level:9}).length;
- assert.ok(raw<1100000,`raw ${raw}`);
- assert.ok(gzip<340000,`gzip ${gzip}`);
+ assert.ok(raw<1030000,`raw ${raw}`);
+ assert.ok(gzip<315000,`gzip ${gzip}`);
  assert.ok(Buffer.byteLength(build.readable)<1450000,'readable bundle holds each shared block once');
 });
 

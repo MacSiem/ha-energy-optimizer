@@ -114,7 +114,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const outcomeLabels = host => ({
     accepted_by_smtp:t(host,'Mail server accepted','Serwer poczty przyjął'),preparation_failed:t(host,'Preparation failed','Przygotowanie nieudane'),
     authentication_failed:t(host,'Authentication failed','Uwierzytelnienie nieudane'),recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),
-    partial_acceptance:t(host,'Partial SMTP acceptance','Częściowe przyjęcie przez SMTP'),tls_failed:t(host,'TLS failed','Błąd TLS'),
+    partial_acceptance:t(host,'Accepted for some recipients only','Przyjęte tylko dla części odbiorców'),tls_failed:t(host,'Secure connection failed','Błąd bezpiecznego połączenia'),
     transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),send_failed:t(host,'Attempt failed','Próba nieudana'),
     cancelled_outcome_unknown:t(host,'Cancelled; outcome unknown','Anulowano; wynik nieznany'),outcome_unknown:t(host,'Outcome unknown','Wynik nieznany')
   });
@@ -384,7 +384,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     add('entity',config.entity); add('tap_entity',config.tap_entity);
     if (name === 'ha-energy-optimizer') add('power_entity',config.power_entity);
     for (const action of ['tap_target','hold_action','double_tap_action'])
-      if (config[action] && typeof config[action] === 'object' && !Array.isArray(config[action])) add(`${action}.entity`,config[action].entity);
+      if (config[action] && typeof config[action] === 'object' && !Array.isArray(config[action])) add(action,config[action].entity);
     return out;
   };
   const missingEntities = (host, hass = host._hass) => {
@@ -393,13 +393,17 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     let loaded = false; for (const _ in states) { loaded = true; break; }
     return loaded ? entityRefs(host).filter(ref => !Object.hasOwn(states,ref.id)) : [];
   };
+  // The field names the editor uses, so the notice points to a field and not to a YAML key.
+  const refLabel = (host, key) => key === 'power_entity' ? t(host,'live power sensor','czujnik mocy chwilowej')
+    : key === 'entity' ? t(host,'entity for details','encja do szczegółów')
+      : (text => text.charAt(0).toLowerCase() + text.slice(1))(LAYOUT.editorLabels(pl(host) ? 'pl' : 'en')[key] || key);
   const missingText = (host, missing) => {
     const label = missing.length > 1 ? t(host,'Entities not found','Nie znaleziono encji') : t(host,'Entity not found','Nie znaleziono encji');
-    const list = missing.map(ref => `${ref.id} (${ref.key})`).join(', ');
+    const list = missing.map(ref => `${ref.id} (${refLabel(host,ref.key)})`).join(', ');
     const help = host._hass?.user?.is_admin === true
-      ? t(host,'Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.','Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw identyfikator encji w YAML.')
+      ? t(host,'Edit this card and choose an existing entity in the visual editor, or correct the entity in the card YAML.','Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw encję w kodzie YAML karty.')
       : t(host,'Ask an administrator to update this card.','Poproś administratora o aktualizację tej karty.');
-    return {short:label,long:`${label}: ${list}. ${t(host,'It may have been renamed or removed.','Mogła zostać przemianowana lub usunięta.')} ${help}`};
+    return {short:label,long:`${label}: ${list}. ${missing.length > 1 ? t(host,'They may have been renamed or removed.','Mogły zostać przemianowane lub usunięte.') : t(host,'It may have been renamed or removed.','Mogła zostać przemianowana lub usunięta.')} ${help}`};
   };
   const missingStyle = 'margin:0 0 8px;padding:8px 12px;border-inline-start:4px solid var(--warning-color,#b45309);border-radius:8px;background:var(--secondary-background-color,#f3f4f6);color:var(--primary-text-color,#111827);font-size:14px;line-height:20px;overflow-wrap:break-word';
   // Full cards: one notice above the card, kept across the card's own redraws.
@@ -678,8 +682,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const outcomes = {
       accepted_by_smtp:t(host,'Mail server accepted; delivery unconfirmed','Serwer poczty przyjął; doręczenie niepotwierdzone'),
       preparation_failed:t(host,'Preparation failed','Przygotowanie nieudane'),authentication_failed:t(host,'Authentication failed','Uwierzytelnienie nieudane'),
-      recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),partial_acceptance:t(host,'Partial SMTP acceptance','Częściowe przyjęcie przez SMTP'),
-      tls_failed:t(host,'TLS failed','Błąd TLS'),transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),
+      recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),partial_acceptance:t(host,'Accepted for some recipients only','Przyjęte tylko dla części odbiorców'),
+      tls_failed:t(host,'Secure connection failed','Błąd bezpiecznego połączenia'),transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),
       send_failed:t(host,'Attempt failed','Próba nieudana'),cancelled_outcome_unknown:t(host,'Cancelled; outcome unknown','Anulowano; wynik nieznany'),outcome_unknown:unknown
     };
     const result = attempt ? outcomes[attempt.outcome] || unknown : unknown;
@@ -865,8 +869,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
 [data-energy-button]{block-size:100%}
 .hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
 @container (max-width:279px){.hat-l:is([data-variant=tile],[data-variant=button]) [data-energy-long]{display:none}}
-@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
-.hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
+@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}`;
   const renderButton = host => {
     const root = host.shadowRoot;
     let mount = root.querySelector('[data-energy-button]');
@@ -998,12 +1001,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = this._energySnapshotV5;
       const format = createFormatUi.forHass(this._hass);
       const value = snapshot?.today?.usage_cost;
-      const cost = typeof value === 'number' && Number.isFinite(value) && snapshot?.currency ? `${format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${snapshot.currency}` : 'N/A';
+      const none = t(this, 'No data', 'Brak danych');
+      const cost = typeof value === 'number' && Number.isFinite(value) && snapshot?.currency ? `${format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${snapshot.currency}` : none;
       const classes = {cheap: t(this, 'Cheap', 'Tania'), expensive: t(this, 'Expensive', 'Droga'), mixed: t(this, 'Mixed', 'Mieszana')};
-      const zone = snapshot?.current?.available === true ? classes[snapshot.current.zone_class] || 'N/A' : 'N/A';
+      const zone = snapshot?.current?.available === true ? classes[snapshot.current.zone_class] || none : none;
       const next = snapshot?.next_cheap;
       const stamp = typeof next?.start === 'string' && Number.isFinite(Date.parse(next.start)) ? next.start : null;
-      const cheap = next?.status === 'known' && stamp ? format.pointLabel(stamp) : next?.status === 'not_found_in_horizon' ? t(this, 'Not found in the next 8 days', 'Nie znaleziono w kolejnych 8 dniach') : 'N/A';
+      const cheap = next?.status === 'known' && stamp ? format.pointLabel(stamp) : next?.status === 'not_found_in_horizon' ? t(this, 'Not found in the next 8 days', 'Nie znaleziono w kolejnych 8 dniach') : none;
       const root = this.shadowRoot;
       let compact = root.querySelector('[data-energy-compact]');
       if (!compact) {
@@ -1017,7 +1021,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       compact.querySelector('[data-cost]').textContent = cost;
       compact.querySelector('[data-zone]').textContent = zone;
       compact.querySelector('[data-next]').textContent = cheap;
-      compact.querySelector('[data-availability]').textContent = !snapshot || snapshot.status === 'unavailable' || [cost,zone,cheap].includes('N/A') ? t(this, 'Some energy data is unavailable. N/A is not zero.', 'Część danych energii jest niedostępna. N/A nie oznacza zera.') : snapshot.status === 'partial' ? t(this, 'Partial energy data.', 'Niepełne dane energii.') : '';
+      compact.querySelector('[data-availability]').textContent = !snapshot || snapshot.status === 'unavailable' || [cost,zone,cheap].includes(none) ? t(this, 'Some energy data is unavailable. Missing data is not zero.', 'Część danych energii jest niedostępna. Brak danych nie oznacza zera.') : snapshot.status === 'partial' ? t(this, 'Partial energy data.', 'Niepełne dane energii.') : '';
       compact.querySelector('button').textContent = t(this, 'Open full view', 'Otwórz pełny widok');
       return;
     }
@@ -1113,7 +1117,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     } else if (help.parentNode !== root) root.append(help);
     help.hidden = config.show_help === false;
     help.querySelector('summary').textContent = t(this, 'Help', 'Pomoc');
-    help.querySelector('p').textContent = t(this, 'Card options change the view only. N/A means unavailable data. Hour limits apply to hourly charts, without changing calendar periods, measurements or tariff prices.', 'Opcje karty zmieniają tylko widok. N/A oznacza brak danych. Limit godzin dotyczy wykresów godzinowych, bez zmiany okresów kalendarza, pomiarów ani cen taryfy.');
+    help.querySelector('p').textContent = t(this, 'Card options change the view only. Hour limits apply to hourly charts, without changing calendar periods, measurements or tariff prices.', 'Opcje karty zmieniają tylko widok. Limit godzin dotyczy wykresów godzinowych, bez zmiany okresów kalendarza, pomiarów ani cen taryfy.');
     this._helpResizeV5 = width => {
       // A queued callback from a discarded render cannot update its detached disclosure.
       if (root.querySelector('[data-energy-options-help]') !== help) return;

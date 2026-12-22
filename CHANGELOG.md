@@ -1,5 +1,22 @@
 # Changelog — Energy Optimizer
 
+## 4.1.3 (2026-12-22)
+
+- The card file is smaller again: 1.01 MB instead of 1.08 MB (309 kB instead of 330 kB compressed). Unused code, a second copy of the email parts and the chart types the cards never draw are gone. The cards stay in one file, because HACS downloads only that file.
+- A period that has not started yet says so at the top of the card, with its name, for example "November 2026: this period has not started yet", instead of "No data".
+- A greyed date arrow says why it is greyed when you point at it, and screen readers read the reason: the next period has not started, there is no connection to Home Assistant, the account has no access, or the Energy dashboard is not set up.
+- While a year is being read, which can take a minute or two, the card says so after a few seconds and shows that it is still working. You can choose another period at any time, also after an error, and a late answer never replaces the period you chose. If Home Assistant does not answer within 5 minutes, the card says that loading took too long and offers **Retry**.
+- Texts are simpler, in English and Polish: "mail server" instead of "SMTP", "No data" instead of "N/A", names of sources instead of entity IDs, and plain words instead of terms like "Recorder", "backend" or "revision".
+- Dates and times in the email preview, the schedule list and the energy summary follow your Home Assistant profile.
+- Household members no longer see hints meant for administrators, such as the guide for choosing a live power sensor or the request to check HA Tools Email.
+
+**Fixed**
+
+- A notice about a missing entity names the field as the visual editor does, for example "live power sensor", instead of the setting name from YAML.
+- Under **Reports**, the schedule and delivery lists say when they are still loading, could not be loaded or are shown only to administrators, instead of looking empty.
+- The section tabs stay in place while another period waits and after a failed read.
+- The shared card layout module is updated to 1.0.4.
+
 ## 4.1.2 (2026-12-18)
 
 - The card file the browser loads is less than half as large: 1.07 MB instead of 2.6 MB (324 kB instead of 720 kB compressed). Shared parts of the three cards are now included once and the file is minified, so dashboards open faster, especially on phones. Nothing the cards show or calculate changes.

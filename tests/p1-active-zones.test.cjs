@@ -12,7 +12,7 @@ for(const [lang,label] of [['en','All-day'],['pl','Całodobowa']]) test(`active 
  m.period.kind='week';m.daily=[{start:'2026-10-26T00:00:00Z',kwh:2,zones:[{id:'flat',kwh:2}]}];
  assert.doesNotMatch(v.markup(m),/>flat[:<]/);
 });
-for(const [lang,word] of [['en','Components unknown'],['pl','Składniki nieznane']]) test(`legacy combined rate is not a fabricated split ${lang}`,()=>{
+for(const [lang,word] of [['en','Cost parts unknown'],['pl','Składniki nieznane']]) test(`legacy combined rate is not a fabricated split ${lang}`,()=>{
  const m=structuredClone(model);m.tariff={...m.tariff,rateSemantics:'legacy_combined',defaultZone:'flat',rules:[],zones:[{id:'flat',energy_rate:.5,variable_rate:0,rate:.5}]};
  const v=createEnergyBuild1ViewV53({format:createFormatUi(lang),language:lang}); const html=v.markup(m,{section:'costs'});
  assert.ok(html.includes(word)); assert.doesNotMatch(html,/0[.,]50[^<]*\+[^<]*0[.,]00/);

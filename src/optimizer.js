@@ -1,7 +1,7 @@
-// HA Energy Optimizer Bundle v4.1.2
+// HA Energy Optimizer Bundle v4.1.3
 // Release version: the frontend publish check reads it from this single literal.
 // It is kept in its own scope so no global VERSION meets another plugin's.
-const HA_ENERGY_OPTIMIZER_VERSION = (() => { const VERSION = '4.1.2'; return VERSION; })();
+const HA_ENERGY_OPTIMIZER_VERSION = (() => { const VERSION = '4.1.3'; return VERSION; })();
 // HTML escape helper — wrap any user-derived string before interpolation into innerHTML.
 const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -281,8 +281,8 @@ const energyTodayBoundaryMarkup = (today, zone, language = 'en') => {
   const pl = language.split('-')[0] === 'pl';
   const format = createFormatUi(language, zone);
   const subset = typeof today.recordedKwh === 'number' && Number.isFinite(today.recordedKwh) ? format.number(today.recordedKwh, {maximumSignificantDigits:12, useGrouping:false}) + ' kWh' : (pl ? 'niedostępna' : 'unavailable');
-  return `<p data-today-boundary role="status">${pl ? 'Niepełne pokrycie od lokalnej północy: granica dnia przecina godzinowy przedział Recorder. Suma dnia i koszt są niedostępne; nie dzielimy pomiaru.' : 'Incomplete coverage from local midnight: the day boundary crosses an hourly Recorder interval. The day total and cost are unavailable; the measurement is not divided.'}<br>
-    ${_esc(zone)} · ${_esc(format.range(today.start, today.end) || '')}<br>${pl ? 'Zmierzona część' : 'Measured subset'}: ${_esc(subset)}</p>`;
+  return `<p data-today-boundary role="status">${pl ? 'Niepełne odczyty od północy: północ wypada w środku godzinowego odczytu. Suma dnia i koszt są niedostępne, bo takiego odczytu nie dzielimy.' : 'Incomplete readings since midnight: midnight falls inside an hourly reading. The day total and cost are unavailable because such a reading is not divided.'}<br>
+    ${_esc(zone)} · ${_esc(format.range(today.start, today.end) || '')}<br>${pl ? 'Zmierzona część' : 'Measured part'}: ${_esc(subset)}</p>`;
 };
 
 // Pure measured Patterns projection. No globals, WS calls or synthetic flows.
@@ -437,13 +437,6 @@ class HaEnergyOptimizer extends HTMLElement {
   }
 
   static getConfigElement() { return document.createElement('ha-energy-optimizer-editor'); }
-  static getStubConfig() {
-    return {
-      type: 'custom:ha-energy-optimizer',
-      title: 'Energy Optimizer',
-      peak_hours: { start: 6, end: 22 }
-    };
-  }
 
   setConfig(config) {
     this._config = config || { title: 'Energy Optimizer' };
@@ -681,7 +674,7 @@ class HaEnergyOptimizer extends HTMLElement {
   }
   _getTariffHostV3() {
     if (this._tariffHostController) return this._tariffHostController;
-    // HA_TARIFF_V3_START sha256=6525d4e35f28ced91eb6e758b77fc78d8c0fb667eac83b8e9dc3281f93f91893
+    // HA_TARIFF_V3_START sha256=55c621bc991224044623b7cb79f82317f52a9c6cca0b543922575c3e5b59f9d3
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
 function createUiV3({ language = 'en' } = {}) {
   const pl = String(language).startsWith('pl');
@@ -1329,7 +1322,7 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
   const load = async () => {
     if (disposed || state.busy || guard.occupied()) return;
     const token = ticket();
-    if (!available(token)) { message('error', t('Tariff backend unavailable.', 'Backend taryf jest niedostępny.')); render(); return; }
+    if (!available(token)) { message('error', t('Tariffs are unavailable.', 'Taryfy są niedostępne.')); render(); return; }
     const pristine = equal(state.draft, seed(state.profile)), draft = clone(state.draft), draftRevision=state.revision;
     if(wireProfile)state.wireReadback=null;
     state.busy = true; state.message = t('Loading stored tariff…', 'Wczytywanie zapisanej taryfy…'); render();
@@ -1339,7 +1332,7 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if(wireProfile && result?.status==='migration_required'){
         state.wireMigrationRequired=true;state.backendAvailable=false;
         if(!state.wireMigrationWriteUnknown)state.wireMigrationPreview=null;
-        message('unconfirmed',t('Legacy tariff semantics need explicit migration before editing. No prices were inferred.', 'Semantyka starej taryfy wymaga jawnej migracji przed edycją. Nie przyjęto stawek.'));return;
+        message('unconfirmed',t('This tariff was saved by an earlier version. Convert it below before editing. No prices were guessed.', 'Tę taryfę zapisała wcześniejsza wersja. Przekształć ją poniżej przed edycją. Żadnych cen nie zgadywano.'));return;
       }
       if (!envelope(result)) throw { code: 'malformed' };
       if(wireProfile){state.wireMigrationRequired=false;state.wireHistoricalAck=false;if(!state.wireMigrationWriteUnknown){state.wireMigrationPreview=null;state.wireMigrationChoice='';state.wireMigrationHistoricalAck=false;}}
@@ -1360,29 +1353,29 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if (invalidMarker(result.profile)) message('error', t('The stored tariff is invalid. Review and save a replacement; costs stay unavailable until a valid profile is confirmed.',
         'Zapisana taryfa jest niepoprawna. Sprawdź i zapisz nowy profil; koszty pozostają niedostępne do potwierdzenia poprawnej taryfy.'));
       else message(result.profile ? 'not_checked' : 'no_data', t('Stored tariff loaded. Review the fields before saving.', 'Wczytano taryfę. Sprawdź pola przed zapisem.'));
-      if(wireProfile && state.wireConflict)message('unconfirmed',t('Your draft has an older revision. Compare it with the saved version; explicitly use the stored profile before editing again.', 'Szkic ma starszą rewizję. Porównaj go z zapisaną wersją; przed dalszą edycją jawnie wybierz zapisany profil.'));
+      if(wireProfile && state.wireConflict)message('unconfirmed',t('The tariff was changed elsewhere after you started editing. Compare it with the saved version and load the saved one before editing again.', 'Taryfę zmieniono w innym miejscu po rozpoczęciu edycji. Porównaj ją z zapisaną wersją i przed dalszą edycją wczytaj zapisaną.'));
       if (current(token) && typeof onLoaded === 'function') onLoaded(clone(result));
     } catch (_) {
-      if (current(token)) { state.backendAvailable = false; message('error', t('Tariff backend unavailable or response invalid. Draft preserved.', 'Backend taryf jest niedostępny lub odpowiedź jest błędna. Zachowano szkic.')); }
+      if (current(token)) { state.backendAvailable = false; message('error', t('The tariff could not be read. Your changes are kept.', 'Nie udało się odczytać taryfy. Twoje zmiany zachowano.')); }
     } finally { if (current(token)) { state.busy = false; render(); } }
   };
   const save = async () => {
     if (disposed || state.busy || guard.occupied()) return;
     const token = ticket();
     if (!available(token) || !canEdit(token) || state.writeUnconfirmed || state.backendAvailable === false || !Number.isSafeInteger(state.revision)) {
-      message('error', t('Admin access and a loaded tariff backend are required.', 'Wymagane uprawnienia administratora i wczytany backend taryf.')); render(); return;
+      message('error', t('Only an administrator can save, after the tariff has loaded.', 'Zapisać może tylko administrator, po wczytaniu taryfy.')); render(); return;
     }
     if (state.feedError) { message('error', state.feedError); render(); return; }
     const proposed = clone(state.draft);
     let result;
     try { result = validateDraft(proposed); } catch (_) { result = { valid: false }; }
     if (!result?.valid) {
-      message('error', t('Invalid tariff. Check the marked paths: ', 'Niepoprawna taryfa. Sprawdź wskazane pola: ') +
+      message('error', t('The tariff is not valid. Check these fields: ', 'Niepoprawna taryfa. Sprawdź wskazane pola: ') +
         (result?.errors || []).map(e => `${e.path}: ${e.reason}`).join('; ')); render(); return;
     }
     const previousRevision = state.revision;
     if(wireProfile)state.wireSaving=true;
-    state.busy = true; message('not_checked', t('Saving; waiting for stored readback…', 'Zapis; oczekiwanie na odczyt zapisanego profilu…')); render();
+    state.busy = true; message('not_checked', t('Saving and checking the saved tariff…', 'Zapisywanie i sprawdzanie zapisanej taryfy…')); render();
     try {
       const written = await call(token, { type: 'ha_tools_email/set_tariff', profile: proposed, expected_revision: previousRevision }, true);
       if (!current(token, true)) return;
@@ -1393,16 +1386,16 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       state.writeUnconfirmed = false;
       state.profile = clone(stored.profile); state.draft = clone(stored.profile); state.revision = stored.revision; state.updated_at = stored.updated_at;
       if(wireProfile){state.wireReadback=null;state.wireKey='version:'+stored.tariff_id+':'+stored.version_id;state.wireRequested={tariff_id:stored.tariff_id,version_id:stored.version_id};state._draftBaseline=clone(stored.profile);state.wireHistoricalAck=false;state.wireConflict=false;}
-      message('success', t('Tariff saved and confirmed by stored readback.', 'Taryfa zapisana i potwierdzona odczytem.'));
+      message('success', t('Tariff saved and confirmed.', 'Taryfa zapisana i potwierdzona.'));
       if (current(token, true) && typeof onSaved === 'function') onSaved(clone(stored));
     } catch (error) {
       if(wireProfile && current(token) && error?.code==='historical_edit_ack_required'){
-        message('error',t('Historical dates change. Review the version and explicitly acknowledge before saving.', 'Zmieniają się daty historyczne. Sprawdź wersję i jawnie potwierdź przed zapisem.'));
+        message('error',t('This changes past dates. Check the version and tick the confirmation before saving.', 'To zmienia daty z przeszłości. Sprawdź wersję i zaznacz potwierdzenie przed zapisem.'));
       }else if(wireProfile && current(token) && error?.code==='invalid_tariff_profile'){
-        message('error',t('The server rejected the profile. Correct the fields; your draft is preserved.', 'Serwer odrzucił profil. Popraw pola; szkic został zachowany.'));
+        message('error',t('The tariff was not accepted. Correct the fields; your changes are kept.', 'Taryfa nie została przyjęta. Popraw pola; Twoje zmiany zachowano.'));
       }else if (current(token, true) && ['conflict', 'revision_conflict', 'tariff_revision_conflict'].includes(error?.code)) {
         state.writeUnconfirmed = true;
-        message('error', t('Revision conflict. Load the stored tariff and reconcile your draft.', 'Konflikt wersji. Wczytaj zapisaną taryfę i porównaj ze szkicem.'));
+        message('error', t('The tariff was changed elsewhere. Load the saved tariff and compare it with your changes.', 'Taryfę zmieniono w innym miejscu. Wczytaj zapisaną taryfę i porównaj ją ze swoimi zmianami.'));
       } else if (current(token)) unknown();
     } finally { if (current(token)) { state.busy = false;if(wireProfile)state.wireSaving=false; render(); } }
   };
@@ -1450,7 +1443,7 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     const zoneName = id => { const zone = (p.zones || []).find(z => z.id === id); return zone ? zone.label || zone.id : id; };
     const classes = {cheap:t('Cheap', 'Tania'), expensive:t('Expensive', 'Droga'), mixed:t('Mixed', 'Mieszana')};
     const hours = row => (row.intervals || []).map(i => `${i.from}–${i.to}`).join(', ');
-    const clock = p.clock?.mode === 'fixed' ? `${t('Fixed UTC offset', 'Stałe przesunięcie UTC')} ${shown(p.clock?.offsetMinutes)} min` : t('Civil time (DST)', 'Czas lokalny (zmiana czasu)');
+    const clock = p.clock?.mode === 'fixed' ? `${t('Fixed time, no summer time', 'Stały czas, bez czasu letniego')} ${shown(p.clock?.offsetMinutes)} min` : t('Local time (with summer time)', 'Czas lokalny (z czasem letnim)');
     const list = (title, rows) => rows.length ? `<h4>${esc(title)}</h4><ul class="ht-tariff-read-list">${rows.map(row => `<li>${row}</li>`).join('')}</ul>` : '';
     const dynamic = p.dynamic == null ? t('Off', 'Wyłączony') : `${t('On', 'Włączony')} (${(Array.isArray(p.dynamic.intervals) ? p.dynamic.intervals.length : 0)} ${t('intervals', 'przedziałów')})`;
     return `<dl class="ht-tariff-read" data-tariff-read>${
@@ -1460,8 +1453,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       item(t('Valid from', 'Obowiązuje od'), p.validFrom)}${item(wireProfile ? t('Valid until (exclusive)', 'Do dnia (bez tego dnia)') : t('Valid to', 'Ważna do'), p.validTo)}${
       wireProfile ? '' : item(t('Fixed monthly fee (separate)', 'Opłata stała miesięczna (osobno)'), p.fixedMonthly)}${
       item(t('Default zone', 'Strefa domyślna'), p.defaultZone ? zoneName(p.defaultZone) : null)}${
-      item(t('Dynamic price feed', 'Feed cen dynamicznych'), dynamic)}${
-      item(t('Negative energy prices', 'Ujemne ceny energii'), p.allowNegativeEnergy === true ? t('Explicitly allowed', 'Jawnie dozwolone') : t('Disabled', 'Wyłączone'))}</dl>${
+      item(t('Hourly prices', 'Ceny godzinowe'), dynamic)}${
+      item(t('Negative energy prices', 'Ujemne ceny energii'), p.allowNegativeEnergy === true ? t('Allowed', 'Dozwolone') : t('Disabled', 'Wyłączone'))}</dl>${
       wireProfile ? list(t('Fixed monthly fees', 'Opłaty stałe miesięczne'), (p.fixed || []).map(f => `${esc(f.label || f.id)}: ${esc(shown(f.monthly))}`)) : ''}${
       list(t('Zones: energy / variable fees per kWh', 'Strefy: energia / opłaty zmienne za kWh'), (p.zones || []).map(z => `${esc(z.label || z.id)}: ${esc(shown(z.energyRate))} / ${esc(shown(z.variableRate))}${z.classification ? ` · ${esc(classes[z.classification] || z.classification)}` : ''}`))}${
       list(t('Schedule rules', 'Reguły harmonogramu'), (p.rules || []).map(r => `${esc(zoneName(r.zone))} · ${esc(r.weekdays?.length ? r.weekdays.map(d => weekdayNames()[d]).join(', ') : t('Every day', 'Codziennie'))}${r.season ? ` · ${esc(shown(r.season.from))}–${esc(shown(r.season.to))}` : ''} · ${esc(hours(r))}`))}${
@@ -1469,8 +1462,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
   };
   const wireRead = () => `${migrationControls()}<fieldset data-wire-panel><legend>${esc(t('Saved versions','Zapisane wersje'))}</legend>
     <button type="button" data-wire-action="history" data-wire-focus="reload"${state.busy?' disabled':''}>${esc(t('Reload history','Wczytaj historię'))}</button>
-    <label>${esc(t('Saved tariff','Zapisana taryfa'))}<select data-wire-tariff data-wire-focus="tariff"${state.busy?' disabled':''}><option value="">${esc(t('Choose explicitly','Wybierz jawnie'))}</option>${(state.wireEnvelope?.tariffs||[]).map(tariff=>`<option value="${esc(tariff.id)}">${esc(tariff.name)}</option>`).join('')}</select></label>
-    <label>${esc(t('Saved version','Zapisana wersja'))}<select data-wire-history data-wire-focus="history"${state.busy?' disabled':''}><option value="">${esc(t('Choose explicitly','Wybierz jawnie'))}</option>${(state.wireEnvelope?.tariff_profiles||[]).map(v=>`<option value="${esc(v.version_id)}">${esc(v.profile.name)} · ${esc(v.profile.validFrom||t('Unknown start','Nieznany początek'))} → ${esc(v.profile.validTo||t('Open end','Bez daty końca'))}</option>`).join('')}</select></label></fieldset>`;
+    <label>${esc(t('Saved tariff','Zapisana taryfa'))}<select data-wire-tariff data-wire-focus="tariff"${state.busy?' disabled':''}><option value="">${esc(t('Choose','Wybierz'))}</option>${(state.wireEnvelope?.tariffs||[]).map(tariff=>`<option value="${esc(tariff.id)}">${esc(tariff.name)}</option>`).join('')}</select></label>
+    <label>${esc(t('Saved version','Zapisana wersja'))}<select data-wire-history data-wire-focus="history"${state.busy?' disabled':''}><option value="">${esc(t('Choose','Wybierz'))}</option>${(state.wireEnvelope?.tariff_profiles||[]).map(v=>`<option value="${esc(v.version_id)}">${esc(v.profile.name)} · ${esc(v.profile.validFrom||t('Unknown start','Nieznany początek'))} → ${esc(v.profile.validTo||t('Open end','Bez daty końca'))}</option>`).join('')}</select></label></fieldset>`;
   const css = `.ht-tariff-v3{box-sizing:border-box;color:var(--primary-text-color,#172033);font:inherit;width:100%;min-width:0;max-width:100%;padding:12px;background:var(--ha-card-background,var(--card-background-color,#fff));border-radius:var(--bento-radius,20px)}
 .ht-tariff-v3 *{box-sizing:border-box;min-width:0}.ht-tariff-v3 .ht-tariff-read{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px 16px;margin:12px 0}.ht-tariff-v3 .ht-tariff-read dt{font-size:12px;color:var(--secondary-text-color,#5b6475)}.ht-tariff-v3 .ht-tariff-read dd{margin:0;overflow-wrap:break-word}.ht-tariff-v3 .ht-tariff-read-list{margin:4px 0 12px;padding-inline-start:20px}.ht-tariff-v3 h4{margin:12px 0 4px}.ht-tariff-v3 h3,.ht-tariff-v3 p{overflow-wrap:break-word}.ht-tariff-v3 fieldset{border:1px solid var(--divider-color,#d8dce5);border-radius:14px;margin:12px 0;padding:12px}.ht-tariff-v3 legend{max-width:100%;overflow-wrap:break-word}.ht-tariff-v3 .ht-tariff-grid,.ht-tariff-v3 .ht-tariff-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:8px 0}.ht-tariff-v3 .ht-tariff-field{display:flex;flex-direction:column;gap:6px;overflow-wrap:break-word}.ht-tariff-v3 input,.ht-tariff-v3 select,.ht-tariff-v3 textarea,.ht-tariff-v3 button{font:inherit;color:inherit;border:1px solid var(--divider-color,#c7cdd9);border-radius:10px;background:var(--secondary-background-color,#f7f8fa);min-height:44px;max-width:100%;width:100%;padding:10px}.ht-tariff-v3 textarea{resize:vertical;min-height:110px}.ht-tariff-v3 button{cursor:pointer;width:auto;white-space:normal;overflow-wrap:break-word}.ht-tariff-v3 button:disabled{cursor:default;opacity:.6}.ht-tariff-v3 :is(input,select,textarea,button):focus-visible{outline:3px solid var(--primary-color,#395fd1);outline-offset:2px}.ht-tariff-v3 .ht-tariff-days,.ht-tariff-v3 .ht-tariff-actions{display:flex;flex-wrap:wrap;gap:8px}.ht-tariff-v3 .ht-tariff-days label{display:flex;align-items:center;gap:8px;min-height:44px}.ht-tariff-v3 input[type=checkbox]{width:24px;min-height:24px;height:24px}.ht-tariff-v3 [role=status]{padding:12px;border-radius:12px;overflow-wrap:break-word;background:var(--secondary-background-color,#f1f3f6);margin:12px 0}.ht-tariff-v3 [data-status=success]{color:var(--bento-success,#16804a);background:var(--bento-success-light,#e8f5ed)}.ht-tariff-v3 [data-status=error]{color:var(--error-color,#ba1a1a)}.ht-tariff-v3 [data-status=unconfirmed],.ht-tariff-v3 [data-status=partial]{color:var(--warning-color,#a15b00)}.ht-tariff-v3 details{margin:12px 0}.ht-tariff-v3 summary{min-height:44px;cursor:pointer}`;
   const stashWire = () => {state.wireDrafts ||= {};if(state.wireKey)state.wireDrafts[state.wireKey]={draft:clone(state.draft),profile:clone(state.profile),revision:state.revision};};
@@ -1488,20 +1481,20 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     const preview=state.wireMigrationPreview,p=preview?.envelope?.profile,locked=state.busy||guard.occupied()||!migrationReadAllowed();
     const executable=migrationReadAllowed()&&state.wireCapabilities?.energy_tariff?.execute===true;
     const unknown=t('Unknown','Nieznane');
-    return `<fieldset data-wire-migration><legend>${esc(t('Migrate the saved legacy tariff','Migracja zapisanej starej taryfy'))}</legend>
-      <p>${esc(t('Choose what the old energy rate meant using your tariff or invoice. No rates, fees or dates are inferred. Preview is read-only; saving is a separate action.', 'Wybierz znaczenie starej stawki energii na podstawie taryfy lub faktury. Ceny, opłaty ani daty nie są zgadywane. Podgląd jest tylko do odczytu; zapis to osobna czynność.'))}</p>
+    return `<fieldset data-wire-migration><legend>${esc(t('Convert the earlier saved tariff','Przekształcenie wcześniej zapisanej taryfy'))}</legend>
+      <p>${esc(t('Check your tariff or invoice and choose what the old energy rate included. No rates, fees or dates are guessed. The preview changes nothing; you save separately.', 'Wybierz znaczenie starej stawki energii na podstawie taryfy lub faktury. Ceny, opłaty ani daty nie są zgadywane. Podgląd jest tylko do odczytu; zapis to osobna czynność.'))}</p>
       <label>${esc(t('Meaning of the old energy rate','Znaczenie starej stawki energii'))}<select data-wire-migration-choice data-wire-focus="migration-choice"${locked||state.wireMigrationWriteUnknown?' disabled':''}>
-      <option value=""${!state.wireMigrationChoice?' selected':''}>${esc(t('Choose explicitly','Wybierz jawnie'))}</option>
+      <option value=""${!state.wireMigrationChoice?' selected':''}>${esc(t('Choose','Wybierz'))}</option>
       <option value="components"${state.wireMigrationChoice==='components'?' selected':''}>${esc(t('Energy only; variable distribution is separate or unknown','Sama energia; dystrybucja zmienna osobno lub nieznana'))}</option>
       <option value="combined"${state.wireMigrationChoice==='combined'?' selected':''}>${esc(t('Combined rate; variable distribution is already included','Stawka łączna; dystrybucja zmienna jest już wliczona'))}</option></select></label>
-      <button type="button" data-wire-action="migration-preview" data-wire-focus="migration-preview"${locked||!state.wireMigrationChoice||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('Preview migration without saving','Pokaż podgląd migracji bez zapisu'))}</button>
-      ${p?`<section data-wire-migration-preview aria-label="${esc(t('Read-only server migration preview','Podgląd migracji z serwera, tylko odczyt'))}"><h4>${esc(p.name)}</h4><p>${esc(p.currency)} · ${esc(p.priceBasis)} · ${esc(p.validFrom||unknown)} → ${esc(p.validTo||unknown)}</p>
+      <button type="button" data-wire-action="migration-preview" data-wire-focus="migration-preview"${locked||!state.wireMigrationChoice||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('Preview without saving','Pokaż podgląd bez zapisu'))}</button>
+      ${p?`<section data-wire-migration-preview aria-label="${esc(t('Preview of the converted tariff','Podgląd przekształconej taryfy'))}"><h4>${esc(p.name)}</h4><p>${esc(p.currency)} · ${esc(p.priceBasis)} · ${esc(p.validFrom||unknown)} → ${esc(p.validTo||unknown)}</p>
       <ul>${(p.zones||[]).map(z=>`<li>${esc(z.label||z.id)}: ${esc(z.energyRate??unknown)} / ${esc(z.variableRate??unknown)}</li>`).join('')}</ul>
       <ul>${(p.fixed||[]).map(f=>`<li>${esc(f.label)} [${esc(f.id)}]: ${esc(f.monthly??unknown)}</li>`).join('')}</ul>
-      <details><summary>${esc(t('Full server profile and provenance','Pełny profil i pochodzenie danych z serwera'))}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}
-      <label><input type="checkbox" data-wire-migration-ack data-wire-focus="migration-ack"${state.wireMigrationHistoricalAck?' checked':''}${locked||!executable||!p||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('I acknowledge any historical calculation changes from this migration. Archived reports remain unchanged.', 'Potwierdzam ewentualne zmiany obliczeń historycznych wynikające z tej migracji. Archiwalne raporty pozostają bez zmian.'))}</label>
-      <button type="button" data-wire-action="migration-save" data-wire-focus="migration-save"${locked||!executable||!migrationPreviewCurrent()||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('Save this migration','Zapisz tę migrację'))}</button>
-      ${state.wireMigrationWriteUnknown?`<p role="status">${esc(t('The write outcome is UNKNOWN. Saving again is blocked. Read the stored result; no retry is sent.', 'Wynik zapisu jest UNKNOWN. Ponowny zapis jest zablokowany. Odczytaj zapisany wynik; próba nie jest ponawiana.'))}</p><button type="button" data-wire-action="migration-confirm" data-wire-focus="migration-confirm"${locked||!p?' disabled':''}>${esc(t('Read and confirm the stored result','Odczytaj i potwierdź zapisany wynik'))}</button>`:''}
+      <details><summary>${esc(t('Full tariff data and where it comes from','Pełne dane taryfy i ich pochodzenie'))}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(p,null,2))}</pre></details></section>`:''}
+      <label><input type="checkbox" data-wire-migration-ack data-wire-focus="migration-ack"${state.wireMigrationHistoricalAck?' checked':''}${locked||!executable||!p||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('I accept that past calculations may change after this conversion. Archived reports remain unchanged.', 'Zgadzam się, że po przekształceniu mogą się zmienić obliczenia z przeszłości. Archiwalne raporty pozostają bez zmian.'))}</label>
+      <button type="button" data-wire-action="migration-save" data-wire-focus="migration-save"${locked||!executable||!migrationPreviewCurrent()||state.wireMigrationWriteUnknown?' disabled':''}>${esc(t('Save the converted tariff','Zapisz przekształconą taryfę'))}</button>
+      ${state.wireMigrationWriteUnknown?`<p role="status">${esc(t('It is not known whether the tariff was saved. Saving again is blocked until you read the saved tariff.', 'Nie wiadomo, czy taryfa została zapisana. Ponowny zapis jest zablokowany, dopóki nie odczytasz zapisanej taryfy.'))}</p><button type="button" data-wire-action="migration-confirm" data-wire-focus="migration-confirm"${locked||!p?' disabled':''}>${esc(t('Read and confirm the stored result','Odczytaj i potwierdź zapisany wynik'))}</button>`:''}
     </fieldset>`;
   };
   const previewMigration = async () => {
@@ -1513,7 +1506,7 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if(!current(token))return;
       if(!envelope(result)||result.status!=='ready'||result.migration_preview!==true||!object(result.profile)||result.profile.rateSemantics!==(legacyCombined?'legacy_combined':'components')||typeof result.tariff_id!=='string'||typeof result.version_id!=='string')throw {code:'malformed'};
       state.wireMigrationStale=false;state.wireMigrationPreview={envelope:clone(result),choice,legacyCombined,epoch:token.epoch};
-      message('not_checked',t('Server preview only. Nothing has been saved. Review the values and save separately if appropriate.', 'To tylko podgląd z serwera. Niczego nie zapisano. Sprawdź wartości i w razie potrzeby zapisz osobno.'));
+      message('not_checked',t('This is only a preview. Nothing has been saved. Review the values and save separately if appropriate.', 'To tylko podgląd. Niczego nie zapisano. Sprawdź wartości i w razie potrzeby zapisz osobno.'));
     }catch(_){if(current(token))message('error',t('This interpretation could not be previewed. The original tariff and drafts are unchanged.', 'Nie udało się wyświetlić tej interpretacji. Oryginalna taryfa i szkice pozostają bez zmian.'));}
     finally{if(current(token)){state.busy=false;render();}}
   };
@@ -1521,8 +1514,8 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     state.wireMigrationWriteUnknown=false;state.wireMigrationRequired=false;state.wireMigrationPreview=null;state.wireMigrationChoice='';state.wireMigrationHistoricalAck=false;state.wireMigrationStale=false;state.wireMigrationDirty=false;state.wireReadback=null;
     state.profile=clone(stored.profile);state.updated_at=stored.updated_at;state.backendAvailable=true;state.wireRequested={tariff_id:stored.tariff_id,version_id:stored.version_id};
     state.wireKey='version:'+stored.tariff_id+':'+stored.version_id;state._draftBaseline=clone(stored.profile);
-    if(dirty){state.wireConflict=true;state.writeUnconfirmed=true;message('unconfirmed',t('Migration is stored and confirmed. Your separate unsaved draft is preserved; reconcile it with the stored version.', 'Migracja jest zapisana i potwierdzona. Osobny niezapisany szkic został zachowany; porównaj go z zapisaną wersją.'));}
-    else{state.draft=clone(stored.profile);state.revision=stored.revision;state.wireConflict=false;state.writeUnconfirmed=false;message('success',t('Migration saved and confirmed by stored readback.', 'Migracja zapisana i potwierdzona odczytem.'));}
+    if(dirty){state.wireConflict=true;state.writeUnconfirmed=true;message('unconfirmed',t('The converted tariff is saved. Your other unsaved changes are kept; compare them with the saved version.', 'Przekształcona taryfa jest zapisana. Pozostałe niezapisane zmiany zachowano; porównaj je z zapisaną wersją.'));}
+    else{state.draft=clone(stored.profile);state.revision=stored.revision;state.wireConflict=false;state.writeUnconfirmed=false;message('success',t('The converted tariff is saved and confirmed.', 'Przekształcona taryfa jest zapisana i potwierdzona.'));}
     if(typeof onSaved==='function')onSaved(clone(stored));
   };
   const confirmMigrationResult = (stored, preview) => envelope(stored)&&stored.status==='ready'&&stored.migration_preview!==true
@@ -1542,9 +1535,9 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
       if(!confirmMigrationResult(stored,preview))throw {code:'unconfirmed'};
       finishMigration(stored,dirty);
     }catch(error){if(current(token)){
-      if(error?.code==='historical_edit_ack_required')message('error',t('Review the preview and explicitly acknowledge historical changes before a separate save.', 'Sprawdź podgląd i jawnie potwierdź zmiany historyczne przed osobnym zapisem.'));
-      else if(['tariff_revision_conflict','revision_conflict','conflict'].includes(error?.code)){state.wireMigrationStale=true;message('error',t('Revision conflict. Request a new read-only preview; this migration was not retried.', 'Konflikt rewizji. Poproś o nowy podgląd tylko do odczytu; nie ponowiono migracji.'));}
-      else if(error?.code==='invalid_tariff_profile'||!state.wireMigrationDispatched)message('error',t('Migration was not dispatched or was rejected before storage. Original values and drafts remain.', 'Migracja nie została przekazana lub została odrzucona przed zapisem. Oryginalne wartości i szkice pozostają.'));
+      if(error?.code==='historical_edit_ack_required')message('error',t('Check the preview and tick the confirmation about past dates before saving.', 'Sprawdź podgląd i przed zapisem zaznacz potwierdzenie dotyczące przeszłych dat.'));
+      else if(['tariff_revision_conflict','revision_conflict','conflict'].includes(error?.code)){state.wireMigrationStale=true;message('error',t('The tariff was changed elsewhere. Show the preview again; nothing was saved.', 'Taryfę zmieniono w innym miejscu. Pokaż podgląd ponownie; niczego nie zapisano.'));}
+      else if(error?.code==='invalid_tariff_profile'||!state.wireMigrationDispatched)message('error',t('The converted tariff was not saved. The original tariff and your changes are unchanged.', 'Przekształconej taryfy nie zapisano. Oryginalna taryfa i Twoje zmiany pozostają bez zmian.'));
       else{state.wireMigrationWriteUnknown=true;state.writeUnconfirmed=true;unknown();}
     }}finally{if(current(token)){state.busy=false;state.wireMigrationSaving=false;render();}}
   };
@@ -1553,16 +1546,16 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     const token=ticket(),preview=clone(state.wireMigrationPreview),dirty=state.wireMigrationDirty===true;state.busy=true;render();
     try{const stored=await call(token,{type:'ha_tools_email/get_tariff_profile',tariff_id:preview.envelope.tariff_id,version_id:preview.envelope.version_id});
       if(!current(token))return;if(!confirmMigrationResult(stored,preview))throw {code:'unconfirmed'};finishMigration(stored,dirty);
-    }catch(_){if(current(token))message('unconfirmed',t('Stored migration outcome remains unconfirmed. Saving again stays blocked.', 'Wynik zapisanej migracji nadal nie jest potwierdzony. Ponowny zapis pozostaje zablokowany.'));}
+    }catch(_){if(current(token))message('unconfirmed',t('It is still not known whether the tariff was saved. Saving again stays blocked.', 'Nadal nie wiadomo, czy taryfa została zapisana. Ponowny zapis pozostaje zablokowany.'));}
     finally{if(current(token)){state.busy=false;render();}}
   };
-  const wireFields = () => `${migrationControls()}<fieldset data-wire-panel><legend>${esc(t('Saved versions and server templates','Zapisane wersje i szablony serwera'))}</legend>
+  const wireFields = () => `${migrationControls()}<fieldset data-wire-panel><legend>${esc(t('Saved versions and templates','Zapisane wersje i szablony'))}</legend>
     <button type="button" data-wire-action="history" data-wire-focus="reload"${state.busy?' disabled':''}>${esc(t('Reload history','Wczytaj historię'))}</button>
     <button type="button" data-wire-action="templates" data-wire-focus="templates"${state.busy?' disabled':''}>${esc(t('Load G11 / G12 / G12w templates','Wczytaj szablony G11 / G12 / G12w'))}</button>
     ${state.wireConflict?`<button type="button" data-wire-action="stored"${state.busy?' disabled':''}>${esc(t('Use the newly loaded stored profile','Użyj właśnie wczytanego zapisanego profilu'))}</button>`:''}
-    <label>${esc(t('Saved tariff','Zapisana taryfa'))}<select data-wire-tariff data-wire-focus="tariff"${state.busy?' disabled':''}><option value="">${esc(t('Choose explicitly','Wybierz jawnie'))}</option>${(state.wireEnvelope?.tariffs||[]).map(tariff=>`<option value="${esc(tariff.id)}">${esc(tariff.name)}</option>`).join('')}</select></label>
-    <label>${esc(t('Saved version','Zapisana wersja'))}<select data-wire-history data-wire-focus="history"${state.busy?' disabled':''}><option value="">${esc(t('Choose explicitly','Wybierz jawnie'))}</option>${(state.wireEnvelope?.tariff_profiles||[]).map(v=>`<option value="${esc(v.version_id)}">${esc(v.profile.name)} · ${esc(v.profile.validFrom||t('Unknown start','Nieznany początek'))} → ${esc(v.profile.validTo||t('Open end','Bez daty końca'))}</option>`).join('')}</select></label>
-    <label>${esc(t('Server template (draft only)','Szablon serwera (tylko szkic)'))}<select data-wire-template data-wire-focus="template"${!mutable()?' disabled':''}><option value="">${esc(t('Choose explicitly','Wybierz jawnie'))}</option>${(state.wireTemplates||[]).map(item=>`<option value="${esc(item.id)}">${esc(item.id)}</option>`).join('')}</select></label>
+    <label>${esc(t('Saved tariff','Zapisana taryfa'))}<select data-wire-tariff data-wire-focus="tariff"${state.busy?' disabled':''}><option value="">${esc(t('Choose','Wybierz'))}</option>${(state.wireEnvelope?.tariffs||[]).map(tariff=>`<option value="${esc(tariff.id)}">${esc(tariff.name)}</option>`).join('')}</select></label>
+    <label>${esc(t('Saved version','Zapisana wersja'))}<select data-wire-history data-wire-focus="history"${state.busy?' disabled':''}><option value="">${esc(t('Choose','Wybierz'))}</option>${(state.wireEnvelope?.tariff_profiles||[]).map(v=>`<option value="${esc(v.version_id)}">${esc(v.profile.name)} · ${esc(v.profile.validFrom||t('Unknown start','Nieznany początek'))} → ${esc(v.profile.validTo||t('Open end','Bez daty końca'))}</option>`).join('')}</select></label>
+    <label>${esc(t('Template (draft only)','Szablon (tylko szkic)'))}<select data-wire-template data-wire-focus="template"${!mutable()?' disabled':''}><option value="">${esc(t('Choose','Wybierz'))}</option>${(state.wireTemplates||[]).map(item=>`<option value="${esc(item.id)}">${esc(item.id)}</option>`).join('')}</select></label>
     <p>${esc(t('A template never saves or activates itself. Set your effective date and prices. Existing fixed fees are retained. Drafts are kept when switching versions.', 'Szablon nie zapisuje ani nie aktywuje taryfy. Ustaw datę obowiązywania i własne ceny. Dotychczasowe opłaty stałe pozostają. Szkice są zachowane przy zmianie wersji.'))}</p></fieldset>
     <fieldset><legend>${esc(t('Fixed monthly fee rows','Składniki opłat stałych'))}</legend>${(state.draft.fixed||[]).map((f,i)=>`<div class="ht-tariff-grid">${field('fixed.'+i+'.id',t('Identifier','Identyfikator'))}${field('fixed.'+i+'.label',t('Label','Etykieta'))}${field('fixed.'+i+'.monthly',t('Monthly amount (blank = unknown)','Kwota miesięczna (pusta = nieznana)'),'number')}${button('remove-fixed:'+i,t('Remove fee row','Usuń składnik'))}</div>`).join('')}${button('add-fixed',t('Add fixed fee','Dodaj opłatę stałą'))}</fieldset>
     ${state.draft.requiresHolidayDates===true?`<label><input type="checkbox" data-wire-holidays data-wire-focus="holidays"${!mutable()?' disabled':''}>${esc(t('I reviewed the public holiday exceptions below; an empty list means no holidays selected.', 'Sprawdzono wyjątki świąteczne poniżej; pusta lista oznacza brak wybranych świąt.'))}</label>`:''}
@@ -1573,7 +1566,7 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     try{const result=await call(token,{type:'ha_tools_email/list_tariff_templates'});
       if(!current(token))return;
       if(!Array.isArray(result?.templates)||result.templates.length>8||result.templates.some(x=>!['G11','G12','G12w'].includes(x.id)||x.profile?.schema!==2||!Array.isArray(x.profile.zones)||!Array.isArray(x.profile.fixed)||!Array.isArray(x.profile.rules)||!Array.isArray(x.profile.exceptions)||x.profile.zones.some(z=>!object(z)||z.energyRate!==null||z.variableRate!==null)))throw {code:'malformed'};
-      state.wireTemplates=clone(result.templates);message('not_checked',t('Choose a server template explicitly. No changes have been saved.', 'Wybierz jawnie szablon serwera. Niczego nie zapisano.'));
+      state.wireTemplates=clone(result.templates);message('not_checked',t('Choose a template. Nothing has been saved.', 'Wybierz szablon. Niczego nie zapisano.'));
     }catch(_){if(current(token)){state.wireTemplates=[];message('error',t('Templates could not be confirmed. Draft preserved.','Nie potwierdzono szablonów. Zachowano szkic.'));}}
     finally{if(current(token)){state.busy=false;render();}}
   };
@@ -1630,17 +1623,17 @@ function createTariffSettingsV3({ root, getHass, language = 'en', state, validat
     const a = observe();
     if (state.busy && (!wireProfile || state.wireSaving) && (!available(a) || !canEdit(a)) && state.message) unknown();
     const p = state.draft;
-    root.innerHTML = `<style>${css}${family()?.css || ''}</style><section class="ht-tariff-v3" aria-label="${esc(t('Tariff settings', 'Ustawienia taryfy'))}"><h3>${esc(t('Your electricity tariff', 'Twoja taryfa energii'))}</h3><p>${esc(!canEdit(a) ? t('Prices and hours of the saved tariff.', 'Ceny i godziny zapisanej taryfy.') : wireProfile ? t('Choose server hours explicitly, then enter your prices, effective date and holiday exceptions.', 'Wybierz jawnie godziny serwera, a potem wpisz ceny, datę obowiązywania i wyjątki świąteczne.') : t('Enter your own rates and hours. Names G11/G12/G12w/G12n do not fill rates, holidays or schedules.', 'Wpisz własne ceny i godziny. Nazwy G11/G12/G12w/G12n nie uzupełniają cen, świąt ani harmonogramu.'))}</p>${
+    root.innerHTML = `<style>${css}${family()?.css || ''}</style><section class="ht-tariff-v3" aria-label="${esc(t('Tariff settings', 'Ustawienia taryfy'))}"><h3>${esc(t('Your electricity tariff', 'Twoja taryfa energii'))}</h3><p>${esc(!canEdit(a) ? t('Prices and hours of the saved tariff.', 'Ceny i godziny zapisanej taryfy.') : wireProfile ? t('Choose the hours from a template, then enter your prices, effective date and holiday exceptions.', 'Wybierz godziny z szablonu, a potem wpisz ceny, datę obowiązywania i wyjątki świąteczne.') : t('Enter your own rates and hours. Names G11/G12/G12w/G12n do not fill rates, holidays or schedules.', 'Wpisz własne ceny i godziny. Nazwy G11/G12/G12w/G12n nie uzupełniają cen, świąt ani harmonogramu.'))}</p>${
       !canEdit(a) ? `<p>${esc(t('Household access: read only.', 'Dostęp domownika: tylko odczyt.'))}</p>` : ''}${
-      !available(a) || state.backendAvailable === false ? `<p>${esc(t('Tariff backend unavailable. No local fallback.', 'Backend taryf jest niedostępny. Brak lokalnego zapisu zastępczego.'))}</p>` :
-        !Number.isSafeInteger(state.revision) ? `<p>${esc(t('Backend availability not checked. Load the tariff first.', 'Dostępność backendu nie została sprawdzona. Najpierw wczytaj taryfę.'))}</p>` : ''}
+      !available(a) || state.backendAvailable === false ? `<p>${esc(t('Tariffs are unavailable. Check HA Tools Email.', 'Taryfy są niedostępne. Sprawdź HA Tools Email.'))}</p>` :
+        !Number.isSafeInteger(state.revision) ? `<p>${esc(t('Load the tariff first.', 'Najpierw wczytaj taryfę.'))}</p>` : ''}
 ${invalidMarker(state.profile) ? `<p role="alert">${esc(t('The stored tariff is invalid. Create and save a valid replacement. No rates were guessed.', 'Zapisana taryfa jest niepoprawna. Utwórz i zapisz poprawny profil. Nie przyjęto domyślnych stawek.'))}</p>` : ''}
-${canEdit(a) ? `<div class="ht-tariff-grid">${field('type', t('Tariff name type', 'Typ nazwy taryfy'), 'text', ['Custom', 'G11', 'G12', 'G12w', 'G12n'].map(v => [v, v]))}${field('name', wireProfile?t('Tariff name (required)', 'Nazwa taryfy (wymagana)'):t('Tariff name (optional)', 'Nazwa taryfy (opcjonalna)'))}${field('currency', t('Currency ISO 4217', 'Waluta ISO 4217'))}${field('timezone', t('IANA timezone', 'Strefa czasowa IANA'))}${field('clock.mode', t('Tariff clock', 'Zegar taryfy'), 'text', [['civil', t('Civil time (DST)', 'Czas lokalny (zmiana czasu)')], ['fixed', t('Fixed UTC offset', 'Stałe przesunięcie UTC')]])}${field('clock.offsetMinutes', t('Fixed offset minutes', 'Stałe przesunięcie w minutach'), 'number')}${field('priceBasis', t('Price basis', 'Podstawa ceny'), 'text', [['gross', t('Gross', 'Brutto')], ['net', t('Net', 'Netto')]])}${field('validFrom', wireProfile?t('Valid from (required)', 'Obowiązuje od (wymagane)'):t('Valid from (optional)', 'Ważna od (opcjonalnie)'), 'date')}${field('validTo', wireProfile?t('Valid until (exclusive)', 'Do dnia (bez tego dnia)'):t('Valid to (optional)', 'Ważna do (opcjonalnie)'), 'date')}${wireProfile ? '' : field('fixedMonthly', t('Fixed monthly fee (separate)', 'Opłata stała miesięczna (osobno)'), 'number')}</div>
+${canEdit(a) ? `<div class="ht-tariff-grid">${field('type', t('Tariff name type', 'Typ nazwy taryfy'), 'text', ['Custom', 'G11', 'G12', 'G12w', 'G12n'].map(v => [v, v]))}${field('name', wireProfile?t('Tariff name (required)', 'Nazwa taryfy (wymagana)'):t('Tariff name (optional)', 'Nazwa taryfy (opcjonalna)'))}${field('currency', t('Currency (three letters, for example EUR)', 'Waluta (trzy litery, na przykład PLN)'))}${field('timezone', t('Time zone, for example Europe/Warsaw', 'Strefa czasowa, na przykład Europe/Warsaw'))}${field('clock.mode', t('Tariff clock', 'Zegar taryfy'), 'text', [['civil', t('Local time (with summer time)', 'Czas lokalny (z czasem letnim)')], ['fixed', t('Fixed time, no summer time', 'Stały czas, bez czasu letniego')]])}${field('clock.offsetMinutes', t('Fixed offset minutes', 'Stałe przesunięcie w minutach'), 'number')}${field('priceBasis', t('Price basis', 'Podstawa ceny'), 'text', [['gross', t('Gross', 'Brutto')], ['net', t('Net', 'Netto')]])}${field('validFrom', wireProfile?t('Valid from (required)', 'Obowiązuje od (wymagane)'):t('Valid from (optional)', 'Ważna od (opcjonalnie)'), 'date')}${field('validTo', wireProfile?t('Valid until (exclusive)', 'Do dnia (bez tego dnia)'):t('Valid to (optional)', 'Ważna do (opcjonalnie)'), 'date')}${wireProfile ? '' : field('fixedMonthly', t('Fixed monthly fee (separate)', 'Opłata stała miesięczna (osobno)'), 'number')}</div>
 ${wireProfile ? wireFields() : ''}
-<h3>${esc(t('Energy and variable fees per kWh', 'Energia i opłaty zmienne za kWh'))}</h3><p>${esc(wireProfile ? t('Empty fees stay unknown; zero is a known zero. Calendar fee shares are calculated by the backend.', 'Puste opłaty pozostają nieznane; zero jest znaną wartością. Udział opłat za okres oblicza backend.') : t('Empty = unknown; zero is a known zero. Fixed monthly fees are shown separately, never prorated.', 'Puste = nieznane; zero jest znaną wartością zero. Opłata stała jest osobna, bez proporcjonalnego naliczania.'))}</p>${
+<h3>${esc(t('Energy and variable fees per kWh', 'Energia i opłaty zmienne za kWh'))}</h3><p>${esc(wireProfile ? t('Empty fees stay unknown; zero is a known zero. The share of fees for a period is calculated for you.', 'Puste opłaty pozostają nieznane; zero jest znaną wartością. Udział opłat za okres jest obliczany automatycznie.') : t('Empty = unknown; zero is a known zero. Fixed monthly fees are shown separately, never prorated.', 'Puste = nieznane; zero jest znaną wartością zero. Opłata stała jest osobna, bez proporcjonalnego naliczania.'))}</p>${
 (p.zones || []).map((_, i) => `<fieldset><legend>${esc(t('Zone', 'Strefa'))} ${i + 1}</legend><div class="ht-tariff-grid">${field(`zones.${i}.id`, t('Zone ID', 'ID strefy'))}${field(`zones.${i}.label`, t('Zone label', 'Etykieta strefy'))}${field(`zones.${i}.energyRate`, t('Energy / kWh', 'Energia / kWh'), 'number')}${field(`zones.${i}.variableRate`, t('Variable fees / kWh (optional)', 'Opłaty zmienne / kWh (opcjonalne)'), 'number')}${field(`zones.${i}.classification`, t('Zone type (optional)', 'Rodzaj strefy (opcjonalnie)'), 'text', [['', t('Unknown', 'Nieznana')], ['cheap', t('Cheap', 'Tania')], ['expensive', t('Expensive', 'Droga')], ['mixed', t('Mixed', 'Mieszana')]])}</div>${mutable() ? button(`remove-zone:${i}`, t('Remove zone', 'Usuń strefę')) : ''}</fieldset>`).join('')}${mutable() ? button('add-zone', t('Add zone', 'Dodaj strefę')) : ''}${field('defaultZone', t('Default zone (optional)', 'Strefa domyślna (opcjonalna)'), 'text', zoneChoices())}
 <h3>${esc(t('Schedule rules', 'Reguły harmonogramu'))}</h3>${rows('rules')}${mutable() ? button('add-rule', t('Add rule', 'Dodaj regułę')) : ''}<h3>${esc(t('Date exceptions', 'Wyjątki dat'))}</h3>${rows('exceptions')}${mutable() ? button('add-exception', t('Add date exception', 'Dodaj wyjątek daty')) : ''}
-<details><summary>${esc(t('Advanced: absolute dynamic price feed', 'Zaawansowane: bezwzględne przedziały cen dynamicznych'))}</summary><p>${esc(t('Optional dynamic feed overrides schedule prices. Use explicit UTC/offset timestamps. Only this feed uses JSON. Each interval may include classification: cheap, expensive or mixed; omission means unknown.', 'Opcjonalny feed dynamiczny zastępuje ceny harmonogramu. Użyj znaczników UTC lub z przesunięciem. JSON służy wyłącznie temu feedowi. Przedział może mieć classification: cheap, expensive lub mixed; brak oznacza nieznaną strefę.'))}</p><label class="ht-tariff-field"><span>${esc(t('Dynamic feed JSON (empty = off)', 'Feed dynamiczny JSON (pusty = wyłączony)'))}</span><textarea data-feed="true"${mutable() ? '' : ' disabled'}>${esc(state.feedText ?? (p.dynamic == null ? '' : JSON.stringify(p.dynamic, null, 2)))}</textarea></label>${field('allowNegativeEnergy', t('Negative energy prices', 'Ujemne ceny energii'), 'text', [['false', t('Disabled', 'Wyłączone')], ['true', t('Explicitly allowed', 'Jawnie dozwolone')]])}</details>` : readView(p) + (wireProfile ? wireRead() : '')}
+<details><summary>${esc(t('Advanced: hourly prices', 'Zaawansowane: ceny godzinowe'))}</summary><p>${esc(t('Optional hourly prices replace the prices of the schedule. Enter them as JSON; each time needs its time zone (for example +01:00). An interval may say classification: cheap, expensive or mixed.', 'Opcjonalny feed dynamiczny zastępuje ceny harmonogramu. Użyj znaczników UTC lub z przesunięciem. JSON służy wyłącznie temu feedowi. Przedział może mieć classification: cheap, expensive lub mixed; brak oznacza nieznaną strefę.'))}</p><label class="ht-tariff-field"><span>${esc(t('Hourly prices as JSON (empty = off)', 'Ceny godzinowe jako JSON (puste = wyłączone)'))}</span><textarea data-feed="true"${mutable() ? '' : ' disabled'}>${esc(state.feedText ?? (p.dynamic == null ? '' : JSON.stringify(p.dynamic, null, 2)))}</textarea></label>${field('allowNegativeEnergy', t('Negative energy prices', 'Ujemne ceny energii'), 'text', [['false', t('Disabled', 'Wyłączone')], ['true', t('Allowed', 'Dozwolone')]])}</details>` : readView(p) + (wireProfile ? wireRead() : '')}
 <div role="status" aria-live="polite" data-status="${esc(state.status)}">${statusHtml()}${state.message ? ': ' + esc(localMessage()) : ''}</div><div class="ht-tariff-actions"><button type="button" data-action="load"${state.busy || guard.occupied() || !available(a) ? ' disabled' : ''}>${esc(t('Load stored tariff', 'Wczytaj zapisaną taryfę'))}</button>${canEdit(a) ? `<button type="button" data-action="save"${state.busy || guard.occupied() || !available(a) || state.writeUnconfirmed || state.backendAvailable === false || !Number.isSafeInteger(state.revision) ? ' disabled' : ''}>${esc(t('Save tariff', 'Zapisz taryfę'))}</button><button type="button" data-action="cancel"${state.busy || guard.occupied() ? ' disabled' : ''}>${esc(t('Cancel', 'Anuluj'))}</button>` : ''}</div></section>`;
     bindWire();
     root.querySelectorAll('[data-path]').forEach(el => el.addEventListener('input', () => {
@@ -1676,7 +1669,7 @@ ${wireProfile ? wireFields() : ''}
       try { const dynamic = state.feedText.trim() ? JSON.parse(state.feedText) : null;
         if (dynamic !== null && !object(dynamic)) throw Error();
         p.dynamic = dynamic; state.feedError = null; message('not_checked', '');
-      } catch (_) { state.feedError = t('Invalid dynamic feed JSON.', 'Niepoprawny JSON feedu dynamicznego.'); message('error', state.feedError); }
+      } catch (_) { state.feedError = t('The hourly prices are not valid JSON.', 'Ceny godzinowe nie są poprawnym JSON-em.'); message('error', state.feedError); }
       const badge = root.querySelector('[role=status]');
       if (badge) { badge.dataset.status = state.status; badge.innerHTML = statusHtml() + (state.message ? ': ' + esc(localMessage()) : ''); }
     });
@@ -2512,8 +2505,8 @@ function createTariffHostV3({ card, kind, createModel, legacyProfile, createSett
     [data-tariff-details]{margin:16px 0;min-width:0;max-width:100%}
     [data-tariff-details]>summary{min-height:44px;display:flex;align-items:center;padding:10px;border:1px solid var(--divider-color,#d8dce5);border-radius:10px;cursor:pointer;overflow-wrap:break-word}
     [data-tariff-details]>summary:focus-visible{outline:3px solid var(--primary-color,#395fd1);outline-offset:2px}
-    </style>${card._sharedTariffReadStatus === 'unconfirmed' ? `<p role="status">${text('Shared tariff could not be confirmed. Reload explicitly to confirm prices. No tariff cost is guessed.', 'Nie udało się potwierdzić wspólnej taryfy. Wczytaj ponownie, aby potwierdzić ceny. Koszt taryfy nie jest zgadywany.')}</p>` : ''}
-    ${card._energyPriceStatusV5 === 'backend_request_limit' ? `<p role="status">${text('This history exceeds the pricing limit. Choose a shorter period or simplify the tariff, then reload the tariff.', 'Ta historia przekracza limit wyceny. Wybierz krótszy okres lub uprość taryfę i wczytaj ją ponownie.')}</p>` : card._energyPriceStatusV5 === 'backend_unavailable' ? `<p role="status">${text('Energy pricing is unavailable. Check HA Tools Email and reload the tariff; unknown cost is not zero.', 'Wycena energii jest niedostępna. Sprawdź HA Tools Email i wczytaj taryfę ponownie; nieznany koszt nie oznacza zera.')}</p>` : ''}
+    </style>${card._sharedTariffReadStatus === 'unconfirmed' ? `<p role="status">${text('The shared tariff could not be confirmed. Reload to confirm the prices. Costs stay empty until then.', 'Nie udało się potwierdzić wspólnej taryfy. Wczytaj ponownie, aby potwierdzić ceny. Do tego czasu koszty są puste.')}</p>` : ''}
+    ${card._energyPriceStatusV5 === 'backend_request_limit' ? `<p role="status">${text('This history exceeds the pricing limit. Choose a shorter period or simplify the tariff, then reload the tariff.', 'Ta historia przekracza limit wyceny. Wybierz krótszy okres lub uprość taryfę i wczytaj ją ponownie.')}</p>` : card._energyPriceStatusV5 === 'backend_unavailable' ? `<p role="status">${card._hass?.user?.is_admin === true ? text('Energy pricing is unavailable. Check HA Tools Email and reload the tariff; unknown cost is not zero.', 'Wycena energii jest niedostępna. Sprawdź HA Tools Email i wczytaj taryfę ponownie; nieznany koszt nie oznacza zera.') : text('Energy costs are unavailable right now. An unknown cost is not zero.', 'Koszty energii są teraz niedostępne. Nieznany koszt nie oznacza zera.')}</p>` : ''}
     ${householdWithoutTariff() ? '' : `<details data-tariff-details${card._tariffSettingsOpen ? ' open' : ''}><summary>${text('Tariff settings', 'Ustawienia taryfy')}</summary>
     ${Object.hasOwn(card._config || {}, 'tariff_profile') ? `<p>${text('This card uses its own configured tariff. Shared settings apply to cards using the shared profile.', 'Ta karta używa własnej skonfigurowanej taryfy. Ustawienia współdzielone dotyczą kart korzystających ze wspólnego profilu.')}</p>` : ''}
     <div data-tariff-mount></div><div data-tariff-wire-mount hidden></div></details>`}`;
@@ -3086,9 +3079,9 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const label=complete?nativeCostLabel():p.status==='partial'?t('Partial cost recorded in HA','Niepełny koszt zapisany w HA'):t('HA recorded cost unavailable','Zapisany koszt HA niedostępny');
     const value=complete?nativeMoney(complete):p.status==='partial'?money(p.recorded_amount,p.currency):unknown();
     const prices=native.current_prices.map(row=>[esc(row.source_id),esc(row.status==='ready'?money(row.price,row.currency)+'/kWh':unknown()),esc(dateTime(row.observed_at))]);
-    return `<section data-analysis-native-pricing><h4>${esc(label)}</h4><p><strong>${esc(value)}</strong>${p.status==='partial'?' · '+esc(t('Recorded subset only; full-period cost unavailable','Tylko zapisany podzbiór; koszt całego okresu niedostępny')):''}</p><p class="analysis-note">${esc(nativeDisclaimer())}</p>
-      <details data-analysis-native-details><summary>${esc(t('Exact HA cost and source details','Dokładny koszt HA i źródło'))}</summary><p>${esc(label)}: ${esc(p.amount ?? p.recorded_amount ?? unknown())} ${esc(p.currency || '')}</p><p>${esc(t('Source hours measured / expected','Godziny źródeł zmierzone / oczekiwane'))}: ${esc(c.measured_source_hours)} / ${esc(c.expected_source_hours)}</p>${p.reason?`<p>${esc(p.reason)}</p>`:''}<ul>${native.provenance.map(row=>`<li>${esc(row.energy_source_id)} · ${esc(row.cost_statistic_id || unknown())}</li>`).join('')}</ul></details>
-      ${prices.length?`<h4>${esc(t('Current prices · now','Bieżące ceny · teraz'))}</h4><p class="analysis-note">${esc(t('Observed now; not a price for the selected period. No historical cost is calculated from these prices.','Odczytane teraz; nie są cenami za wybrany okres. Nie obliczamy z nich kosztu historycznego.'))}</p>${table(t('Current prices · now','Bieżące ceny · teraz'),[t('Source','Źródło'),t('Price now','Cena teraz'),t('Observed at','Czas odczytu')],prices)}<details data-analysis-native-price-details><summary>${esc(t('Exact current price values','Dokładne wartości bieżących cen'))}</summary><ul>${native.current_prices.map(row=>`<li>${esc(row.source_id)}: ${esc(row.price ?? unknown())} ${esc(row.currency || '')}/kWh · ${esc(row.origin)} · ${esc(row.observed_at)}</li>`).join('')}</ul></details>`:''}</section>`;
+    return `<section data-analysis-native-pricing><h4>${esc(label)}</h4><p><strong>${esc(value)}</strong>${p.status==='partial'?' · '+esc(t('Only part of the period was recorded; the cost of the whole period is unavailable','Zapisano tylko część okresu; koszt całego okresu jest niedostępny')):''}</p><p class="analysis-note">${esc(nativeDisclaimer())}</p>
+      <details data-analysis-native-details><summary>${esc(t('Exact HA cost and source details','Dokładny koszt HA i źródło'))}</summary><p>${esc(label)}: ${esc(p.amount ?? p.recorded_amount ?? unknown())} ${esc(p.currency || '')}</p><p>${esc(t('Source hours measured / expected','Godziny źródeł zmierzone / oczekiwane'))}: ${esc(c.measured_source_hours)} / ${esc(c.expected_source_hours)}</p><ul>${native.provenance.map(row=>`<li>${esc(row.energy_source_id)} · ${esc(row.cost_statistic_id || unknown())}</li>`).join('')}</ul></details>
+      ${prices.length?`<h4>${esc(t('Current prices · now','Bieżące ceny · teraz'))}</h4><p class="analysis-note">${esc(t('Observed now; not a price for the selected period. No historical cost is calculated from these prices.','Odczytane teraz; nie są cenami za wybrany okres. Nie obliczamy z nich kosztu historycznego.'))}</p>${table(t('Current prices · now','Bieżące ceny · teraz'),[t('Source','Źródło'),t('Price now','Cena teraz'),t('Observed at','Czas odczytu')],prices)}<details data-analysis-native-price-details><summary>${esc(t('Exact current price values','Dokładne wartości bieżących cen'))}</summary><ul>${native.current_prices.map(row=>`<li>${esc(row.source_id)}: ${esc(row.price ?? unknown())} ${esc(row.currency || '')}/kWh · ${esc(dateTime(row.observed_at))}</li>`).join('')}</ul></details>`:''}</section>`;
   };
   // Common readings are a separate producer comparison, not the displayed subtotal.
   const kpiComparison = (snapshot,data=false) => {
@@ -3221,7 +3214,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const components=known=>[
       [t('Known energy cost','Znany koszt energii'),known?.energy_cost],
       [t('Known distribution cost','Znany koszt dystrybucji'),known?.variable_cost],
-      [t('Known legacy usage cost','Znany dawny koszt zużycia'),known?.legacy_combined_cost]
+      [t('Known usage cost (earlier tariff)','Znany koszt zużycia (wcześniejsza taryfa)'),known?.legacy_combined_cost]
     ].map(([label,value])=>`${label}: ${amount(value)}`).join(' · ');
     const entries=proof.zones.filter(zone=>zone&&typeof zone.version_id==='string'&&typeof zone.zone_id==='string').map(zone=>{
       const rate=(snapshot.rates||[]).find(r=>r.version_id===zone.version_id);
@@ -3234,7 +3227,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const u=proof.unattributed;
     // Missing, measured-but-unattributed, and a genuine recorded zero remain distinct.
     entries.push({key:null,color:null,text:`${t('Unattributed','Bez przypisania do strefy')} · ${t('Recorded','Zarejestrowano')}: ${quantity(u.recorded_kwh)} · ${components(u.known_costs)} · ${t('Measured time','Czas pomiaru')}: ${quantity(u.measured_seconds,'s')} · ${t('Missing time','Brakujący czas')}: ${quantity(u.missing_seconds,'s')}`});
-    return {entries,note:`${currency||t('Currency unavailable','Waluta niedostępna')} · ${basis(proof.price_basis)} · ${proof.status==='ready'&&proof.reconciles_recorded_kwh?(period?t('Complete selected-period breakdown','Pełne rozbicie wybranego okresu'):t('Complete interval breakdown','Pełne rozbicie przedziału')):(period?t('Selected period; known recorded amounts only','Wybrany okres; tylko znane zarejestrowane kwoty'):t('Partial interval; known amounts only','Niepełny przedział; tylko znane kwoty'))}${proof.reconciles_recorded_kwh?'':' · '+(period?t('Selected-period energy is not reconciled','Energia wybranego okresu nie jest uzgodniona'):t('Interval energy is not reconciled','Energia przedziału nie jest uzgodniona'))}${proof.reconciles_known_costs?'':' · '+t('Known costs are not fully reconciled','Znane koszty nie są w pełni uzgodnione')}`};
+    return {entries,note:`${currency||t('Currency unavailable','Waluta niedostępna')} · ${basis(proof.price_basis)} · ${proof.status==='ready'&&proof.reconciles_recorded_kwh?(period?t('Complete selected-period breakdown','Pełne rozbicie wybranego okresu'):t('Complete interval breakdown','Pełne rozbicie przedziału')):(period?t('Selected period; known recorded amounts only','Wybrany okres; tylko znane zarejestrowane kwoty'):t('Partial interval; known amounts only','Niepełny przedział; tylko znane kwoty'))}${proof.reconciles_recorded_kwh?'':' · '+(period?t('The zones do not add up to the energy of the selected period','Suma stref nie zgadza się z energią wybranego okresu'):t('The zones do not add up to the energy of this interval','Suma stref nie zgadza się z energią przedziału'))}${proof.reconciles_known_costs?'':' · '+t('Known costs do not add up exactly','Znane koszty nie sumują się dokładnie')}`};
   };
   const zonesMarkup=(snapshot,row)=>{
     const result=zoneEntries(snapshot,row);
@@ -3318,7 +3311,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     return z;
   };
   const periodZonesMarkup=snapshot=>{
-    if(!Object.hasOwn(snapshot,'period_summary'))return `<p data-analysis-zone-note class="analysis-note">${esc((snapshot.chart?.bins||[]).some(zoneProof)?t('Select a chart interval or open Data for tariff-zone details. No whole-period zone total is supplied.','Wybierz przedział na wykresie lub otwórz Dane, aby odczytać strefy taryfy. Serwer nie podał sumy stref za cały okres.'):t('Energy by tariff zone: no server breakdown.','Energia według stref taryfy: brak rozbicia z serwera.'))}</p>`;
+    if(!Object.hasOwn(snapshot,'period_summary'))return `<p data-analysis-zone-note class="analysis-note">${esc((snapshot.chart?.bins||[]).some(zoneProof)?t('Select a chart interval or open Data for tariff-zone details. A zone total for the whole period is not available.','Wybierz przedział na wykresie lub otwórz Dane, aby odczytać strefy taryfy. Suma stref za cały okres nie jest dostępna.'):t('Energy by tariff zone: no breakdown available.','Energia według stref taryfy: brak rozbicia.'))}</p>`;
     const frame=periodWindow(snapshot),proof=periodZoneProof(snapshot,frame),share=shareProof(snapshot,frame),peak=peakProof(snapshot,frame);
     const none=t('No data: a matching breakdown for this selected period is unavailable.','Brak danych: rozbicie dla wybranego okresu jest niedostępne.');
     const title=`<h4>${esc(t('Energy by tariff zone','Energia według stref taryfy'))}</h4>`;
@@ -3444,12 +3437,12 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
       `<p class="analysis-note">${esc(t('Assignments follow the current Home Assistant registry. No room and unmeasured energy are separate. Group costs exclude household fixed fees.','Przypisania pochodzą z aktualnego rejestru Home Assistant. Bez pokoju i Niezmierzone są osobnymi pozycjami. Koszty grup nie obejmują opłat stałych gospodarstwa.'))}</p>`;
     return `<section data-analysis-groups>${deviceCostNote(groups)}<h3>${esc(t('Energy flow — from and to','Przepływ energii — skąd i dokąd'))}</h3>${options.view==='data'?'':flow.markup}<div${options.view==='data'?'':' class="analysis-group-summary"'}><div><h4>${esc(flow.groupReady?t('Selected groups · share of household energy','Wybrane grupy · udział energii gospodarstwa'):t('Selected groups','Wybrane grupy'))}</h4>
       <ol class="analysis-ranking" data-analysis-ranking>${rows.map(({id,label,row})=>`<li data-analysis-rank-id="${esc(id)}" class="${id==='unmeasured'?'analysis-unmeasured':''}"><div><strong><i class="analysis-flow-swatch ${id==='unmeasured'?'analysis-hatched':'rank-'+(colors.get(id)??4)}" aria-hidden="true"></i>${esc(label)}</strong><span>${esc(options.view==='data'?quantity(row.kwh):briefEnergy(row.kwh))}${flow.groupReady?` · <span data-analysis-rank-share>${esc(options.view==='data'?percentage(shareGeometry(row.kwh,snapshot.totals?.kwh)):briefPercent(shareGeometry(row.kwh,snapshot.totals?.kwh)))}</span>`:''} · ${esc(groupMoney(row.usage_cost,options.view!=='data'))}</span></div><div class="analysis-track" aria-hidden="true"><span class="analysis-rank rank-${colors.get(id)??4}" style="width:${width(row.kwh,max)}%"></span></div></li>`).join('')}</ol>
-      ${!rows.length?`<p>${esc(unknown())}</p>`:''}${options.view==='data'?'':`<details data-analysis-unmeasured-details><summary>${esc(t('Unmeasured energy explained','Co oznacza energia niezmierzona'))}</summary>`}<p class="analysis-note" data-analysis-unmeasured-explanation>${esc(groups?.energy_domain==='grid_import'?t('Unmeasured = grid import − sum of disjoint measured device amounts. Parent residuals and children are counted once. This is not the same as devices with no room. Fixed fees belong only to the household.','Niezmierzone = import z sieci − suma rozłącznych ilości zmierzonych urządzeń. Reszty urządzeń nadrzędnych i dzieci liczone są raz. To osobna pozycja od urządzeń bez pokoju. Opłaty stałe dotyczą tylko gospodarstwa.'):t('Unmeasured energy is separate from devices with no room. An import remainder is unavailable for this energy source.','Energia niezmierzona jest osobna od urządzeń bez pokoju. Dla tego źródła nie można podać reszty importu.'))}</p>
+      ${!rows.length?`<p>${esc(unknown())}</p>`:''}${options.view==='data'?'':`<details data-analysis-unmeasured-details><summary>${esc(t('Unmeasured energy explained','Co oznacza energia niezmierzona'))}</summary>`}<p class="analysis-note" data-analysis-unmeasured-explanation>${esc(groups?.energy_domain==='grid_import'?t('Unmeasured = grid import − measured devices. A device and the devices behind it are counted once. This is not the same as devices with no room. Fixed fees belong only to the household.','Niezmierzone = import z sieci − suma rozłącznych ilości zmierzonych urządzeń. Reszty urządzeń nadrzędnych i dzieci liczone są raz. To osobna pozycja od urządzeń bez pokoju. Opłaty stałe dotyczą tylko gospodarstwa.'):t('Unmeasured energy is separate from devices with no room. An import remainder is unavailable for this energy source.','Energia niezmierzona jest osobna od urządzeń bez pokoju. Dla tego źródła nie można podać reszty importu.'))}</p>
       ${options.view==='data'?'':'</details>'}</div>
       ${periodZonesMarkup(snapshot)}</div>
       ${options.view==='data'?details:`<details data-analysis-group-details><summary>${esc(t('Group measurements and costs','Pomiary i koszty grup'))}</summary>${details}</details>`}</section>`;
   };
-  const costLabels = {energy_cost:t('Energy','Energia'),variable_cost:t('Variable distribution','Dystrybucja zmienna'),legacy_combined_cost:t('Legacy combined usage','Dawny łączny koszt zużycia'),fixed_cost:t('Fixed fees for period','Opłaty stałe za okres'),total_cost:t('Total','Razem')};
+  const costLabels = {energy_cost:t('Energy','Energia'),variable_cost:t('Variable distribution','Dystrybucja zmienna'),legacy_combined_cost:t('Usage (earlier tariff, one rate)','Koszt zużycia (wcześniejsza taryfa, jedna stawka)'),fixed_cost:t('Fixed fees for period','Opłaty stałe za okres'),total_cost:t('Total','Razem')};
   const feeLabels = {subscription:t('Subscription','Abonament'),capacity:t('Capacity','Opłata mocowa'),distribution:t('Fixed distribution','Dystrybucja stała'),other:t('Other','Pozostałe')};
   const weekdays = pl ? ['pon','wt','śr','czw','pt','sob','nd'] : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   const ruleText = rule => [
@@ -3497,9 +3490,9 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
         combined.every(row=>row&&typeof row.zone_id==='string'&&zoneIds.includes(row.zone_id)&&(row.usage_rate===null||typeof row.usage_rate==='string'&&valid(row.usage_rate)))&&
         new Set(combined.map(row=>row.zone_id)).size===zones.length;
       const combinedRates=new Map(combinedValid?combined.map(row=>[row.zone_id,row.usage_rate]):[]);
-      const clock=profile.clock?.mode==='fixed'?t('Fixed UTC offset','Stałe przesunięcie UTC')+': '+quantity(profile.clock.offsetMinutes,'min',true):profile.clock?.mode==='civil'?t('Civil tariff clock','Czas lokalny taryfy'):unknown();
+      const clock=profile.clock?.mode==='fixed'?t('Fixed time, no summer time','Stały czas, bez czasu letniego')+': '+quantity(profile.clock.offsetMinutes,'min',true):profile.clock?.mode==='civil'?t('Local time of the tariff','Czas lokalny taryfy'):unknown();
       const monthly=Object.entries(feeLabels).filter(([key])=>Object.hasOwn(rate.fixed_monthly || {},key)).map(([key,label])=>`<li>${esc(label)}: <strong>${esc(summaryMoney(rate.fixed_monthly[key],rate.currency))}</strong> / ${esc(t('month','miesiąc'))}</li>`);
-      if(rate.legacy_combined_monthly!=null)monthly.push(`<li>${esc(t('Legacy combined monthly fee','Dawna łączna opłata miesięczna'))}: <strong>${esc(summaryMoney(rate.legacy_combined_monthly,rate.currency))}</strong> / ${esc(t('month','miesiąc'))}</li>`);
+      if(rate.legacy_combined_monthly!=null)monthly.push(`<li>${esc(t('Monthly fee (earlier tariff, one amount)','Opłata miesięczna (wcześniejsza taryfa, jedna kwota)'))}: <strong>${esc(summaryMoney(rate.legacy_combined_monthly,rate.currency))}</strong> / ${esc(t('month','miesiąc'))}</li>`);
       const dynamic=(profile.dynamic?.intervals || []).map(row=>[esc(`${dateTime(row.from)} – ${dateTime(row.to)}`),esc(summaryRate(row.energyRate,rate.currency)),esc(summaryRate(row.variableRate,rate.currency))]);
       return `<article class="analysis-rate76-card" data-analysis-rate76-version="${esc(rate.version_id)}"><h4>${esc(t('Rates effective from','Stawki obowiązujące od'))} ${esc(date(rate.valid_from))}${rate.valid_to?' – '+esc(date(rate.valid_to)):''}</h4>
         <p class="analysis-rate76-meta">${esc(rate.currency || unknown())} · ${esc(basis(rate.price_basis))} · ${esc(profile.timezone || unknown())} · ${esc(clock)}</p>
@@ -3510,7 +3503,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
         }).join('')}</ul>
         ${!zones.length?`<p>${esc(unknown())}</p>`:''}
         ${dynamic.length?table(t('Dynamic rate intervals','Przedziały stawek dynamicznych'),[t('Period','Okres'),t('Energy / kWh','Energia / kWh'),t('Distribution / kWh','Dystrybucja / kWh')],dynamic,'class="analysis-rate76-table"'):''}
-        <p class="analysis-rate76-meta">${esc(t('Monthly fees · metadata, not another period charge','Opłaty miesięczne · metadane, bez ponownego naliczania'))}</p><ul class="analysis-rate76-monthly">${monthly.join('') || `<li>${esc(unknown())}</li>`}</ul></article>`;
+        <p class="analysis-rate76-meta">${esc(t('Monthly fees · for information, already counted in the period','Opłaty miesięczne · informacyjnie, już policzone w okresie'))}</p><ul class="analysis-rate76-monthly">${monthly.join('') || `<li>${esc(unknown())}</li>`}</ul></article>`;
     }).join('');
     const versions=(snapshot.rates || []).map(rate=>{
       const profile=rate.profile || {},zones=profile.zones || [],label=id=>zones.find(zone=>zone.id===id)?.label || t('Unnamed zone','Strefa bez nazwy');
@@ -3518,13 +3511,13 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
       const ruleRows=[...(profile.rules || []).map(rule=>[esc(t('Rule','Reguła')),esc(label(rule.zone)),esc(ruleText(rule))]),...(profile.exceptions || []).map(rule=>[esc(t('Exception','Wyjątek')),esc(label(rule.zone)),esc(ruleText(rule))])];
       const dynamic=(profile.dynamic?.intervals || []).map(row=>[esc(`${dateTime(row.from)} – ${dateTime(row.to)}`),esc(money(row.energyRate,rate.currency)),esc(money(row.variableRate,rate.currency))]);
       const fees=Object.entries(feeLabels).filter(([key])=>Object.hasOwn(rate.fixed_monthly || {},key)).map(([key,label])=>[esc(label),`<span data-analysis-monthly="${key}">${esc(money(rate.fixed_monthly[key],rate.currency))}</span>`]);
-      if (rate.legacy_combined_monthly != null) fees.push([esc(t('Legacy combined monthly fee','Dawna łączna opłata miesięczna')),esc(money(rate.legacy_combined_monthly,rate.currency))]);
-      return `<section class="analysis-rate-version"><h4>${esc(t('Rates effective from','Stawki obowiązujące od'))} ${esc(date(rate.valid_from))}${rate.valid_to ? ' – '+esc(date(rate.valid_to)) : ''}</h4><p>${esc(rate.currency || unknown())} · ${esc(basis(rate.price_basis))} · ${esc(profile.timezone || unknown())} · ${esc(profile.clock?.mode === 'fixed' ? t('Fixed UTC offset','Stałe przesunięcie UTC')+': '+quantity(profile.clock.offsetMinutes,'min',true) : profile.clock?.mode === 'civil' ? t('Civil tariff clock','Czas lokalny taryfy') : unknown())}</p>
+      if (rate.legacy_combined_monthly != null) fees.push([esc(t('Monthly fee (earlier tariff, one amount)','Opłata miesięczna (wcześniejsza taryfa, jedna kwota)')),esc(money(rate.legacy_combined_monthly,rate.currency))]);
+      return `<section class="analysis-rate-version"><h4>${esc(t('Rates effective from','Stawki obowiązujące od'))} ${esc(date(rate.valid_from))}${rate.valid_to ? ' – '+esc(date(rate.valid_to)) : ''}</h4><p>${esc(rate.currency || unknown())} · ${esc(basis(rate.price_basis))} · ${esc(profile.timezone || unknown())} · ${esc(profile.clock?.mode === 'fixed' ? t('Fixed time, no summer time','Stały czas, bez czasu letniego')+': '+quantity(profile.clock.offsetMinutes,'min',true) : profile.clock?.mode === 'civil' ? t('Local time of the tariff','Czas lokalny taryfy') : unknown())}</p>
         ${table(t('Tariff rates per kWh','Stawki taryfy za kWh'),[t('Zone','Strefa'),rate.rate_semantics === 'legacy_combined' ? t('Combined usage / kWh','Łączna stawka zużycia / kWh') : t('Energy / kWh','Energia / kWh'),t('Distribution / kWh','Dystrybucja / kWh'),t('Application','Stosowanie')],rateRows)}
         ${ruleRows.length ? table(t('Schedules and exceptions','Godziny i wyjątki'),[t('Type','Rodzaj'),t('Zone','Strefa'),t('Calendar rules','Reguły kalendarza')],ruleRows) : ''}
         ${dynamic.length ? table(t('Dynamic rate intervals','Przedziały stawek dynamicznych'),[t('Period','Okres'),t('Energy / kWh','Energia / kWh'),t('Distribution / kWh','Dystrybucja / kWh')],dynamic) : ''}
-        ${table(t('Monthly fees · metadata, not another period charge','Opłaty miesięczne · metadane, bez ponownego naliczania'),[t('Component','Składnik'),t('Amount / month','Kwota / miesiąc')],fees)}
-        <details><summary>${esc(t('Rate provenance','Pochodzenie stawek'))}</summary><p>${esc(rate.provenance || unknown())}</p><p>${esc(rate.version_id)}</p><p>UTC / ${esc(t('source validity','ważność źródłowa'))}: ${esc(rate.valid_from)} – ${esc(rate.valid_to)}</p></details></section>`;
+        ${table(t('Monthly fees · for information, already counted in the period','Opłaty miesięczne · informacyjnie, już policzone w okresie'),[t('Component','Składnik'),t('Amount / month','Kwota / miesiąc')],fees)}
+        <details><summary>${esc(t('Where the rates come from','Skąd pochodzą stawki'))}</summary><p>${esc(rate.provenance || unknown())}</p><p>UTC / ${esc(t('valid in the source','ważność w źródle'))}: ${esc(rate.valid_from)} – ${esc(rate.valid_to)}</p></details></section>`;
     }).join('');
     const proof=periodZoneProof(snapshot,periodWindow(snapshot));
     const zoneReady=proof?.status==='ready'&&currencyKnown&&positive(total.usage_cost)&&proof.zones.every(zone=>zone.complete&&positive(zone.usage_cost)&&compare(zone.usage_cost,total.usage_cost)<=0);
@@ -3532,7 +3525,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const zoneGraphic=!data&&zoneReady?`<div class="analysis-rate76-track" aria-hidden="true">${proof.zones.map(zone=>`<span data-analysis-rate76-bar style="background:${zoneColor(zone.version_id,zone.zone_id,snapshot)};width:${width(zone.usage_cost,Number(total.usage_cost))}%" title="${esc(proofZoneTitle(zone,snapshot)+': '+summaryMoney(zone.usage_cost,proof.currency))}"></span>`).join('')}</div>`:'';
     const zoneRows=proof?.zones.map(zone=>{
       const rate=(snapshot.rates || []).find(row=>row.version_id===zone.version_id),complete=proof.status==='ready'&&zone.complete;
-      const known=[[t('Known energy cost','Znany koszt energii'),'energy_cost'],[t('Known distribution cost','Znany koszt dystrybucji'),'variable_cost'],[t('Known legacy usage cost','Znany dawny koszt zużycia'),'legacy_combined_cost']].map(([label,key])=>`${label}: ${summaryMoney(zone.known_costs[key],proof.currency)}`).join(' · ');
+      const known=[[t('Known energy cost','Znany koszt energii'),'energy_cost'],[t('Known distribution cost','Znany koszt dystrybucji'),'variable_cost'],[t('Known usage cost (earlier tariff)','Znany koszt zużycia (wcześniejsza taryfa)'),'legacy_combined_cost']].map(([label,key])=>`${label}: ${summaryMoney(zone.known_costs[key],proof.currency)}`).join(' · ');
       return `<li data-analysis-rate76-zone="${esc(zone.version_id+'|'+zone.zone_id)}"><span class="analysis-rate76-swatch" style="background:${zoneColor(zone.version_id,zone.zone_id,snapshot)}" aria-hidden="true"></span><div><strong>${esc(proofZoneTitle(zone,snapshot))}</strong><span class="analysis-rate76-meta"> · ${esc(t('Rates from','Stawki od'))} ${esc(rate?date(rate.valid_from):unknown())}</span><p>${esc(complete?summaryEnergy(zone.kwh):t('Recorded','Zarejestrowano')+': '+summaryEnergy(zone.recorded_kwh))} · <strong>${esc(summaryMoney(complete?zone.usage_cost:null,proof.currency))}</strong></p>${!complete?`<p class="analysis-rate76-meta">${esc(known)}</p>`:''}</div></li>`;
     }).join('') || '';
     const level=['areas','floors','devices'].includes(options.level)?options.level:'areas';
@@ -3552,13 +3545,13 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
         ${costGraphic}<ul class="analysis-rate76-legend">${componentLegend}</ul>
         ${!costReady?`<p class="analysis-rate76-meta">${esc(t('A complete positive cost breakdown is unavailable. Available amounts retain their signs.','Pełne dodatnie rozbicie kosztu jest niedostępne. Dostępne kwoty zachowują swój znak.'))}</p>`:compare(total.total_cost,'0')===0?`<p class="analysis-rate76-meta">${esc(t('Zero cost','Koszt zerowy'))}</p>`:''}
         ${data?costTable:`<details class="analysis-rate76-history"><summary>${esc(t('Exact cost components','Dokładne składniki kosztu'))}</summary>${costTable}</details>`}
-        ${snapshot.fees?.components?`<details class="analysis-rate76-history" data-analysis-fee-details><summary>${esc(t('Fixed fee components for period','Składniki opłat stałych za okres'))}</summary>${table(t('Fixed fee components for period','Składniki opłat stałych za okres'),[t('Component','Składnik'),t('Cost','Koszt')],Object.entries(snapshot.fees.components).map(([key,value])=>[esc(feeLabels[key]||t('Legacy combined fee','Dawna opłata łączna')),esc(money(value,total.currency))]))}</details>`:''}</section>
+        ${snapshot.fees?.components?`<details class="analysis-rate76-history" data-analysis-fee-details><summary>${esc(t('Fixed fee components for period','Składniki opłat stałych za okres'))}</summary>${table(t('Fixed fee components for period','Składniki opłat stałych za okres'),[t('Component','Składnik'),t('Cost','Koszt')],Object.entries(snapshot.fees.components).map(([key,value])=>[esc(feeLabels[key]||t('Fee (earlier tariff, one amount)','Opłata (wcześniejsza taryfa, jedna kwota)')),esc(money(value,total.currency))]))}</details>`:''}</section>
       <section class="analysis-rate76-card" data-analysis-rate76-zones><h4>${esc(t('Cost by tariff zone','Koszt według stref taryfy'))}</h4><p class="analysis-rate76-meta">${esc(t('Whole selected period · usage cost without fixed fees','Cały wybrany okres · koszt zużycia bez opłat stałych'))}</p>${zoneGraphic}
-        ${proof?`<ul class="analysis-rate76-zone-list">${zoneRows}</ul>${proof.status!=='ready'?`<p class="analysis-rate76-meta">${esc(proof.status==='partial'?t('Incomplete period · recorded energy and known costs only','Niepełny okres · tylko zarejestrowana energia i znane koszty'):t('No tariff cost data for this period','Brak kosztów taryfy za ten okres'))}</p>`:''}`:`<p>${esc(t('No data: matching whole-period zone costs are unavailable.','Brak danych: brak zgodnych kosztów stref za cały okres.'))}</p>`}
-        ${zoneDetails?`<details class="analysis-rate76-history"><summary>${esc(t('Zone coverage and provenance','Pokrycie i pochodzenie stref'))}</summary><p>${esc(zoneDetails.note)}</p><ul>${zoneDetails.entries.map(entry=>`<li>${esc(entry.text)}</li>`).join('')}</ul></details>`:''}</section></div>
+        ${proof?`<ul class="analysis-rate76-zone-list">${zoneRows}</ul>${proof.status!=='ready'?`<p class="analysis-rate76-meta">${esc(proof.status==='partial'?t('Incomplete period · recorded energy and known costs only','Niepełny okres · tylko zarejestrowana energia i znane koszty'):t('No tariff cost data for this period','Brak kosztów taryfy za ten okres'))}</p>`:''}`:`<p>${esc(t('No data: zone costs for the whole period are unavailable.','Brak danych: brak zgodnych kosztów stref za cały okres.'))}</p>`}
+        ${zoneDetails?`<details class="analysis-rate76-history"><summary>${esc(t('Zone coverage and sources','Pokrycie i źródła stref'))}</summary><p>${esc(zoneDetails.note)}</p><ul>${zoneDetails.entries.map(entry=>`<li>${esc(entry.text)}</li>`).join('')}</ul></details>`:''}</section></div>
       <section class="analysis-rate76-card" data-analysis-rate76-groups>${deviceCostNote(groups)}<h4>${esc(groupTitle)}</h4><p class="analysis-rate76-meta">${esc(groups.currency || unknown())} · ${esc(basis(groups.price_basis))}</p><ol class="analysis-rate76-rank-list">${ranked}</ol>${data?'':`<details data-analysis-rate76-group-values><summary>${esc(t('Group measurements and costs','Pomiary i koszty grup'))}</summary>${groupValues}</details>`}${!groupRows.length?`<p>${esc(unknown())}</p>`:''}<p class="analysis-rate76-meta">${esc(t('Group costs exclude household fixed fees. No room and unmeasured energy are separate. Bars rank known nonnegative costs in the same currency and basis.','Koszty grup nie obejmują opłat stałych gospodarstwa. Bez pokoju i Niezmierzone to osobne pozycje. Paski porównują znane nieujemne koszty w tej samej walucie i podstawie.'))}</p></section></div>
-      <section><h4>${esc(t('Same measured energy in alternative tariffs · no activation','Ta sama zmierzona energia w innych taryfach · bez aktywacji'))}</h4><div class="analysis-rate76-alternatives">${alternativeRows.map(row=>`<article class="analysis-rate76-card" data-analysis-rate76-alternative><strong>${esc(row.tariff_name || t('Unnamed tariff','Taryfa bez nazwy'))}</strong><p>${esc(summaryEnergy(row.kwh))} · <strong>${esc(summaryMoney(row.total_cost,row.currency))}</strong> · ${esc(basis(row.price_basis))}</p><p>${esc(comparable(row)?t('Difference','Różnica')+': '+summaryMoney(row.delta_cost,row.currency,true):t('No comparable difference','Brak porównywalnej różnicy'))}</p><p class="analysis-rate76-meta">${esc(t('Same measured energy · no activation','Ta sama zmierzona energia · bez aktywacji'))}</p></article>`).join('') || `<p>${esc(t('No alternative tariff comparison available','Brak porównania alternatywnej taryfy'))}</p>`}</div>
-      ${alternativeRows.length?`<details class="analysis-rate76-history"><summary>${esc(t('Alternative tariff values','Wartości alternatywnych taryf'))}</summary>${table(t('Same measured energy in alternative tariffs · no activation','Ta sama zmierzona energia w innych taryfach · bez aktywacji'),[t('Tariff','Taryfa'),'kWh',t('Total cost','Koszt całkowity'),t('Delta','Różnica')],alternatives)}</details>`:''}</section>
+      <section><h4>${esc(t('The same measured energy in other tariffs · your tariff does not change','Ta sama zmierzona energia w innych taryfach · Twoja taryfa się nie zmienia'))}</h4><div class="analysis-rate76-alternatives">${alternativeRows.map(row=>`<article class="analysis-rate76-card" data-analysis-rate76-alternative><strong>${esc(row.tariff_name || t('Unnamed tariff','Taryfa bez nazwy'))}</strong><p>${esc(summaryEnergy(row.kwh))} · <strong>${esc(summaryMoney(row.total_cost,row.currency))}</strong> · ${esc(basis(row.price_basis))}</p><p>${esc(comparable(row)?t('Difference','Różnica')+': '+summaryMoney(row.delta_cost,row.currency,true):t('No comparable difference','Brak porównywalnej różnicy'))}</p><p class="analysis-rate76-meta">${esc(t('The same measured energy · your tariff does not change','Ta sama zmierzona energia · Twoja taryfa się nie zmienia'))}</p></article>`).join('') || `<p>${esc(t('No alternative tariff comparison available','Brak porównania alternatywnej taryfy'))}</p>`}</div>
+      ${alternativeRows.length?`<details class="analysis-rate76-history"><summary>${esc(t('Alternative tariff values','Wartości alternatywnych taryf'))}</summary>${table(t('The same measured energy in other tariffs · your tariff does not change','Ta sama zmierzona energia w innych taryfach · Twoja taryfa się nie zmienia'),[t('Tariff','Taryfa'),'kWh',t('Total cost','Koszt całkowity'),t('Difference','Różnica')],alternatives)}</details>`:''}</section>
       <details class="analysis-rate76-history" data-analysis-rate-history><summary>${esc(t('Rates, schedules and history','Stawki, godziny i historia'))}</summary>${versions || `<p>${esc(unknown())}</p>`}</details>
       <p class="analysis-rate76-meta">${esc(t('Fixed fees apply once to the household period. Alternatives use the same measurements.','Opłaty stałe dotyczą jednokrotnie całego okresu gospodarstwa. Alternatywy korzystają z tych samych pomiarów.'))}</p></section>`;
   };
@@ -3568,7 +3561,7 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
     const signedValue=row=>row.status === 'ready' ? quantity(row.delta_kwh,'kWh',true) : unknown();
     return `<section><h3>${esc(t('Period comparison','Porównanie okresów'))}</h3><p>${esc(comparisons[kind])} · ${esc(ready ? comparison.comparison_scope === 'common_measurements' ? t('Common measurements only','Tylko wspólne pomiary') : t('Calendar totals','Sumy kalendarzowe') : unknown())}</p>
       ${chart(snapshot,options)}
-      ${table(t('Household comparison','Porównanie gospodarstwa'),[t('Measurement','Pomiar'),t('Current','Bieżący'),t('Baseline','Odniesienie'),t('Delta','Różnica')],[
+      ${table(t('Household comparison','Porównanie gospodarstwa'),[t('Measurement','Pomiar'),t('Current','Bieżący'),t('Baseline','Odniesienie'),t('Difference','Różnica')],[
         [esc(t('Energy','Energia')),esc(quantity(comparison.current_kwh)),esc(quantity(comparison.baseline_kwh)),esc(ready ? quantity(comparison.delta_kwh,'kWh',true) : unknown())],
         [esc(t('Percentage change','Zmiana procentowa')),'','',esc(ready ? quantity(comparison.percent,'%',true) : unknown())],
         [esc(t('Usage cost without fixed fees','Koszt zużycia bez opłat stałych')),esc(money(costs.current?.usage_cost,currency)),esc(money(costs.baseline?.usage_cost,baselineCurrency)),esc(costs.status === 'ready' ? money(costs.delta_cost,currency,true) : unknown())],
@@ -3578,8 +3571,8 @@ function createEnergyAnalysisViewV53({card, format} = {}) {
       ${(comparison.baseline_periods||[]).length?`${options.view==='data'?'':`<details data-analysis-baseline-period-details><summary>${esc(t('Comparison dates','Daty porównania'))}</summary>`}${(comparison.baseline_periods||[]).map(period=>`<p>${esc(t('Baseline period','Okres odniesienia'))}: ${esc(range(period))}</p>`).join('')}${options.view==='data'?'':'</details>'}`:''}
       <section data-analysis-comparison-groups><h4>${esc(t('Change by group','Zmiana według grup'))}</h4>
       ${options.view === 'data' ? '' : `<ul class="analysis-deltas">${rows.map(({id,label,row})=>`<li class="${id === 'unmeasured' ? 'analysis-unmeasured' : ''}"><div>${esc(label)} <strong>${esc(signedValue(row))}</strong></div><div class="analysis-delta-track" aria-hidden="true"><span class="${String(row.delta_kwh).startsWith('-') ? 'analysis-decrease' : 'analysis-increase'}" style="width:${width(row.status === 'ready' ? row.delta_kwh : null,max)/2}%"></span></div></li>`).join('')}</ul>`}
-      ${options.view==='data'?'':`<details data-analysis-comparison-details><summary>${esc(t('Group comparison values','Wartości porównania grup'))}</summary>`}${table(t('Group comparison · server deltas','Porównanie grup · różnice z serwera'),[t('Group','Grupa'),t('Energy delta','Różnica energii'),t('Usage cost delta','Różnica kosztu zużycia'),t('Change','Zmiana'),t('Current coverage','Pokrycie bieżące'),t('Baseline coverage','Pokrycie odniesienia')],rows.map(({label,row})=>[esc(label),esc(signedValue(row)),esc(row.status === 'ready' ? money(row.delta_usage_cost,groups.currency,true) : unknown()),esc(row.status === 'ready' ? quantity(row.percent,'%',true) : unknown()),esc(coverage(row.coverage?.current)),esc(row.coverage?.baseline != null ? coverage(row.coverage.baseline) : (row.coverage?.baselines || []).map(coverage).join(' · ') || unknown())]))}
-      <p class="analysis-note">${esc(t('Group coverage and calendar masks may differ from household coverage. Unknown deltas are not zero.','Pokrycie i maski kalendarzowe grup mogą różnić się od pokrycia gospodarstwa. Nieznana różnica nie oznacza zera.'))}</p>${options.view==='data'?'':'</details>'}</section></section>`;
+      ${options.view==='data'?'':`<details data-analysis-comparison-details><summary>${esc(t('Group comparison values','Wartości porównania grup'))}</summary>`}${table(t('Group comparison · differences','Porównanie grup · różnice'),[t('Group','Grupa'),t('Energy difference','Różnica energii'),t('Usage cost difference','Różnica kosztu zużycia'),t('Change','Zmiana'),t('Current coverage','Pokrycie bieżące'),t('Baseline coverage','Pokrycie odniesienia')],rows.map(({label,row})=>[esc(label),esc(signedValue(row)),esc(row.status === 'ready' ? money(row.delta_usage_cost,groups.currency,true) : unknown()),esc(row.status === 'ready' ? quantity(row.percent,'%',true) : unknown()),esc(coverage(row.coverage?.current)),esc(row.coverage?.baseline != null ? coverage(row.coverage.baseline) : (row.coverage?.baselines || []).map(coverage).join(' · ') || unknown())]))}
+      <p class="analysis-note">${esc(t('Groups can have readings for other hours than the whole household. An unknown difference is not zero.','Grupy mogą mieć odczyty z innych godzin niż całe gospodarstwo. Nieznana różnica nie oznacza zera.'))}</p>${options.view==='data'?'':'</details>'}</section></section>`;
   };
   const markup = (snapshot, options = {}) => {
     const section=['overview','rates','comparison'].includes(options.section) ? options.section : 'overview';
@@ -3760,9 +3753,9 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
   function detail(row,dto,state){
     if(!row)return `<p>${esc(t('No completed intervals.','Brak zakończonych przedziałów.'))}</p>`;
     const partial=state.resolution==='day'&&!row.complete;
-    const known=partial?`<p data-pattern-known-subtotal>${esc(t('Partial date — recorded energy and known subtotals, not a full-day total.','Niepełna data — zarejestrowana energia i znane sumy częściowe, bez sumy całej doby.'))}</p><dl><dt>${esc(t('Recorded energy','Zarejestrowana energia'))}</dt><dd>${esc(quantity(row.recorded_kwh))}</dd>${[['energy_cost',t('Known energy cost','Znany koszt energii')],['variable_cost',t('Known variable cost','Znany koszt zmienny')],['legacy_combined_cost',t('Known legacy usage cost','Znany dawny koszt zużycia')]].map(([key,title])=>`<dt>${esc(title)}</dt><dd>${esc(money(row.known_costs[key],row))}</dd>`).join('')}</dl>`:'';
-    return `<p>${esc(label(row))} · ${esc(row.complete?t('Measured interval','Zmierzony przedział'):t('Partial / missing','Niepełne / brak'))}</p><dl><dt>kWh</dt><dd>${esc(quantity(row.kwh))}</dd><dt>${esc(t('Energy cost','Koszt energii'))}</dt><dd>${esc(money(row.energy_cost,row))}</dd><dt>${esc(t('Variable fees','Opłaty zmienne'))}</dt><dd>${esc(money(row.variable_cost,row))}</dd><dt>${esc(t('Usage cost without household fixed fees','Koszt zużycia bez stałych opłat gospodarstwa'))}</dt><dd>${esc(money(row.usage_cost,row))}</dd><dt>${esc(t('Legacy combined usage cost','Dawny łączny koszt zużycia'))}</dt><dd>${esc(money(row.legacy_combined_cost,row))}</dd></dl>${known}${pricingNote(row)?`<p>${esc(pricingNote(row))}</p>`:''}<p>${esc(currency(row))} · ${esc(priceBasis(row))}</p>
-      <details data-pattern-exact><summary>${esc(t('Full values and time details','Pełne wartości i szczegóły czasu'))}</summary><p>${esc(t('Interval ID','Identyfikator przedziału'))}: ${esc(row.id)}</p><p>UTC: ${esc(row.start)} — ${esc(row.end)}</p><p>${esc(t('Local interval and offsets','Przedział lokalny i przesunięcia'))}: ${esc(row.local_start)} — ${esc(row.local_end)}</p><p>${esc(row.timezone)} · ${esc(t('Repeated-hour occurrence','Wystąpienie powtórzonej godziny'))}: ${esc(ui.number(row.fold))}</p><p>${esc(t('Measured / expected seconds','Zmierzone / oczekiwane sekundy'))}: ${esc(ui.number(row.measured_seconds))} / ${esc(ui.number(row.expected_seconds))}</p>${row.crosses_local_date?`<p>${esc(t('This measurement crosses a local midnight and has not been split.','Ten pomiar przecina lokalną północ i nie został podzielony.'))}</p>`:''}${row.raw_costs?`<dl>${Object.entries(row.raw_costs).map(([key,value])=>`<dt>${esc(key==='energy_cost'?t('Unrounded source energy cost','Niezaokrąglony źródłowy koszt energii'):key==='variable_cost'?t('Unrounded source variable cost','Niezaokrąglony źródłowy koszt zmienny'):t('Unrounded source legacy cost','Niezaokrąglony źródłowy dawny koszt'))}</dt><dd>${esc(money(value,row))}</dd>`).join('')}</dl>`:''}</details>`;
+    const known=partial?`<p data-pattern-known-subtotal>${esc(t('Partial date — recorded energy and known subtotals, not a full-day total.','Niepełna data — zarejestrowana energia i znane sumy częściowe, bez sumy całej doby.'))}</p><dl><dt>${esc(t('Recorded energy','Zarejestrowana energia'))}</dt><dd>${esc(quantity(row.recorded_kwh))}</dd>${[['energy_cost',t('Known energy cost','Znany koszt energii')],['variable_cost',t('Known variable cost','Znany koszt zmienny')],['legacy_combined_cost',t('Known usage cost (earlier tariff)','Znany koszt zużycia (wcześniejsza taryfa)')]].map(([key,title])=>`<dt>${esc(title)}</dt><dd>${esc(money(row.known_costs[key],row))}</dd>`).join('')}</dl>`:'';
+    return `<p>${esc(label(row))} · ${esc(row.complete?t('Measured interval','Zmierzony przedział'):t('Partial / missing','Niepełne / brak'))}</p><dl><dt>kWh</dt><dd>${esc(quantity(row.kwh))}</dd><dt>${esc(t('Energy cost','Koszt energii'))}</dt><dd>${esc(money(row.energy_cost,row))}</dd><dt>${esc(t('Variable fees','Opłaty zmienne'))}</dt><dd>${esc(money(row.variable_cost,row))}</dd><dt>${esc(t('Usage cost without household fixed fees','Koszt zużycia bez stałych opłat gospodarstwa'))}</dt><dd>${esc(money(row.usage_cost,row))}</dd><dt>${esc(t('Usage cost (earlier tariff, one rate)','Koszt zużycia (wcześniejsza taryfa, jedna stawka)'))}</dt><dd>${esc(money(row.legacy_combined_cost,row))}</dd></dl>${known}${pricingNote(row)?`<p>${esc(pricingNote(row))}</p>`:''}<p>${esc(currency(row))} · ${esc(priceBasis(row))}</p>
+      <details data-pattern-exact><summary>${esc(t('Full values and time details','Pełne wartości i szczegóły czasu'))}</summary><p>UTC: ${esc(row.start)} — ${esc(row.end)}</p><p>${esc(t('Local interval and offsets','Przedział lokalny i przesunięcia'))}: ${esc(row.local_start)} — ${esc(row.local_end)}</p><p>${esc(row.timezone)} · ${esc(t('Repeated hour, occurrence','Wystąpienie powtórzonej godziny'))}: ${esc(ui.number(row.fold))}</p><p>${esc(t('Measured / expected seconds','Zmierzone / oczekiwane sekundy'))}: ${esc(ui.number(row.measured_seconds))} / ${esc(ui.number(row.expected_seconds))}</p>${row.crosses_local_date?`<p>${esc(t('This measurement crosses a local midnight and has not been split.','Ten pomiar przecina lokalną północ i nie został podzielony.'))}</p>`:''}${row.raw_costs?`<dl>${Object.entries(row.raw_costs).map(([key,value])=>`<dt>${esc(key==='energy_cost'?t('Unrounded source energy cost','Niezaokrąglony źródłowy koszt energii'):key==='variable_cost'?t('Unrounded source variable cost','Niezaokrąglony źródłowy koszt zmienny'):t('Unrounded source cost (earlier tariff)','Niezaokrąglony źródłowy koszt (wcześniejsza taryfa)'))}</dt><dd>${esc(money(value,row))}</dd>`).join('')}</dl>`:''}</details>`;
   }
   // HA Tools Email leaves a day's total empty when one source lacks readings; the recorded
   // energy and known costs of that day are still drawn, marked as partial.
@@ -3811,7 +3804,7 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
   }
   function dataTable(current,state){
     const partial=row=>state.resolution==='day'&&!row.complete;
-    return `<div class="patterns-table" data-pattern-control="table" data-analysis-action="pattern-keyboard" tabindex="0" role="region" aria-label="${esc(t('Measured data table','Tabela zmierzonych danych'))}"><table><caption>${esc(t('Exact measured values · fixed fees remain at household level','Dokładne wartości zmierzone · opłaty stałe pozostają na poziomie gospodarstwa'))}</caption><thead><tr>${[t('Date / hour','Data / godzina'),'kWh',t('Energy cost','Koszt energii'),t('Variable fees','Opłaty zmienne'),t('Usage cost','Koszt zużycia'),t('Legacy combined usage cost','Dawny łączny koszt zużycia'),t('Price basis','Podstawa ceny'),t('Coverage / known subtotal','Pokrycie / znana suma częściowa')].map(value=>`<th scope="col">${esc(value)}</th>`).join('')}</tr></thead><tbody>${current.map(row=>`<tr data-pattern-row="${esc(row.id)}" data-kwh="${esc(row.kwh===null?'null':row.kwh)}" data-energy-cost="${esc(row.energy_cost===null?'null':row.energy_cost)}" data-variable-cost="${esc(row.variable_cost===null?'null':row.variable_cost)}" data-timezone="${esc(row.timezone)}"><th scope="row">${esc(label(row))}</th><td>${esc(quantity(row.kwh))}</td><td>${esc(money(row.energy_cost,row))}</td><td>${esc(money(row.variable_cost,row))}</td><td>${esc(money(row.usage_cost,row))}</td><td>${esc(money(row.legacy_combined_cost,row))}</td><td>${esc(priceBasis(row))}</td><td>${esc(row.complete?t('Measured','Zmierzone'):t('Partial / missing','Niepełne / brak'))}${partial(row)?`<br>${esc(t('Recorded energy','Zarejestrowana energia'))}: ${esc(quantity(row.recorded_kwh))}<br>${esc(t('Known energy cost','Znany koszt energii'))}: ${esc(money(row.known_costs.energy_cost,row))}<br>${esc(t('Known variable cost','Znany koszt zmienny'))}: ${esc(money(row.known_costs.variable_cost,row))}`:''}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="patterns-table" data-pattern-control="table" data-analysis-action="pattern-keyboard" tabindex="0" role="region" aria-label="${esc(t('Measured data table','Tabela zmierzonych danych'))}"><table><caption>${esc(t('Exact measured values · fixed fees remain at household level','Dokładne wartości zmierzone · opłaty stałe pozostają na poziomie gospodarstwa'))}</caption><thead><tr>${[t('Date / hour','Data / godzina'),'kWh',t('Energy cost','Koszt energii'),t('Variable fees','Opłaty zmienne'),t('Usage cost','Koszt zużycia'),t('Usage cost (earlier tariff, one rate)','Koszt zużycia (wcześniejsza taryfa, jedna stawka)'),t('Price basis','Podstawa ceny'),t('Coverage / known subtotal','Pokrycie / znana suma częściowa')].map(value=>`<th scope="col">${esc(value)}</th>`).join('')}</tr></thead><tbody>${current.map(row=>`<tr data-pattern-row="${esc(row.id)}" data-kwh="${esc(row.kwh===null?'null':row.kwh)}" data-energy-cost="${esc(row.energy_cost===null?'null':row.energy_cost)}" data-variable-cost="${esc(row.variable_cost===null?'null':row.variable_cost)}" data-timezone="${esc(row.timezone)}"><th scope="row">${esc(label(row))}</th><td>${esc(quantity(row.kwh))}</td><td>${esc(money(row.energy_cost,row))}</td><td>${esc(money(row.variable_cost,row))}</td><td>${esc(money(row.usage_cost,row))}</td><td>${esc(money(row.legacy_combined_cost,row))}</td><td>${esc(priceBasis(row))}</td><td>${esc(row.complete?t('Measured','Zmierzone'):t('Partial / missing','Niepełne / brak'))}${partial(row)?`<br>${esc(t('Recorded energy','Zarejestrowana energia'))}: ${esc(quantity(row.recorded_kwh))}<br>${esc(t('Known energy cost','Znany koszt energii'))}: ${esc(money(row.known_costs.energy_cost,row))}<br>${esc(t('Known variable cost','Znany koszt zmienny'))}: ${esc(money(row.known_costs.variable_cost,row))}`:''}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function markup(dto,state={},transport={}){
     state=normalize(dto,state);
@@ -3833,8 +3826,8 @@ function createEnergyPatternsViewV53({card,width=356}={}) {
       <div class="patterns-controls patterns-point-controls">${button('previous',t('Previous row','Poprzedni wiersz'),'step','previous',index<=0)}${select('point',t('Point details (arrows, Home / End)','Szczegóły punktu (strzałki, Home / End)'),current.map(row=>[row.id,label(row)]),state.selected,current.length===0)}${button('next',t('Next row','Następny wiersz'),'step','next',index<0||index>=current.length-1)}</div>
       <div data-pattern-detail role="status" aria-live="polite">${detail(selected,dto,state)}</div>
       <details data-pattern-weekdays${state.weekdaysOpen?' open':''}><summary data-pattern-control="weekdays" data-analysis-action="pattern-weekdays">${esc(t('Weekday averages · complete days only','Średnie według dnia tygodnia · tylko pełne dni'))}</summary><ul>${weekdays}</ul></details>
-      <details data-pattern-source><summary>${esc(t('Source and time details','Źródło i szczegóły czasu'))}</summary><p>${esc(t('Measurement calendar','Kalendarz pomiarów'))}: ${esc(dto.window.timezone)} · ${esc(ui.number(dto.patterns.represented_days))}/${esc(ui.number(dto.window.days))} ${esc(t('represented local dates','obecnych dat lokalnych'))}</p><p>UTC: ${esc(dto.window.start)} — ${esc(dto.window.end)}</p><p>${esc(t('Only complete local days have day totals. Measured hours remain available on partial dates. DST gaps have no bucket; repeated hours retain distinct absolute IDs and offsets.','Tylko pełne dni lokalne mają sumę doby. Zmierzone godziny pozostają dostępne dla niepełnych dat. Luki po zmianie czasu nie mają przedziału; powtórzone godziny zachowują odrębne identyfikatory czasu i przesunięcia.'))}</p></details>
-      <details data-pattern-fees><summary>${esc(t('Household fixed fees · separate from these intervals','Stałe opłaty gospodarstwa · osobno od tych przedziałów'))}</summary><p>${esc(money(dto.totals.fixed_cost,dto.totals))}</p>${dto.fees.details?`<dl>${Object.entries(dto.fees.details.components||{}).map(([key,value])=>`<dt>${esc(({subscription:t('Subscription','Abonament'),capacity:t('Capacity','Opłata mocowa'),distribution:t('Fixed distribution','Dystrybucja stała'),other:t('Other','Pozostałe')})[key]||t('Legacy fixed fee','Dawna opłata stała'))}</dt><dd>${esc(money(value,dto.totals))}</dd>`).join('')}</dl>`:''}${dto.rates.map(rate=>`<section><h4>${esc(t('Monthly rates effective from','Stawki miesięczne obowiązujące od'))} ${esc(ui.calendarDate(rate.valid_from)||rate.valid_from)}${rate.valid_to?' – '+esc(ui.calendarDate(rate.valid_to)||rate.valid_to):''}</h4><p>${esc(currency(rate))} · ${esc(priceBasis(rate))}</p><dl>${Object.entries(rate.fixed_monthly||{}).map(([key,value])=>`<dt>${esc(({subscription:t('Subscription','Abonament'),capacity:t('Capacity','Opłata mocowa'),distribution:t('Fixed distribution','Dystrybucja stała'),other:t('Other','Pozostałe')})[key]||t('Fixed fee','Opłata stała'))}</dt><dd>${esc(money(value,rate))}</dd>`).join('')}${rate.legacy_combined_monthly!==null&&rate.legacy_combined_monthly!==undefined?`<dt>${esc(t('Legacy combined monthly fee','Dawna łączna opłata miesięczna'))}</dt><dd>${esc(money(rate.legacy_combined_monthly,rate))}</dd>`:''}</dl></section>`).join('')}</details></section>`;
+      <details data-pattern-source><summary>${esc(t('Source and time details','Źródło i szczegóły czasu'))}</summary><p>${esc(t('Measurement calendar','Kalendarz pomiarów'))}: ${esc(dto.window.timezone)} · ${esc(ui.number(dto.patterns.represented_days))}/${esc(ui.number(dto.window.days))} ${esc(t('days with readings','dni z odczytami'))}</p><p>UTC: ${esc(dto.window.start)} — ${esc(dto.window.end)}</p><p>${esc(t('Only complete days have a day total. Measured hours stay available on incomplete days. When the clock changes, a skipped hour is left out and a repeated hour is shown twice.','Tylko pełne dni mają sumę doby. Zmierzone godziny niepełnych dni pozostają dostępne. Przy zmianie czasu pominięta godzina nie jest pokazana, a powtórzona jest pokazana dwa razy.'))}</p></details>
+      <details data-pattern-fees><summary>${esc(t('Household fixed fees · separate from these intervals','Stałe opłaty gospodarstwa · osobno od tych przedziałów'))}</summary><p>${esc(money(dto.totals.fixed_cost,dto.totals))}</p>${dto.fees.details?`<dl>${Object.entries(dto.fees.details.components||{}).map(([key,value])=>`<dt>${esc(({subscription:t('Subscription','Abonament'),capacity:t('Capacity','Opłata mocowa'),distribution:t('Fixed distribution','Dystrybucja stała'),other:t('Other','Pozostałe')})[key]||t('Fixed fee (earlier tariff)','Opłata stała (wcześniejsza taryfa)'))}</dt><dd>${esc(money(value,dto.totals))}</dd>`).join('')}</dl>`:''}${dto.rates.map(rate=>`<section><h4>${esc(t('Monthly rates effective from','Stawki miesięczne obowiązujące od'))} ${esc(ui.calendarDate(rate.valid_from)||rate.valid_from)}${rate.valid_to?' – '+esc(ui.calendarDate(rate.valid_to)||rate.valid_to):''}</h4><p>${esc(currency(rate))} · ${esc(priceBasis(rate))}</p><dl>${Object.entries(rate.fixed_monthly||{}).map(([key,value])=>`<dt>${esc(({subscription:t('Subscription','Abonament'),capacity:t('Capacity','Opłata mocowa'),distribution:t('Fixed distribution','Dystrybucja stała'),other:t('Other','Pozostałe')})[key]||t('Fixed fee','Opłata stała'))}</dt><dd>${esc(money(value,rate))}</dd>`).join('')}${rate.legacy_combined_monthly!==null&&rate.legacy_combined_monthly!==undefined?`<dt>${esc(t('Monthly fee (earlier tariff, one amount)','Opłata miesięczna (wcześniejsza taryfa, jedna kwota)'))}</dt><dd>${esc(money(rate.legacy_combined_monthly,rate))}</dd>`:''}</dl></section>`).join('')}</details></section>`;
   }
   const styles=()=>`.energy-patterns-v53{display:block;container-type:inline-size;container-name:energy-patterns;min-width:0;max-width:100%;width:100%;font-size:14px;line-height:1.5;color:var(--primary-text-color);overflow-wrap:break-word}.energy-patterns-v53 *{box-sizing:border-box}.energy-patterns-v53 h3{font-size:1em;margin:8px 0}.energy-patterns-v53 .patterns-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;align-items:end;margin:12px 0}.energy-patterns-v53 label{display:grid;gap:4px;min-width:0;font-size:12px}.energy-patterns-v53 select,.energy-patterns-v53 button{min-height:44px;min-width:44px;max-width:100%;padding:8px;font:inherit;font-size:14px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}.energy-patterns-v53 select{width:100%;min-width:0}.energy-patterns-v53 button{cursor:pointer}.energy-patterns-v53 button:disabled{opacity:.6}.energy-patterns-v53 button[aria-pressed="true"]{border:2px solid var(--primary-color)}.energy-patterns-v53 :is(button,select,summary,svg,[tabindex]):focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}.energy-patterns-v53 .patterns-switch{display:flex;gap:8px;flex-wrap:wrap}.energy-patterns-v53 [data-pattern-plot]{min-width:0;max-width:100%;width:100%}.energy-patterns-v53 svg{display:block;width:100%;max-width:100%;height:250px}.energy-patterns-v53 svg text{fill:var(--primary-text-color);font:14px system-ui,sans-serif}.energy-patterns-v53 .patterns-table{max-width:100%;overflow:auto}.energy-patterns-v53 table{width:100%;border-collapse:collapse;font-size:14px}.energy-patterns-v53 th,.energy-patterns-v53 td{padding:8px;text-align:start;vertical-align:top;border-bottom:1px solid var(--divider-color)}.energy-patterns-v53 caption{text-align:start;font-weight:600;padding:8px 0}.energy-patterns-v53 [data-pattern-detail]{padding:12px;border:1px solid var(--divider-color);border-radius:8px}.energy-patterns-v53 dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px}.energy-patterns-v53 dd{margin:0;overflow-wrap:break-word;font-variant-numeric:tabular-nums}.energy-patterns-v53 summary{min-height:44px;padding:10px 0;cursor:pointer}.energy-patterns-v53 details{border-top:1px solid var(--divider-color);margin-top:12px}.energy-patterns-v53 [data-pattern-range]{font-size:12px;color:var(--secondary-text-color)}@container energy-patterns (max-width:390px){.energy-patterns-v53 .patterns-controls{grid-template-columns:minmax(0,1fr)}.energy-patterns-v53 .patterns-point-controls{grid-template-columns:1fr 1fr}.energy-patterns-v53 .patterns-point-controls label{grid-row:1;grid-column:1/-1}}`;
   return {markup,styles,normalize,rows};
@@ -3882,7 +3875,7 @@ function createEnergyAnalysisHostV53({card}) {
     const html=`<style>${view.styles()}</style>` +
       (section==='patterns'?view.markup(state.status==='ready'&&state.snapshot?.kind==='patterns'?state.snapshot:null,patterns,state):state.status==='ready' ? view.markup(state.snapshot,{...selection,...options,section}) :
         `<p role="status">${state.status==='loading'?text('Loading energy analysis…','Ładowanie analizy energii…'):
-          state.status==='error'?text('Energy analysis unavailable. Access or backend response could not be confirmed.','Analiza energii niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.'):text('Energy analysis','Analiza energii')}</p>`) +
+          state.status==='error'?text('Energy analysis is unavailable. Check your access and try again.','Analiza energii jest niedostępna. Sprawdź dostęp i spróbuj ponownie.'):text('Energy analysis','Analiza energii')}</p>`) +
       `<button type="button" data-analysis-action="retry">${text('Retry','Ponów')}</button>`;
     // Live updates repeat the same view; unchanged markup keeps open details, scroll and focus.
     if(html===painted.html && painted.root===root && painted.first===root.firstChild && painted.first)return;
@@ -4225,7 +4218,7 @@ this._installTariffConsumerV3();
 
   _patternsPriceReason(reason) {
     const known = {
-      mixed_rate_bucket: ['Mixed price within measured bucket', 'Różne ceny w zmierzonym przedziale'],
+      mixed_rate_bucket: ['Different prices within this interval', 'Różne ceny w zmierzonym przedziale'],
       missing_rate: ['Missing historical rate', 'Brak stawki historycznej'],
       invalid_measurement: ['Missing measurement', 'Brak pomiaru'],
       invalid_profile: ['Invalid tariff profile', 'Nieprawidłowy profil taryfy'],
@@ -4283,12 +4276,12 @@ this._installTariffConsumerV3();
     return `<section class="patterns-measured" aria-label="${t('Measured patterns', 'Zmierzone wzorce')}">
       <h3>${t('Your measured consumption', 'Twoje zmierzone zużycie')}</h3>
       <p data-pattern-range data-pattern-source-summary>Energy Dashboard · ${t('Sources', 'Źródła')}: ${_esc(format.number(data.source.length))} · ${data.from === null ? t('No data', 'Brak danych') : `${_esc(format.range(new Date(data.from).toISOString(), new Date(data.to).toISOString()))} · ${_esc(format.timeZone)}`} · ${data.hours.filter(r => !r.missing).length}/${data.hours.length} ${t('measured hours', 'zmierzonych godzin')}</p>
-      ${!data.source.length || data.partialWindow || data.hours.some(r => r.missing) ? `<p data-pattern-coverage-warning role="status">${!data.source.length ? t('No Energy Dashboard grid source', 'Brak źródła sieciowego Energy Dashboard') + ' · ' : ''}${data.partialWindow ? t('Partial window', 'Niepełny okres') + ' · ' : ''}${data.hours.some(r => r.missing) ? t('Missing measurement or partial day', 'Brak pomiaru lub niepełny dzień') : ''}</p>` : ''}
+      ${!data.source.length || data.partialWindow || data.hours.some(r => r.missing) ? `<p data-pattern-coverage-warning role="status">${!data.source.length ? t('No grid source in the Energy dashboard', 'Brak źródła z sieci w panelu Energia') + ' · ' : ''}${data.partialWindow ? t('Partial window', 'Niepełny okres') + ' · ' : ''}${data.hours.some(r => r.missing) ? t('Missing measurement or partial day', 'Brak pomiaru lub niepełny dzień') : ''}</p>` : ''}
       <details data-pattern-source data-energy-period-key="${_esc(JSON.stringify(['patterns-source', data.source, data.from, data.to]))}"><summary>${t('Source and time details', 'Źródło i szczegóły czasu')}</summary>
-      <p>${_esc(data.source.join(', ') || t('No Energy Dashboard grid source', 'Brak źródła sieciowego Energy Dashboard'))} · ${_esc(data.timezone)}</p>
+      <p>${_esc(data.source.join(', ') || t('No grid source in the Energy dashboard', 'Brak źródła z sieci w panelu Energia'))} · ${_esc(data.timezone)}</p>
       ${data.from === null ? '' : `<p>UTC: ${_esc(new Date(data.from).toISOString())} — ${_esc(new Date(data.to).toISOString())}</p>`}
       <p>${data.availableDays}/${data.requestedDays} ${t('loaded local dates', 'wczytanych dat lokalnych')}.
-      ${t('Only complete local days are totalled. Measured hours remain available on partial dates. DST clock gaps have no bucket; repeated hours retain UTC offsets.', 'Sumujemy tylko pełne dni lokalne. Zmierzone godziny niepełnych dat pozostają dostępne. Luki po zmianie czasu nie mają przedziału; powtórzone godziny zachowują przesunięcie UTC.')}</p></details>
+      ${t('Only complete days are added up. Measured hours stay available on incomplete days. When the clock changes, a skipped hour is left out and a repeated hour is shown twice.', 'Sumujemy tylko pełne dni. Zmierzone godziny niepełnych dni pozostają dostępne. Przy zmianie czasu pominięta godzina nie jest pokazana, a powtórzona jest pokazana dwa razy.')}</p></details>
       <div class="patterns-controls">
         <label>${t('Period', 'Okres')}<select data-pattern-control="period">${option(7, state.period, t('7 days', '7 dni'))}${option(30, state.period, t('30 days (loaded data)', '30 dni (wczytane dane)'))}</select></label>
         <label>${t('Resolution', 'Przedziały')}<select data-pattern-control="resolution">${option('day', state.resolution, t('Daily trend', 'Trend dzienny'))}${option('hour', state.resolution, t('Hours of selected date', 'Godziny wybranej daty'))}</select></label>
@@ -5096,6 +5089,7 @@ ${this._getTariffHostV3().ui().css}
   _powerMarkupV4() {
     const t = (en, pl) => this._text(en, pl);
     if (this._currentPowerW !== null && this._hass?.user?.id && this._hass?.connection?.connected !== false) return `<div class="summary-card power-draw"><div class="power-draw-unit">${t('Current Power Draw', 'Moc chwilowa')}</div><div class="power-draw-value">${createFormatUi(this._hass?.locale?.language || this._hass?.language || 'en').number(this._currentPowerW / 1000, {minimumFractionDigits:2, maximumFractionDigits:2})}</div><div class="power-draw-unit">kW</div></div>`;
+    if (this._hass?.user?.is_admin !== true) return this._config.power_entity ? `<div class="power-setup"><p data-power-status>${t('Current power: no reading right now.', 'Moc chwilowa: brak odczytu w tej chwili.')}</p></div>` : '';
     const sensors = Object.entries(this._hass?.states || {}).filter(([id, state]) => id.startsWith('sensor.') && ['W','kW'].includes(state?.attributes?.unit_of_measurement));
     const selected = sensors.some(([id]) => id === this._powerSetupEntityV4) ? this._powerSetupEntityV4 : '';
     return `<div class="power-setup">${this._config.power_entity ? `<p data-power-status>${t('Current power: configured sensor unavailable or has an unsupported unit. Check the sensor (W or kW).', 'Moc chwilowa: pomiar skonfigurowanego czujnika jest niedostępny lub ma nieobsługiwaną jednostkę. Sprawdź czujnik (W lub kW).')}</p>` : ''}
@@ -5125,11 +5119,11 @@ ${this._getTariffHostV3().ui().css}
     const format = createFormatUi.forHass(this._hass);
     const window = this._todayWindow, selected = window?.selected;
     const periodMarkup = window ? format.periodMarkup({ ...window, sourceTimeZone:this._energyModel?.zone, label: this._text('Today', 'Dziś'),
-      source: 'Energy Dashboard / Recorder · ' + format.count((this._energySensorIds || []).length, {one:this._text('source','źródło'),few:'źródła',many:'źródeł',other:this._text('sources','źródła')}), measured: selected?.filter(([, point]) => point.kwh !== null).length,
+      source: this._text('Energy dashboard', 'Panel Energia') + ' · ' + format.count((this._energySensorIds || []).length, {one:this._text('source','źródło'),few:'źródła',many:'źródeł',other:this._text('sources','źródła')}), measured: selected?.filter(([, point]) => point.kwh !== null).length,
       expected: selected?.length, unit: this._text('completed intervals', 'zakończonych przedziałów'),
-      details: (this._energySensorIds || []).join(', ') + '. ' + this._text('Only completed Recorder intervals are shown. Repeated local hours keep distinct UTC offsets; future or skipped hours are not measured zero.', 'Pokazano tylko zakończone przedziały Recorder. Powtórzone godziny zachowują odrębne przesunięcia UTC; przyszła lub pominięta godzina nie oznacza zmierzonego zera.') }) : '';
+      details: (this._energySensorIds || []).map(id => this._hass?.states?.[id]?.attributes?.friendly_name).filter(Boolean).join(', ').replace(/(.)$/, '$1. ') + this._text('Only completed hours are shown. A future or skipped hour is not a zero reading.', 'Pokazano tylko zakończone godziny. Przyszła lub pominięta godzina nie oznacza odczytu zero.') }) : '';
 
-    if (!this._hasRealData) return `<div class="card-container"><h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>${periodMarkup}${this._powerMarkupV4()}<div class="empty-state" role="status">${this._statsLoading ? this._text("Loading Energy Dashboard statistics…", "Ładowanie statystyk panelu Energia…") : this._energyError?.code === ENERGY_NOT_CONFIGURED ? this._text(energyNotConfiguredText(false, this._hass?.user?.is_admin === true), energyNotConfiguredText(true, this._hass?.user?.is_admin === true)) : this._energyError?.message?.includes('Missing Energy Dashboard statistic series') ? this._text("No recent Recorder statistics for the configured grid import.", "Brak bieżących statystyk Recorder dla skonfigurowanego importu z sieci.") : this._energyError?.message?.includes('No Energy Dashboard grid import source') ? this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.") : this._energyError?.message?.includes('Incomplete Energy Dashboard hourly coverage') ? this._text("Some completed hours have no measurement. The period total is unavailable; measured hours remain in Patterns.", "Brakuje pomiarów dla części zakończonych godzin. Suma okresu jest niedostępna; zmierzone godziny są dostępne we Wzorcach.") : this._energyError ? this._text("Energy statistics could not be loaded.", "Nie udało się wczytać statystyk energii.") : this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.")} ${this._energyError?.code === ENERGY_NOT_CONFIGURED ? (this._hass?.user?.is_admin === true ? `<a href="/config/energy">${this._text("Set up Energy", "Skonfiguruj Energię")}</a>` : '') : `<a href="/energy">${this._text("Open Energy Dashboard", "Otwórz panel Energia")}</a>`}</div>${this._energyModel?.points ? `<div id="patterns">${this._patternsMarkup()}</div>` : ''}${this._tariffDetailsMarkup()}${this._hass?.user?.is_admin && this._config?.show_support !== false && !energySupportDismissed('ha-energy-optimizer') ? ENERGY_OPTIMIZER_DONATE_HTML : ''}</div>`;
+    if (!this._hasRealData) return `<div class="card-container"><h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>${periodMarkup}${this._powerMarkupV4()}<div class="empty-state" role="status">${this._statsLoading ? this._text("Loading Energy Dashboard statistics…", "Ładowanie statystyk panelu Energia…") : this._energyError?.code === ENERGY_NOT_CONFIGURED ? this._text(energyNotConfiguredText(false, this._hass?.user?.is_admin === true), energyNotConfiguredText(true, this._hass?.user?.is_admin === true)) : this._energyError?.message?.includes('Missing Energy Dashboard statistic series') ? this._text("No recent readings for the configured grid import.", "Brak bieżących odczytów skonfigurowanego importu z sieci.") : this._energyError?.message?.includes('No Energy Dashboard grid import source') ? this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.") : this._energyError?.message?.includes('Incomplete Energy Dashboard hourly coverage') ? this._text("Some completed hours have no measurement. The period total is unavailable; measured hours remain in Patterns.", "Brakuje pomiarów dla części zakończonych godzin. Suma okresu jest niedostępna; zmierzone godziny są dostępne we Wzorcach.") : this._energyError ? this._text("Energy statistics could not be loaded.", "Nie udało się wczytać statystyk energii.") : this._text("No supported Energy Dashboard grid import statistics found.", "Nie znaleziono obsługiwanych statystyk importu z sieci w panelu Energia.")} ${this._energyError?.code === ENERGY_NOT_CONFIGURED ? (this._hass?.user?.is_admin === true ? `<a href="/config/energy">${this._text("Set up Energy", "Skonfiguruj Energię")}</a>` : '') : `<a href="/energy">${this._text("Open Energy Dashboard", "Otwórz panel Energia")}</a>`}</div>${this._energyModel?.points ? `<div id="patterns">${this._patternsMarkup()}</div>` : ''}${this._tariffDetailsMarkup()}${this._hass?.user?.is_admin && this._config?.show_support !== false && !energySupportDismissed('ha-energy-optimizer') ? ENERGY_OPTIMIZER_DONATE_HTML : ''}</div>`;
     return `
       <div class="card-container">
         <h2 class="card-title">${_esc(this._config.title || 'Energy Optimizer')}</h2>
@@ -5148,12 +5142,12 @@ ${this._getTariffHostV3().ui().css}
           <div class="grid">
             <div class="summary-card">
               <span class="summary-label">${this._text("Today's Usage", "Zużycie dzisiaj")}</span>
-              <div class="summary-value">${this._calculateTodayUsage() === null ? 'N/A' : format.number(this._calculateTodayUsage(), {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
+              <div class="summary-value">${this._calculateTodayUsage() === null ? this._text('No data', 'Brak danych') : format.number(this._calculateTodayUsage(), {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
               <span class="summary-label">kWh</span>
             </div>
             <div class="summary-card alt">
               <span class="summary-label">${this._text("Cost Estimate", "Koszt okresu")}</span>
-              <div class="summary-value">${this._calculateTodayCost() === null ? 'N/A' : format.number(this._calculateTodayCost(), {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
+              <div class="summary-value">${this._calculateTodayCost() === null ? this._text('No data', 'Brak danych') : format.number(this._calculateTodayCost(), {minimumFractionDigits:2, maximumFractionDigits:2})}</div>
               <span class="summary-label">${_esc(this._todayTariffCosts().currency || '')} ${this._text('energy + variable fees', 'energia + opłaty zmienne')}</span>
             </div>
             <div class="summary-card warn">
@@ -5164,7 +5158,7 @@ ${this._getTariffHostV3().ui().css}
             <div class="summary-card">
               <span class="summary-label">${this._text("Measured hours", "Zmierzone godziny")}</span>
               <div class="summary-value">${this._todayTariffCosts().rows.length}</div>
-              <span class="summary-label">${this._text("Completed Recorder buckets", "Zakończone przedziały Recorder")}</span>
+              <span class="summary-label">${this._text("Completed hours", "Zakończone godziny")}</span>
             </div>
             ${this._powerMarkupV4()}
           </div>
@@ -5180,8 +5174,8 @@ ${this._getTariffHostV3().ui().css}
 
         <div id="compare" class="tab-content">
           <div class="comparison-grid">
-            <div class="comparison-card"><div class="comparison-title">${this._text("Last 7 days (168 hours)", "Ostatnie 7 dni (168 godzin)")}</div><div class="comparison-value">${this._comparisonData.thisWeek === null ? 'N/A' : format.number(this._comparisonData.thisWeek, {minimumFractionDigits:2, maximumFractionDigits:2})}</div><div class="comparison-title">${this._text("kWh grid import", "kWh importu z sieci")}</div></div>
-            <div class="comparison-card"><div class="comparison-title">${this._text("Previous 7 days (168 hours)", "Poprzednie 7 dni (168 godzin)")}</div><div class="comparison-value">${this._comparisonData.lastWeek === null ? 'N/A' : format.number(this._comparisonData.lastWeek, {minimumFractionDigits:2, maximumFractionDigits:2})}</div><div class="comparison-title">${this._text("kWh grid import", "kWh importu z sieci")}</div></div>
+            <div class="comparison-card"><div class="comparison-title">${this._text("Last 7 days (168 hours)", "Ostatnie 7 dni (168 godzin)")}</div><div class="comparison-value">${this._comparisonData.thisWeek === null ? this._text('No data', 'Brak danych') : format.number(this._comparisonData.thisWeek, {minimumFractionDigits:2, maximumFractionDigits:2})}</div><div class="comparison-title">${this._text("kWh grid import", "kWh importu z sieci")}</div></div>
+            <div class="comparison-card"><div class="comparison-title">${this._text("Previous 7 days (168 hours)", "Poprzednie 7 dni (168 godzin)")}</div><div class="comparison-value">${this._comparisonData.lastWeek === null ? this._text('No data', 'Brak danych') : format.number(this._comparisonData.lastWeek, {minimumFractionDigits:2, maximumFractionDigits:2})}</div><div class="comparison-title">${this._text("kWh grid import", "kWh importu z sieci")}</div></div>
           </div>
           <p>${this._text("Only recorded periods are shown. Monthly and cost comparisons need complete source and tariff data.", "Pokazano tylko zarejestrowane okresy. Porównania miesięczne i kosztowe wymagają kompletnych źródeł oraz danych taryfy.")}</p>
         </div>
@@ -5270,8 +5264,6 @@ ${this._getTariffHostV3().ui().css}
     this._schedule(() => {
       if (tabName === 'dashboard') {
         this._drawDashboardChart().catch(err => console.error('Dashboard chart error:', err));
-      } else if (tabName === 'compare') {
-        this._drawComparisonChart().catch(err => console.error('Comparison chart error:', err));
       }
     }, 100);
   }
@@ -5325,7 +5317,7 @@ ${this._getTariffHostV3().ui().css}
       </div>
       ${state.view === 'chart' ? `<div class="chart-plot"><canvas id="dashboard-chart" role="img" aria-label="${t('Recorded consumption in kWh; exact values in Data and point details below', 'Zarejestrowane zużycie w kWh; dokładne wartości w Danych i szczegółach punktu poniżej')}"></canvas></div>` : `<div class="patterns-table" tabindex="0" role="region" aria-label="${t('Measured data table', 'Tabela zmierzonych danych')}"><table>
         <caption>${t('Same completed intervals as the chart', 'Te same zakończone przedziały co na wykresie')} · kWh</caption>
-        <thead><tr><th scope="col">${t('Local hour and UTC interval', 'Godzina lokalna i przedział UTC')}</th><th scope="col">kWh</th><th scope="col">${t('Tariff zone', 'Strefa taryfy')}</th></tr></thead>
+        <thead><tr><th scope="col">${t('Hour', 'Godzina')}</th><th scope="col">kWh</th><th scope="col">${t('Tariff zone', 'Strefa taryfy')}</th></tr></thead>
         <tbody>${rows.map((row, index) => `<tr data-dashboard-row="${_esc(row.id)}" data-kwh="${row.kwh === null ? 'null' : row.kwh}"><th scope="row">${_esc(this._dashboardLabelV3(row))}<br><small>${_esc(new Date(row.from).toISOString())} — ${_esc(new Date(row.to).toISOString())}</small></th><td>${_esc(number(row))}</td><td data-tariff-zone>${_esc(tariff.items[index].label)}</td></tr>`).join('')}</tbody>
       </table></div>`}
       <div class="patterns-controls"><label>${t('Point details (arrows, Home / End)', 'Szczegóły punktu (strzałki, Home / End)')}<select data-dashboard-control="point" ${rows.length ? '' : 'disabled'}>${rows.map(row => `<option value="${_esc(row.id)}" ${row.id === state.selected ? 'selected' : ''}>${_esc(this._dashboardLabelV3(row))}</option>`).join('')}</select></label></div>
@@ -5437,302 +5429,6 @@ ${this._getTariffHostV3().ui().css}
       console.error('Error drawing dashboard chart:', error);
     }
   }
-_drawHeatmap() {
-    try {
-      const canvas = this.shadowRoot.getElementById('heatmap-canvas');
-      if (!canvas) return;
-
-      this._fixCanvasSize(canvas);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-
-      canvas.width = rect.width * dpr;
-      canvas.height = 200 * dpr;
-      ctx.scale(dpr, dpr);
-
-      const width = rect.width;
-      const height = 200;
-      const padding = 40;
-      const days = (this._dayKeys || []).map(key => key.slice(5));
-      const cellWidth = (width - padding * 2) / 24;
-      const cellHeight = (height - padding * 2) / 7;
-
-      // Find min/max for color scaling
-      const allValues = (this._weeklyData || []).flat().filter(value => typeof value === 'number');
-      const minVal = allValues.length > 0 ? Math.min(...allValues) : 0;
-      const maxVal = allValues.length > 0 ? Math.max(...allValues) : 1;
-      const range = maxVal - minVal || 1;
-
-      // Helper to get color from value (blue to red gradient)
-      const getColor = (val) => {
-        const normalized = (val - minVal) / range;
-        const hue = (1 - normalized) * 240; // 240 = blue, 0 = red
-        return `hsl(${hue}, 70%, 50%)`;
-      };
-
-      // Draw cells
-      (this._weeklyData || []).forEach((dayData, dayIndex) => {
-        dayData.forEach((value, hourIndex) => {
-          const x = padding + hourIndex * cellWidth;
-          const y = padding + dayIndex * cellHeight;
-
-          ctx.fillStyle = value === null ? 'rgba(128,128,128,0.15)' : getColor(value);
-          ctx.fillRect(x, y, cellWidth - 1, cellHeight - 1);
-
-          // Draw cell border
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x, y, cellWidth - 1, cellHeight - 1);
-        });
-      });
-
-      // Day labels (Y-axis)
-      ctx.fillStyle = getComputedStyle(this).getPropertyValue('--primary-text-color').trim() || '#64748b';
-      ctx.font = '12px sans-serif';
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      days.forEach((day, i) => {
-        const y = padding + (i + 0.5) * cellHeight;
-        ctx.fillText(day, padding - 10, y);
-      });
-
-      // Hour labels (X-axis)
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      for (let h = 0; h < 24; h += 3) {
-        const x = padding + (h + 0.5) * cellWidth;
-        ctx.fillText(h + ':00', x, height - padding + 5);
-      }
-
-      // Legend
-      ctx.fillStyle = getComputedStyle(this).getPropertyValue('--primary-text-color').trim() || '#64748b';
-      ctx.font = '11px sans-serif';
-      ctx.textAlign = 'left';
-      const legendX = padding;
-      const legendY = height - 15;
-      ctx.fillText(`Min: ${minVal.toFixed(2)} kWh`, legendX, legendY);
-      ctx.fillText(`Max: ${maxVal.toFixed(2)} kWh • Grey = unavailable`, legendX + 120, legendY);
-    } catch (err) {
-      console.error('Heatmap error:', err);
-    }
-  }
-
-
-  async _drawTrendChart() {
-    try {
-      await this._loadChartJS();
-      const canvas = this.shadowRoot.getElementById('trend-chart');
-      if (!canvas) return;
-
-      this._destroyChart('trend');
-
-      const ctx = canvas.getContext('2d');
-      const dailyTotals = this._dailyTotals || [];
-      const labels = this._dayKeys || [];
-
-      const chartConfig = {
-        type: 'line',
-        data: {
-          labels: labels,
-          datasets: [{
-            label: this._text('Daily Total Usage (kWh)', 'Dzienne zużycie energii (kWh)'),
-            data: dailyTotals,
-            borderColor: 'rgb(59, 130, 246)',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4,
-            pointRadius: 5,
-            pointBackgroundColor: 'rgb(59, 130, 246)',
-            pointBorderColor: 'white',
-            pointBorderWidth: 2
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              display: true,
-              position: 'top'
-            },
-            tooltip: {
-              callbacks: {
-                label: (context) => {
-                  return `${context.formattedValue} kWh`;
-                }
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              title: {
-                display: true,
-                text: this._text("Daily Total (kWh)", "Zużycie dzienne (kWh)")
-              }
-            },
-            x: {
-              title: {
-                display: true,
-                text: this._text("Date (Home Assistant timezone)", "Data (strefa Home Assistant)")
-              }
-            }
-          }
-        }
-      };
-
-      this._charts['trend'] = new HA_ENERGY_CHART(ctx, this._applyChartTheme(chartConfig));
-    } catch (error) {
-      console.error('Error drawing trend chart:', error);
-    }
-  }
-async _drawWeekdayChart() {
-    try {
-      await this._loadChartJS();
-      const canvas = this.shadowRoot.getElementById('weekday-chart');
-      if (!canvas) return;
-
-      this._destroyChart('weekday');
-
-      const ctx = canvas.getContext('2d');
-      const dailyTotals = this._dailyTotals || [];
-      const labels = this._dayKeys || [];
-
-      const chartConfig = {
-        type: 'bar',
-        data: {
-          labels: labels,
-          datasets: [{
-            label: this._text('Daily Total Usage (kWh)', 'Dzienne zużycie energii (kWh)'),
-            data: dailyTotals,
-            backgroundColor: [
-              'rgba(100, 200, 100, 0.7)',
-              'rgba(100, 200, 100, 0.7)',
-              'rgba(100, 200, 100, 0.7)',
-              'rgba(100, 200, 100, 0.7)',
-              'rgba(100, 200, 100, 0.7)',
-              'rgba(59, 130, 246, 0.7)',
-              'rgba(59, 130, 246, 0.7)'
-            ],
-            borderColor: [
-              'rgb(100, 200, 100)',
-              'rgb(100, 200, 100)',
-              'rgb(100, 200, 100)',
-              'rgb(100, 200, 100)',
-              'rgb(100, 200, 100)',
-              'rgb(59, 130, 246)',
-              'rgb(59, 130, 246)'
-            ],
-            borderWidth: 1,
-            borderRadius: 4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              display: true,
-              position: 'top'
-            },
-            tooltip: {
-              callbacks: {
-                label: (context) => {
-                  return `${context.formattedValue} kWh`;
-                }
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              title: {
-                display: true,
-                text: this._text("Daily Total (kWh)", "Zużycie dzienne (kWh)")
-              }
-            },
-            x: {
-              title: {
-                display: true,
-                text: this._text("Date (Home Assistant timezone)", "Data (strefa Home Assistant)")
-              }
-            }
-          }
-        }
-      };
-
-      this._charts['weekday'] = new HA_ENERGY_CHART(ctx, this._applyChartTheme(chartConfig));
-    } catch (error) {
-      console.error('Error drawing weekday chart:', error);
-    }
-  }
-async _drawComparisonChart() {
-    try {
-      await this._loadChartJS();
-      const canvas = this.shadowRoot.getElementById('comparison-chart');
-      if (!canvas) return;
-
-      this._destroyChart('comparison');
-
-      const ctx = canvas.getContext('2d');
-      
-      const compData = this._comparisonData || {};
-      const labels = [this._text("Last 7 days", "Ostatnie 7 dni"), this._text("Previous 7 days", "Poprzednie 7 dni")];
-
-      const chartConfig = {
-        type: 'bar',
-        data: {
-          labels: labels,
-          datasets: [{
-            label: this._text('Grid import (kWh)', 'Import z sieci (kWh)'),
-            data: [compData.thisWeek ?? null, compData.lastWeek ?? null],
-            backgroundColor: ['rgba(59, 130, 246, 0.7)', 'rgba(100, 116, 139, 0.7)'],
-            borderRadius: 4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              display: true,
-              position: 'top'
-            },
-            tooltip: {
-              callbacks: {
-                label: (context) => {
-                  return `${context.dataset.label}: ${context.formattedValue} kWh`;
-                }
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              title: {
-                display: true,
-                text: this._text("Daily Total (kWh)", "Zużycie dzienne (kWh)")
-              }
-            },
-            x: {
-              title: {
-                display: true,
-                text: 'Completed period'
-              }
-            }
-          }
-        }
-      };
-
-      this._charts['comparison'] = new HA_ENERGY_CHART(ctx, this._applyChartTheme(chartConfig));
-    } catch (error) {
-      console.error('Error drawing comparison chart:', error);
-    }
-  }
-
 
   _renderRecommendations() {
     const container = this.shadowRoot.getElementById('recommendations-list');
@@ -5784,104 +5480,9 @@ async _drawComparisonChart() {
     return maximum > 0 ? rows.find(row => row.kwh === maximum) : null;
   }
 
-  _getPeakHour() { return this._getPeakRowV3()?.hour ?? null; }
-
   _peakHourMarkupV3() {
     const row = this._getPeakRowV3(), format = createFormatUi.forHass(this._hass);
-    return row ? `<div data-dashboard-peak="${_esc(row.id)}" data-kwh="${row.kwh}"><div class="summary-value">${_esc(format.clock(row.from, format.timeZone !== this._hass?.config?.time_zone))}</div><span class="summary-label">${_esc(format.date(row.from))}</span></div>` : '<div class="summary-value">N/A</div>';
-  }
-
-  _calculateEfficiencyScore() {
-    const peakRatio = this._calculatePeakRatio();
-    if (peakRatio === null) return 'N/A';
-    const baseScore = 100;
-    const peakPenalty = Math.min(30, peakRatio * 5);
-    return Math.max(30, baseScore - peakPenalty).toFixed(0);
-  }
-
-  _calculatePeakRatio() {
-    const peakStart = this._config.peak_hours?.start || 6;
-    const peakEnd = this._config.peak_hours?.end || 22;
-    const peakBuckets = this._hourlyBucketCounts.slice(peakStart, peakEnd).reduce((a, b) => a + b, 0);
-    const offPeakBuckets = this._hourlyBucketCounts.slice(0, peakStart).concat(this._hourlyBucketCounts.slice(peakEnd)).reduce((a, b) => a + b, 0);
-    if (!peakBuckets || !offPeakBuckets) return null;
-    const peakUsage = this._energyData.slice(peakStart, peakEnd).reduce((a, b) => a + (b ?? 0), 0) / peakBuckets;
-    const offPeakUsage = this._calculateOffPeakAverage();
-    return offPeakUsage > 0 ? peakUsage / offPeakUsage : null;
-  }
-
-  _calculateOffPeakAverage() {
-    const peakStart = this._config.peak_hours?.start || 6;
-    const peakEnd = this._config.peak_hours?.end || 22;
-    const hours = Array.from({ length: 24 }, (_, hour) => hour).filter(hour => hour < peakStart || hour >= peakEnd);
-    const buckets = hours.reduce((sum, hour) => sum + (this._hourlyBucketCounts[hour] || 0), 0);
-    return buckets ? hours.reduce((sum, hour) => sum + (this._energyData[hour] ?? 0), 0) / buckets : null;
-  }
-  // --- Pagination helper ---
-  _renderPagination(tabName, totalItems) {
-    if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
-    const pageSize = this._pageSize;
-    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-    const page = Math.min(this._currentPage[tabName], totalPages);
-    this._currentPage[tabName] = page;
-    return `
-      <div class="pagination">
-        <button class="pagination-btn" data-page-tab="${tabName}" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>&#8249; ${this._text('Prev', 'Poprzednia')}</button>
-        <span class="pagination-info">${page} / ${totalPages} (${totalItems})</span>
-        <button class="pagination-btn" data-page-tab="${tabName}" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>${this._text('Next', 'Następna')} &#8250;</button>
-        <select class="page-size-select" data-page-tab="${tabName}" data-action="page-size">
-          ${[10,15,25,50].map(s => `<option value="${s}" ${s === pageSize ? 'selected' : ''}>${s}/page</option>`).join('')}
-        </select>
-      </div>`;
-  }
-
-  _paginateItems(items, tabName) {
-    if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
-    const start = (this._currentPage[tabName] - 1) * this._pageSize;
-    return items.slice(start, start + this._pageSize);
-  }
-
-  _setupPaginationListeners() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.pagination-btn:not([disabled])').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const tab = e.target.dataset.pageTab;
-        const page = parseInt(e.target.dataset.page);
-        if (tab && page > 0) {
-          this._currentPage[tab] = page;
-          this._render ? this._render() : (this.render ? this.render() : this.renderCard());
-        }
-      });
-    });
-    this.shadowRoot.querySelectorAll('.page-size-select').forEach(sel => {
-      sel.addEventListener('change', (e) => {
-        this._pageSize = parseInt(e.target.value);
-        // Reset all pages to 1
-        Object.keys(this._currentPage).forEach(k => this._currentPage[k] = 1);
-        this._render ? this._render() : (this.render ? this.render() : this.renderCard());
-      });
-    });
-  }
-  // --- Seeded random for stable data ---
-  _seededRandom(seed) {
-    let h = 0;
-    for (let i = 0; i < seed.length; i++) {
-      h = Math.imul(31, h) + seed.charCodeAt(i) | 0;
-    }
-    return () => {
-      h = Math.imul(h ^ (h >>> 16), 2246822507);
-      h = Math.imul(h ^ (h >>> 13), 3266489909);
-      h ^= h >>> 16;
-      return (h >>> 0) / 4294967296;
-    };
-  }
-  // --- Canvas size fix for Bento CSS ---
-  _fixCanvasSize(canvas) {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      canvas.width = rect.width;
-      canvas.height = rect.height;
-    }
+    return row ? `<div data-dashboard-peak="${_esc(row.id)}" data-kwh="${row.kwh}"><div class="summary-value">${_esc(format.clock(row.from, format.timeZone !== this._hass?.config?.time_zone))}</div><span class="summary-label">${_esc(format.date(row.from))}</span></div>` : `<div class="summary-value">${this._text('No data', 'Brak danych')}</div>`;
   }
 
   getCardSize() { return 10; }
@@ -6405,13 +6006,22 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   // Server updates carry no detail. A long period is read again only once its model is this old;
   // until then an update only re-checks grants (HA Tools Email builds a year in 75-103 s).
   const refreshAfterMs={day:0,week:0,month:15*60000,year:30*60000};
-  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
+  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,waitTimer=null,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
   let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null,modelAt:null,refreshFailed:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
+  // 4.1.3: a chosen period that cannot start because an earlier read never answers does not
+  // stay on "Loading…" for ever. It becomes a time-out with Retry; it stays queued, so an
+  // answer that arrives later still loads it.
+  const waitMs={behindOlderRead:300000,afterTimeout:60000};
+  function stopWaiting(){if(waitTimer){clearTimeout(waitTimer);waitTimer=null;}}
+  function watchWait(){
+    if(waitTimer||view.status!=='loading'||view.model||raw&&!raw.preview&&raw.epoch===epoch)return;
+    waitTimer=setTimeout(()=>{waitTimer=null;if(!pending||view.status!=='loading'||view.model||!available())return;view.status='error';view.error='timeout';emit();},timeouts?waitMs.afterTimeout:waitMs.behindOlderRead);
+  }
+  function clear(status='idle',resetSupport=false){epoch++;stopWaiting();pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -6490,7 +6100,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     emit();
   }
   async function pump(){
-    if(!observe()||!pending&&!grantsOnly&&!liveLater||raw||guard.occupied())return;
+    if(!observe()||!pending&&!grantsOnly&&!liveLater)return;
+    if(raw||guard.occupied()){if(pending)watchWait();return;}
+    stopWaiting();
     const liveOnly=!pending&&!grantsOnly,checkOnly=!pending&&grantsOnly;if(pending){grantsOnly=false;liveLater=false;}else if(checkOnly)grantsOnly=false;else liveLater=false;pending=false;const e=epoch,s={...selection},token=guard.snapshot(),key=JSON.stringify(s);
     // Reserve the complete read sequence; snapshot/report listeners share this guard.
     const reservation=guard.reserve?.(token);
@@ -6531,7 +6143,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       else if(current(e)&&view.model&&loadedKey===key&&!['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)){
         refreshPreview=false;refreshing=false;view.status='ready';view.error=error?.code||error?.message||'unavailable';view.refreshFailed={error:view.error,at:view.modelAt};
         if(refreshAfterMs[s.period])loadedAt=Date.now();emit();}
-      else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+      else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)?null:view.capabilities||view.displayCapabilities||null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();afterRead();if(previewQueued&&view.capabilities&&ack&&!raw)void preview();else if(pending||grantsOnly||liveLater)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   // A clicked preview waits for the shared wire instead of being dropped.
@@ -6544,7 +6156,11 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(drain));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
     // The newest selection shows loading while an older read still holds the wire.
-    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){
+      refreshPreview=false;refreshing=false;timeouts=0;
+      // 4.1.3: the same account keeps its tabs while another period waits; reads still need the re-read grant.
+      const shown=was&&same(was,identity)?view.capabilities||view.displayCapabilities:null;
+      clear(available()?'loading':'idle');if(shown&&available()){view.displayCapabilities=shown;emit();}pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   const hasData=m=>Number(m?.totals?.import_kwh)>0||(Array.isArray(m?.hourly)?m.hourly:[]).some(r=>r?.kwh!=null&&Number.isFinite(Number(r.kwh))&&Number(r.kwh)!==0);
@@ -6665,7 +6281,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
     if(!current(e,token))throw {code:'stale_context'};
     if(!Array.isArray(targets)||!wanted.length||wanted.some(id=>!targets.some(t=>t&&t.id===id))){
       if(Array.isArray(targets))state.targets=targets.filter(t=>t&&typeof t.id==='string'&&(t.id==='email'||t.id==='persistent_notification'||/^notify\.[a-z0-9_]{1,128}$/.test(t.id))).map(t=>({id:t.id,name:String(t.name||t.id),default:t.default===true}));
-      state.message=t('A selected delivery target is unavailable. Choose a current target and review again.','Wybrany cel dostarczenia jest niedostępny. Wybierz aktualny cel i sprawdź ponownie.');emit();
+      state.message=t('A selected recipient is no longer available. Choose another one and review again.','Wybrany odbiorca nie jest już dostępny. Wybierz innego i sprawdź ponownie.');emit();
       throw {code:'invalid_payload'};
     }
    }
@@ -6751,11 +6367,11 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  function reviewSchedule(){
   observe();const sm=store?.model(),d=sm?.draft;
   if(!executable()||raw||guard.occupied()||!d||sm.reading||sm.writing||sm.locked)return false;
-  if(!['daily','weekly','monthly'].includes(d.cadence)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)){state.message=t('Check schedule cadence and time.','Sprawdź częstotliwość i godzinę harmonogramu.');emit();return false;}
+  if(!['daily','weekly','monthly'].includes(d.cadence)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)){state.message=t('Check how often and at what time the report is sent.','Sprawdź częstotliwość i godzinę harmonogramu.');emit();return false;}
   if(d.cadence==='weekly'&&(!Number.isInteger(d.weekday)||d.weekday<0||d.weekday>6)||d.cadence==='monthly'&&(!Number.isInteger(d.month_day)||d.month_day<1||d.month_day>31)){state.message=t('Check the selected day.','Sprawdź wybrany dzień.');emit();return false;}
   const selected=d.channels||['email'],to=store.recipientModel()||[];
   if(!selected.length||selected.some(id=>!state.targets.some(t=>t.id===id))){state.message=t('Choose available delivery channels before reviewing.','Wybierz dostępne kanały przed sprawdzeniem.');emit();return false;}
-  if(selected.includes('email')&&(!to.length||to.some(v=>!v.includes('@')||/[\r\n]/.test(v)))){state.message=t('Enter explicit email recipients before reviewing this schedule.','Wpisz odbiorców e-mail przed sprawdzeniem harmonogramu.');emit();return false;}
+  if(selected.includes('email')&&(!to.length||to.some(v=>!v.includes('@')||/[\r\n]/.test(v)))){state.message=t('Enter email recipients before reviewing this schedule.','Wpisz odbiorców e-mail przed sprawdzeniem harmonogramu.');emit();return false;}
   scheduleReview={signature:JSON.stringify({draft:d,recipients:to}),draft:copy(d),recipients:[...to],consumed:false};state.message=null;emit();root?.querySelector('[data-report-action="confirm-schedule"]')?.focus();return true;
  }
  async function confirmSchedule(){
@@ -6787,7 +6403,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  }
  function paint(){
   if(!root||!available())return;
-  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by SMTP; inbox delivery is not confirmed.','Przyjęte przez SMTP; doręczenie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
+  const status={accepted_by_notify:t('Accepted by Home Assistant; phone delivery is not confirmed.','Przyjęte przez Home Assistant; doręczenie na telefon nie jest potwierdzone.'),accepted_by_smtp:t('Accepted by the mail server; arrival in the inbox is not confirmed.','Przyjęte przez serwer poczty; dotarcie do skrzynki nie jest potwierdzone.'),outcome_unknown:t('Outcome unknown. Check history before creating a new report. No automatic retry.','Wynik nieznany. Sprawdź historię przed utworzeniem nowego raportu. Brak automatycznej ponownej wysyłki.'),pending:t('Sending…','Wysyłanie…'),not_sent:t('Not sent. Check access and available channels.','Nie wysłano. Sprawdź dostęp i kanały.')};
   const button=(action,label,disabled=false)=>`<button type="button" data-report-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
   const field=(key,label,type='text',value='')=>`<label>${label}<input type="${type}" data-report-field="${key}" value="${esc(value)}"></label>`;
   let html='<style>[data-build1-reports-host]{padding:0 16px}[data-build1-reports-host] label{display:grid;gap:4px;margin:8px 0}[data-build1-reports-host] input,[data-build1-reports-host] select,[data-build1-reports-host] button{min-height:44px;font:inherit;max-width:100%}[data-build1-reports-host] fieldset{min-width:0;margin:12px 0}[data-build1-reports-host] button{color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;margin:4px 8px 4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-reports-host] button:disabled{opacity:.5;cursor:not-allowed}[data-build1-reports-host] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}</style>';
@@ -6811,11 +6427,11 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
     const plan=scheduleReview,channels=plan.draft.channels||['email'];
     html+=`<fieldset><legend>${t('Review recurring report','Sprawdź raport cykliczny')}</legend><p>${esc(cadenceLabel(plan.draft.cadence))} · ${esc(plan.draft.time)} · ${esc(plan.draft.timezone||card._hass?.config?.time_zone||'HA')} · ${plan.draft.enabled?t('Enabled','Włączony'):t('Disabled','Wyłączony')}</p>${plan.draft.cadence==='weekly'?`<p>${t('Weekday','Dzień tygodnia')}: ${esc(weekdays()[plan.draft.weekday])}</p>`:plan.draft.cadence==='monthly'?`<p>${t('Day of month','Dzień miesiąca')}: ${esc(plan.draft.month_day)}</p>`:''}<p>${esc(channels.map(id=>channelLabel(id)).join(', '))}</p>${channels.includes('email')?`<p>${esc(plan.recipients.join(', '))}</p>`:''}${button('confirm-schedule',t('Confirm schedule save','Potwierdź zapis harmonogramu'),plan.consumed||sm.writing||sm.reading||sm.locked)}${button('edit-schedule',t('Edit','Edytuj'),sm.writing||sm.locked)}${button('cancel-schedule',t('Cancel','Anuluj'),sm.writing)}</fieldset>`;
    }else{
-    html+=`<fieldset><legend>${t('Recurring energy report','Cykliczny raport energii')}</legend><label>${t('Channels (select one or more)','Kanały (wybierz co najmniej jeden)')}<select multiple data-schedule-channels>${state.targets.map(target=>`<option value="${esc(target.id)}" ${selected.includes(target.id)?'selected':''}>${esc(channelLabel(target.id,target.name))}</option>`).join('')}</select></label>${missing.length?`<p role="status">${t('Unavailable selected targets; choose current targets: ','Niedostępne wybrane cele; wybierz aktualne cele: ')}${esc(missing.map(id=>channelLabel(id)).join(', '))}</p>`:''}<label>${t('Cadence','Częstotliwość')}<select data-schedule-field="cadence">${['daily','weekly','monthly'].map(c=>`<option value="${c}" ${d.cadence===c?'selected':''}>${esc(cadenceLabel(c))}</option>`).join('')}</select></label>${entry('time',t('Time','Godzina'),'time')}${entry('timezone',t('Time zone (empty: HA)','Strefa czasu (pusta: HA)'))}${d.cadence==='weekly'?`<label>${t('Weekday','Dzień tygodnia')}<select data-schedule-field="weekday">${weekdays().map((label,index)=>`<option value="${index}" ${d.weekday===index?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`:d.cadence==='monthly'?entry('month_day',t('Day of month 1–31','Dzień miesiąca 1–31'),'number'):''}<label><input type="checkbox" data-schedule-field="enabled" ${d.enabled?'checked':''}>${t('Enabled','Włączony')}</label>${selected.includes('email')?`<label>${t('Email recipients','Odbiorcy e-mail')}<input data-schedule-recipients value="${esc((store.recipientModel()||[]).join(', '))}"></label>`:''}${button('save-schedule',t('Review schedule','Sprawdź harmonogram'),sm.writing||sm.reading||sm.locked)}${button('cancel-schedule',t('Cancel','Anuluj'),sm.writing)}</fieldset>`;
+    html+=`<fieldset><legend>${t('Recurring energy report','Cykliczny raport energii')}</legend><label>${t('Channels (select one or more)','Kanały (wybierz co najmniej jeden)')}<select multiple data-schedule-channels>${state.targets.map(target=>`<option value="${esc(target.id)}" ${selected.includes(target.id)?'selected':''}>${esc(channelLabel(target.id,target.name))}</option>`).join('')}</select></label>${missing.length?`<p role="status">${t('Some selected recipients are no longer available; choose others: ','Niektórzy wybrani odbiorcy nie są już dostępni; wybierz innych: ')}${esc(missing.map(id=>channelLabel(id)).join(', '))}</p>`:''}<label>${t('Cadence','Częstotliwość')}<select data-schedule-field="cadence">${['daily','weekly','monthly'].map(c=>`<option value="${c}" ${d.cadence===c?'selected':''}>${esc(cadenceLabel(c))}</option>`).join('')}</select></label>${entry('time',t('Time','Godzina'),'time')}${entry('timezone',t('Time zone (empty: HA)','Strefa czasu (pusta: HA)'))}${d.cadence==='weekly'?`<label>${t('Weekday','Dzień tygodnia')}<select data-schedule-field="weekday">${weekdays().map((label,index)=>`<option value="${index}" ${d.weekday===index?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`:d.cadence==='monthly'?entry('month_day',t('Day of month 1–31','Dzień miesiąca 1–31'),'number'):''}<label><input type="checkbox" data-schedule-field="enabled" ${d.enabled?'checked':''}>${t('Enabled','Włączony')}</label>${selected.includes('email')?`<label>${t('Email recipients','Odbiorcy e-mail')}<input data-schedule-recipients value="${esc((store.recipientModel()||[]).join(', '))}"></label>`:''}${button('save-schedule',t('Review schedule','Sprawdź harmonogram'),sm.writing||sm.reading||sm.locked)}${button('cancel-schedule',t('Cancel','Anuluj'),sm.writing)}</fieldset>`;
    }
 
   }
-  if(sm?.status?.state==='error')html+=`<p role="status">${t('Schedule not saved. Check its fields, access and current delivery targets.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i aktualne cele dostarczenia.')}</p>`;
+  if(sm?.status?.state==='error')html+=`<p role="status">${t('The schedule was not saved. Check the fields, your access and the recipients.','Harmonogram nie został zapisany. Sprawdź pola, dostęp i odbiorców.')}</p>`;
   if(sm?.status?.state==='unconfirmed')html+=`<p role="status">${t('Schedule save is unconfirmed. Reload before another change.','Zapis harmonogramu niepotwierdzony. Wczytaj przed kolejną zmianą.')}</p>`;
   html+=button('reload',t('Refresh report status and history','Odśwież stan raportów i historię'),!!raw||guard.occupied());
   if(state.outcome==='outcome_unknown'||state.outcome==='accepted_by_notify'||state.outcome==='accepted_by_smtp')html+=button('new',t('New report','Nowy raport'),!!raw||!executable());
@@ -6825,7 +6441,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
   root.innerHTML=html;root._reportMarkup=html;
   if(selector){const next=[...root.querySelectorAll('input,select')].find(n=>n.dataset[selector[0]]===selector[1]);next?.focus({preventScroll:true});if(next&&selection)next.setSelectionRange(...selection);}
  }
- function snapshot(){observe();const sm=store?.model();return copy({...state,busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
+ function snapshot(){observe();const sm=store?.model(),read=sm?.status?.state;return copy({...state,schedulesStatus:state.status!=='ready'?state.status:card._hass?.user?.is_admin!==true?'administrators':!sm||sm.reading||read==='loading'||read==='not_checked'?'loading':read==='error'?'error':'ready',busy:!!raw||guard.occupied(),canExecute:executable(),canManageSchedules:executable()&&!!store&&!sm.reading&&!sm.writing&&!sm.locked,formOpen:!!form});}
  return {mount,update,stop,scheduleChanged,state:snapshot,openSend,review,confirm,scheduleAction,reviewSchedule,confirmSchedule,refresh:()=>{refreshSchedules=true;loaded=false;pending=true;void load();}};
 }
 /** Pure Build1 presentation. No clock, persistence, network or HA calls.
@@ -6835,6 +6451,7 @@ function createEnergyReportsActionsV53({card,guard,getCapabilities,isActive=()=>
  * schedules: [{id,name,cadence,time,channel,enabled}],
  * deliveries: [{id,at,name,channel,status}], previewText: string.
  * current is a separately supplied live snapshot; never inferred from a full-day report.
+ * Without a model: status loading|future|error|denied, periodLabel names the chosen period.
  * Controls only emit data-energy-build1/action/value/id attributes; host owns authority.
  */
 function createEnergyBuild1ViewV53({format, language = format?.language || 'en'} = {}) {
@@ -6845,10 +6462,11 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
   const unknown=()=>t('No data','Brak danych');
   // Same cadence names as the delivery history (reports actions); raw ids are never shown.
   // A clicked preview always says what happens; errors offer a retry.
-  const previewNote=status=>{
+  // Household members (admin:false) read what they can do, never where an administrator looks.
+  const previewNote=(status,admin=true)=>{
     const notes={loading:t('Loading preview…','Wczytywanie podglądu…'),waiting:t('The report is still loading. The preview starts right after it.','Trwa wczytywanie raportu. Podgląd zacznie się zaraz potem.'),
-      timeout:t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'),
-      error:t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'),
+      timeout:admin?t('The preview took too long. HA Tools Email may still be preparing it.','Podgląd wczytywał się zbyt długo. HA Tools Email może go jeszcze przygotowywać.'):t('The preview took too long. Home Assistant may still be preparing it.','Podgląd wczytywał się zbyt długo. Home Assistant może go jeszcze przygotowywać.'),
+      error:admin?t('Preview unavailable. Check HA Tools Email and retry.','Podgląd niedostępny. Sprawdź HA Tools Email i ponów.'):t('Preview unavailable. Try again later.','Podgląd niedostępny. Spróbuj ponownie później.'),
       no_data_today:t('No data for today yet. Choose yesterday.','Brak jeszcze danych za dziś. Wybierz wczoraj.'),
       no_data_period:t('No report data for this period yet. Choose the previous period.','Brak jeszcze danych za ten okres. Wybierz poprzedni okres.'),
       partial:t('The report for this period is not ready yet; the period has partial data so far. Retry later.','Raport za ten okres nie jest jeszcze gotowy – okres ma na razie częściowe dane. Spróbuj później.'),
@@ -6980,7 +6598,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const gridKnown=valid(total.recorded_import_kwh)?total.recorded_import_kwh:total.import_kwh;
     const deviceOnly=partial&&!valid(gridKnown)?top[0]:null;
     const single=list(m.tariff?.zones).length===1&&!zoneClass(m.tariff.zones[0])&&list(m.zones).every(z=>z.id===m.tariff.zones[0].id&&!zoneClass(z));
-    const zoneKpi=single?kpi(t('Single price zone','Jedna strefa cenowa'),esc(zoneTitle(m.tariff.zones[0],m.tariff)),t('No cheap / expensive split','Bez podziału na tanią i drogą strefę')):kpi(t('In the cheap zone','W taniej strefie'),ratio(cheap?.share),cheap?energy(cheap.kwh,period):t('Zone classification unavailable','Brak klasyfikacji stref'));
+    const zoneKpi=single?kpi(t('Single price zone','Jedna strefa cenowa'),esc(zoneTitle(m.tariff.zones[0],m.tariff)),t('No cheap / expensive split','Bez podziału na tanią i drogą strefę')):kpi(t('In the cheap zone','W taniej strefie'),ratio(cheap?.share),cheap?energy(cheap.kwh,period):t('No information which zone is cheap','Brak informacji, która strefa jest tania'));
     return `<div class="kpi4">${kpi(deviceOnly?`${t('Device','Urządzenie')}: ${esc(deviceOnly.name||deviceOnly.id)}${deviceOnly.measurement_complete===false?` (${t('known readings','znane odczyty')})`:''}`:partial?t('Known source readings','Znane odczyty źródeł'):t('Consumption','Zużycie'),energy(deviceOnly?deviceOnly.kwh:partial?gridKnown:total.import_kwh,period,'tile'),deviceOnly?t('Grid import unavailable','Brak danych importu'):previous?`${previous.comparison_scope==='common_measurements'?t('Common readings: ','Wspólne odczyty: '):''}${comparison(previous)}`:partial?(valid(total.recorded_import_kwh)?t('Partial source sum','Częściowa suma źródeł'):t('Complete-source intervals only','Tylko przedziały z kompletem źródeł')):'')}${kpi(partial?t('Known readings cost','Koszt znanych odczytów'):t('Usage cost','Koszt zużycia'),money(partial&&!knownProjection(m)?total.recorded_usage_cost:total.usage_cost,m.currency),valid(total.effective_rate)?rate(total.effective_rate,m.currency):'')}${zoneKpi}${kpi(t('Now','Teraz'),esc(currentZoneTitle(current.label,m)),`${rate(current.rate,current.currency)}${current.next_change?` · ${esc(current.next_label?currentZoneTitle(current.next_label,m):'')} ${when(current.next_change)}`:''}`)}</div>${current.as_of?`<p class="info">${t('Live snapshot','Stan bieżący')}: ${when(current.as_of)}</p>`:''}${chart(m,current)}<div class="two"><div>${heading(t('Comparison','Porównanie'),t('Full periods or matched hours','Pełne okresy lub wspólne godziny'))}${comparisons.length?comparisons.map(r=>row(esc(comparisonLabel(r)),comparison(r),`${r.comparison_scope==='calendar_totals'?t('Full periods · ','Pełne okresy · '):''}${r.comparison_scope==='common_measurements'?`${t('Common readings: current / previous','Wspólne odczyty: bieżący / poprzedni')}: ${energy(r.compared_current_kwh,period)} / ${energy(r.compared_baseline_kwh,period)}`:energy(r.kwh,period)}`)).join(''):empty()}</div><div>${heading(t('Largest consumers','Największe zużycie'),action('section',sections.breakdown,'breakdown'))}${top.length?top.map(r=>row(esc(itemName(r))+(r.measurement_complete===false?` <small>(${t('known readings','znane odczyty')})</small>`:''),energy(r.kwh,period))).join(''):empty()}</div></div>`;
   }
   function breakdown(m,o,partial,double){
@@ -7000,20 +6618,26 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const charges=[[t('Active energy','Energia czynna'),money(v.energy_cost,c)],[t('Variable distribution','Dystrybucja zmienna'),money(v.variable_cost,c)],[`${m.coverage?.complete!==true&&knownProjection(m)?t('Known readings cost','Koszt znanych odczytów'):t('Usage cost','Koszt zużycia')}<small>${t('Effective rate','Cena efektywna')}: ${rate(v.effective_rate,c)}</small>`,money(v.usage_cost,c)],[t('Fixed charges allocated to this period','Opłaty stałe przypadające na okres'),money(v.fixed_share,c)],[m.coverage?.complete!==true&&knownProjection(m)?t('Known readings plus fixed charges','Znane odczyty z opłatami stałymi'):t('Total including fixed charges','Razem z opłatami stałymi'),money(v.total_with_fixed,c)]];
     if(m.coverage?.complete!==true&&!knownProjection(m)&&valid(v.recorded_import_kwh))charges.unshift([t('Known readings cost','Koszt znanych odczytów'),money(v.recorded_usage_cost,c)]);
     const alternatives=o.showAlternatives===false?'':list(m.alternatives).map(a=>`<p class="info">${esc(a.tariff)} · ${rate(a.rate,c)} · ${money(a.cost,c)} · ${t('difference','różnica')}: ${money(a.delta,c)}<br>${t('Informational comparison for unchanged consumption.','Porównanie informacyjne przy niezmienionym zużyciu.')}</p>`).join('');
-    return `<div class="two"><div>${heading(t('Cost for the period','Koszt okresu'),m.price_basis==='gross'?t('gross','brutto'):m.price_basis==='net'?t('net','netto'):unknown())}${m.coverage?.complete!==true?`<p class="info">${knownProjection(m)?t('Costs cover known source readings; fixed charges are shown separately.','Koszty dotyczą znanych odczytów źródeł; opłaty stałe są pokazane osobno.'):t('Energy and usage costs cover complete-source intervals; fixed charges are shown separately.','Koszty energii i zużycia dotyczą przedziałów z kompletem źródeł; opłaty stałe są pokazane osobno.')}</p>`:''}${table(t('Cost components','Składniki kosztu'),[t('Component','Składnik'),t('Cost','Koszt')],charges)}${list(m.zones).length?table(t('Energy and cost by zone','Energia i koszt według stref'),[t('Zone','Strefa'),t('Energy','Energia'),t('Usage cost','Koszt zużycia')],list(m.zones).map(z=>[esc(zoneTitle(z,tf)),energy(z.kwh,m.period?.kind),money(z.cost,c)])):''}${alternatives}</div><div>${heading(`${t('Tariff','Taryfa')} ${esc(tf.name||unknown())}`,`${tf.valid_from?date(tf.valid_from):unknown()} · ${action('tariff-history',t('History','Historia'))}`)}${table(t('Zone rates','Stawki stref'),[t('Zone / hours','Strefa / godziny'),t('Energy + distribution = rate','Energia + dystrybucja = stawka')],list(tf.zones).map(z=>[`${esc(zoneTitle(z,tf))}<small>${esc(zoneHours(z))}</small>`,tf.rateSemantics==='legacy_combined'?`${t('Components unknown','Składniki nieznane')} · <b>${rate(z.rate,c)}</b>`:`${rate(z.energy_rate,c)} + ${rate(z.variable_rate,c)} = <b>${rate(z.rate,c)}</b>`]))}${list(tf.zones).some(z=>z.hours_label)?`<p class="info">${t('Hours do not distinguish dates or repeated hours when clocks change.','Godziny nie rozróżniają dat ani powtórzeń przy zmianie czasu.')}</p>`:''}${heading(t('Fixed charges','Opłaty stałe'),`${money(tf.fixed_monthly,c)} / ${t('month','mies.')}`)}${table(t('Monthly fixed charges','Miesięczne opłaty stałe'),[t('Component','Składnik'),t('Monthly','Miesięcznie')],list(tf.fixed).map(f=>[esc(fixedTitle(f,tf)),money(f.monthly,c)]))}<div class="hat-acts">${action('tariff-edit',t('Edit tariff','Edytuj taryfę'))}${action('tariff-template',t('Tariff templates','Szablony taryf'))}</div></div></div>`;
+    return `<div class="two"><div>${heading(t('Cost for the period','Koszt okresu'),m.price_basis==='gross'?t('gross','brutto'):m.price_basis==='net'?t('net','netto'):unknown())}${m.coverage?.complete!==true?`<p class="info">${knownProjection(m)?t('Costs cover known source readings; fixed charges are shown separately.','Koszty dotyczą znanych odczytów źródeł; opłaty stałe są pokazane osobno.'):t('Energy and usage costs cover complete-source intervals; fixed charges are shown separately.','Koszty energii i zużycia dotyczą przedziałów z kompletem źródeł; opłaty stałe są pokazane osobno.')}</p>`:''}${table(t('Cost components','Składniki kosztu'),[t('Component','Składnik'),t('Cost','Koszt')],charges)}${list(m.zones).length?table(t('Energy and cost by zone','Energia i koszt według stref'),[t('Zone','Strefa'),t('Energy','Energia'),t('Usage cost','Koszt zużycia')],list(m.zones).map(z=>[esc(zoneTitle(z,tf)),energy(z.kwh,m.period?.kind),money(z.cost,c)])):''}${alternatives}</div><div>${heading(`${t('Tariff','Taryfa')} ${esc(tf.name||unknown())}`,`${tf.valid_from?date(tf.valid_from):unknown()} · ${action('tariff-history',t('History','Historia'))}`)}${table(t('Zone rates','Stawki stref'),[t('Zone / hours','Strefa / godziny'),t('Energy + distribution = rate','Energia + dystrybucja = stawka')],list(tf.zones).map(z=>[`${esc(zoneTitle(z,tf))}<small>${esc(zoneHours(z))}</small>`,tf.rateSemantics==='legacy_combined'?`${t('Cost parts unknown','Składniki nieznane')} · <b>${rate(z.rate,c)}</b>`:`${rate(z.energy_rate,c)} + ${rate(z.variable_rate,c)} = <b>${rate(z.rate,c)}</b>`]))}${list(tf.zones).some(z=>z.hours_label)?`<p class="info">${t('Hours do not distinguish dates or repeated hours when clocks change.','Godziny nie rozróżniają dat ani powtórzeń przy zmianie czasu.')}</p>`:''}${heading(t('Fixed charges','Opłaty stałe'),`${money(tf.fixed_monthly,c)} / ${t('month','mies.')}`)}${table(t('Monthly fixed charges','Miesięczne opłaty stałe'),[t('Component','Składnik'),t('Monthly','Miesięcznie')],list(tf.fixed).map(f=>[esc(fixedTitle(f,tf)),money(f.monthly,c)]))}<div class="hat-acts">${action('tariff-edit',t('Edit tariff','Edytuj taryfę'))}${action('tariff-template',t('Tariff templates','Szablony taryf'))}</div></div></div>`;
   }
   function reports(m,o){
     const schedules=list(o.schedules),deliveries=list(o.deliveries).slice(0,5),editable=o.canManageReports===true;
+    // An empty list means "none" only after it was read.
+    const empty=(status,none)=>`<p>${status===undefined||status==='ready'?none:status==='administrators'?t('Only administrators see this list.','Tę listę widzą tylko administratorzy.'):status==='error'?t('This list could not be loaded.','Nie udało się wczytać tej listy.'):t('Loading…','Wczytywanie…')}</p>`;
     const disabled=editable?'':'disabled',scheduleDisabled=(o.canManageSchedules??editable)?'':'disabled';
-    const status={delivered:t('Delivered','Dostarczone'),failed:t('Failed','Błąd'),pending:t('Pending','Oczekuje'),accepted_by_notify:t('Accepted by HA','Przyjęte przez HA'),accepted_by_smtp:t('Accepted by SMTP','Przyjęte przez SMTP'),outcome_unknown:t('Outcome unknown','Wynik nieznany'),transport_outcome_unknown:t('Outcome unknown','Wynik nieznany'),partial_acceptance:t('Partly accepted','Częściowo przyjęte'),sent:t('Sent','Wysłano')};
-    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):`<p>${t('No schedules supplied.','Nie dostarczono harmonogramów.')}</p>`}</div><div class="hat-acts">${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:previewNote(o.previewStatus)}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):`<p>${t('No delivery history supplied.','Nie dostarczono historii wysyłek.')}</p>`}</div>`;
+    const status={delivered:t('Delivered','Dostarczone'),failed:t('Failed','Błąd'),pending:t('Pending','Oczekuje'),accepted_by_notify:t('Accepted by HA','Przyjęte przez HA'),accepted_by_smtp:t('Accepted by the mail server','Przyjęte przez serwer poczty'),outcome_unknown:t('Outcome unknown','Wynik nieznany'),transport_outcome_unknown:t('Outcome unknown','Wynik nieznany'),partial_acceptance:t('Partly accepted','Częściowo przyjęte'),sent:t('Sent','Wysłano')};
+    return `${heading(t('Schedule','Harmonogram'),t('HA notification or email','Powiadomienie HA lub e-mail'))}<div class="list">${schedules.length?schedules.map(s=>`<div class="it"><div class="txt">${esc(s.name||cadenceText(s.cadence)||unknown())}<small>${s.name&&s.cadence?`${esc(cadenceText(s.cadence))} · `:''}${esc(s.time||unknown())} · ${esc(channelText(s.channel))}</small></div>${action('schedule-toggle',s.enabled===true?t('Enabled','Włączony'):s.enabled===false?t('Disabled','Wyłączony'):unknown(),s.id,`${s.editable===false?'disabled':scheduleDisabled} aria-pressed="${s.enabled===true}"`)}${action('schedule-edit',t('Edit','Edytuj'),s.id,s.editable===false?'disabled':scheduleDisabled)}</div>`).join(''):empty(o.schedulesStatus,t('No schedules yet.','Brak harmonogramów.'))}</div><div class="hat-acts">${action('send-now',t('Send daily now','Wyślij dzienny teraz'),'day',disabled)}${action('schedule-add',t('+ Report','+ Raport'),'',scheduleDisabled)}${action('email-add',t('Add email','Dodaj e-mail'),'',disabled)}</div>${heading(t('Preview','Podgląd'),t('The same report as in the email','Ten sam raport co w e-mailu'))}<div class="preview-controls">${action('preview-device',t('Phone','Telefon'),'phone')}${action('preview-device',t('Desktop','Komputer'),'desktop')}${action('preview-theme',t('Light','Jasny'),'light')}${action('preview-theme',t('Dark','Ciemny'),'dark')}${action('preview-load',t('Load preview','Wczytaj podgląd'))}</div><div class="prev" data-energy-build1-preview>${typeof o.previewText==='string'?`<pre>${esc(o.previewText)}</pre>`:previewNote(o.previewStatus,o.admin!==false)}</div>${heading(t('Recent deliveries','Ostatnie wysyłki'))}<div class="list">${deliveries.length?deliveries.map(d=>`<div class="it"><div class="txt">${when(d.at)} · ${esc(d.name||'')}<small>${esc(channelText(d.channel))}</small></div><span class="status">${esc(status[d.status]||d.status||unknown())}</span>${d.status==='failed'&&d.retryable!==false?action('delivery-retry',t('New report','Nowy raport'),d.id,disabled):''}</div>`).join(''):empty(o.deliveriesStatus,t('No recent deliveries.','Brak ostatnich wysyłek.'))}</div>`;
   }
   function markup(model,options={}){
     const m=model&&typeof model==='object'?model:{},o=options,section=Object.hasOwn(sections,o.section)?o.section:'overview';
     const issues=list(m.issues),double=m.unmeasured?.status==='double_counting'||issues.some(i=>i.code==='double_counting');
     const partial=m.coverage?.complete!==true,missing=issues.some(i=>i.code==='no_grid_meter');
     const currentPeriod=Object.hasOwn(periods,m.period?.kind)?m.period.kind:Object.hasOwn(periods,o.period)?o.period:'day';
-    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${t('Tariff','Taryfa')}: ${m.tariff?.name?esc(m.tariff.name):t('no data','brak danych')} · ${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${formatted('range',m.period?.start,m.period?.end)}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
+    // 4.1.3: without a report the header still names the chosen period and what it waits for.
+    const waiting=m.schema!=='ha_tools.energy_report/1'&&(o.loading||['loading','future','error','denied'].includes(o.status));
+    const tariffText=waiting&&!m.tariff?.name?'':`${t('Tariff','Taryfa')}: ${m.tariff?.name?esc(m.tariff.name):t('no data','brak danych')} · `;
+    const periodText=m.schema!=='ha_tools.energy_report/1'&&o.periodLabel?esc(o.periodLabel)+(o.status==='future'?`: ${t('this period has not started yet','ten okres jeszcze się nie zaczął')}`:''):formatted('range',m.period?.start,m.period?.end);
+    const header=`<div class="ehd"><ha-icon icon="mdi:lightning-bolt" class="hat-ic"></ha-icon><div class="txt">${o.showTitle===false?'':`<div class="t">${esc(o.title||t('Energy','Energia'))}</div>`}<div class="s">${tariffText}${t('HA Energy dashboard data','Dane z panelu Energia HA')}</div></div><div class="seg2">${Object.entries(periods).map(([key,label])=>action('period',label,key,`aria-pressed="${key===currentPeriod}"`)).join('')}</div><div class="nav">${action('previous','‹','',`aria-label="${t('Previous period','Poprzedni okres')}"`)}<b>${periodText}</b>${action('next','›','',`aria-label="${t('Next period','Następny okres')}"`)}</div></div>`;
     const tabs=`<nav class="tabs2" aria-label="${t('Energy sections','Sekcje energii')}">${Object.entries(sections).map(([key,label])=>action('section',label,key,`aria-current="${key===section?'page':'false'}"`)).join('')}${action('more','⋯','',`aria-label="${t('More sections','Więcej sekcji')}"`)}</nav>`;
     const missingRange=r=>{
       const a=Date.parse(r.start),b=Date.parse(r.end),start=Date.parse(m.period?.start),end=Date.parse(m.period?.end);
@@ -7034,9 +6658,13 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
     const details=[double?doubleMessage():'',m.configuration_facts?.grid_is_devices===true?t('The same sources are configured for grid import and devices.','Te same źródła skonfigurowano dla importu z sieci i urządzeń.'):'',missing?t('Grid meter unavailable','Brak licznika sieci'):'',missingHours?`${exact(m.coverage?.full_hours??m.coverage?.measured_hours)}/${exact(m.coverage?.expected_full_hours??m.coverage?.expected_hours)} ${t('complete hours','pełnych godzin')}`:'',countKnown?`${exact(m.coverage.measured_sources)}/${exact(m.coverage.expected_sources)} ${t('sources have readings','źródeł ma odczyty')}`:'',missingSources.length?`${t('Missing sources','Brakujące źródła')}: ${missingSources.map(rangesText).join('; ')}`:'',missingDevices.length?`${t('Missing device readings','Brakujące odczyty urządzeń')}: ${missingDevices.map(rangesText).join('; ')}`:''].filter(Boolean);
     const coverageNotice=details.length?`<details class="info" data-energy-missing><summary>${t('Data details','Szczegóły danych')}</summary><p>${details.join(' · ')}</p></details>`:'';
     let content;
-    if(o.loading)content=`<div class="skeleton" role="status" aria-busy="true">${t('Loading…','Wczytywanie…')}</div>`;
+    // The hint and the moving bar appear by CSS after a few seconds: a quick read shows neither,
+    // and a long one (a year) never repaints while it waits.
+    if(o.loading)content=`<div class="skeleton" role="status" aria-busy="true">${t('Loading…','Wczytywanie…')}<div class="wait"><p>${currentPeriod==='year'?t('A whole year can take a minute or two. You can choose another period at any time.','Odczyt całego roku może potrwać minutę lub dwie. W każdej chwili możesz wybrać inny okres.'):t('This is taking longer than usual. You can choose another period at any time.','To trwa dłużej niż zwykle. W każdej chwili możesz wybrać inny okres.')}</p><i aria-hidden="true"></i></div></div>`;
     else if(section==='reports'&&o.reportAccess===true)content=reports(m,o)+(m.schema==='ha_tools.energy_report/1'?coverageNotice:'');
-    else if(o.notConfigured&&m.schema!=='ha_tools.energy_report/1')content=`<p>${t('The Energy dashboard is not configured.','Panel Energia nie jest skonfigurowany.')}</p>${action('configure-energy',t('Configure Energy','Skonfiguruj Energię'))}`;
+    else if(o.notConfigured&&m.schema!=='ha_tools.energy_report/1')content=`<p>${t('The Energy dashboard is not configured.','Panel Energia nie jest skonfigurowany.')}${o.admin===false?' '+t('Ask your administrator to set it up.','Poproś administratora o jego skonfigurowanie.'):''}</p>${action('configure-energy',t('Configure Energy','Skonfiguruj Energię'))}`;
+    // The host names these states below the card, with the way out (Retry, back to the current period).
+    else if(m.schema!=='ha_tools.energy_report/1'&&['future','error','denied'].includes(o.status))content='';
     else if(m.schema!=='ha_tools.energy_report/1')content=`<p role="status">${t('Energy report unavailable.','Raport energii niedostępny.')}</p>`;
     else content=(section==='overview'?overview(m,o,partial):section==='breakdown'?breakdown(m,o,partial,double):section==='costs'?costs(m,o):reports(m,o))+coverageNotice;
     return `<section class="hat build1 cq" data-energy-build1-section="${section}">${header}${tabs}<div class="build1-panel">${content}</div></section>`;
@@ -7047,7 +6675,7 @@ function createEnergyBuild1ViewV53({format, language = format?.language || 'en'}
 const BUILD1_STYLES_V53=`
 .build1{--hat-card:var(--ha-card-background,var(--card-background-color,#fff));--hat-text:var(--primary-text-color,#111827);--hat-text-2:var(--secondary-text-color,#4b5563);--hat-text-3:var(--secondary-text-color,#6b7280);--hat-chip:var(--secondary-background-color,#f3f4f6);--hat-border:var(--divider-color,#e5e7eb);--hat-primary:var(--primary-color,#2563eb);--hat-grid:color-mix(in srgb,var(--hat-text) 6%,var(--hat-card));--hat-ghost:color-mix(in srgb,var(--hat-text) 16%,var(--hat-card));--hat-zone-cheap:#1baf7a;--hat-zone-exp:#2a78d6;--hat-d1:#eb6834;--hat-d2:#6250d6;--hat-d3:#e87ba4;--hat-d4:#eda100;--hat-unmeasured:#9ca3af;color:var(--hat-text);font:14px var(--ha-font-family-body,Roboto,system-ui,sans-serif);padding:16px;box-sizing:border-box;container-type:inline-size;min-width:0;overflow-wrap:break-word}
 :host(.hat-dark) .build1,.build1.hat-dark{--hat-zone-cheap:#199e70;--hat-zone-exp:#3987e5;--hat-d1:#d95926;--hat-d2:#9085e9;--hat-d3:#d55181;--hat-d4:#c98500;--hat-unmeasured:#6b7280}
-.build1 *{box-sizing:border-box}.build1 button{font:inherit;color:inherit;border:1px solid var(--hat-border);background:var(--hat-chip);border-radius:999px;padding:6px 12px;min-height:44px;cursor:pointer;max-width:100%;white-space:normal;overflow-wrap:break-word;hyphens:manual}.build1 button:disabled{opacity:.6;cursor:default}.build1 button:focus-visible,.build1 summary:focus-visible{outline:2px solid var(--hat-primary);outline-offset:2px}.build1 button[aria-pressed=true]{background:var(--hat-card);font-weight:600}.build1 .ehd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.build1 .txt{flex:1 1 160px;min-width:0}.build1 .t{font-size:16px;font-weight:600;line-height:22px}.build1 .s,.build1 small,.build1 .info{font-size:12px;color:var(--hat-text-2)}.build1 small{display:block}.build1 .hat-ic{--mdc-icon-size:20px;color:var(--hat-zone-exp);background:color-mix(in srgb,var(--hat-zone-exp) 18%,transparent);border-radius:50%;padding:8px;width:36px;height:36px}.build1 .seg2{display:inline-flex;flex-wrap:wrap;background:var(--hat-chip);border-radius:24px;padding:2px}.build1 .seg2 button{font-size:12px;border:0;white-space:nowrap;flex:0 0 auto}.build1 .nav{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.build1 .nav b{min-width:0}.build1 .nav b{font-size:14px;font-weight:500}.build1 .tabs2{display:flex;gap:16px;border-bottom:1px solid var(--hat-border);margin:12px 0 16px;overflow-x:auto}.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2);flex:0 0 auto;max-width:none}.build1 .tabs2 button[aria-current=page]{color:var(--hat-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--hat-primary)}.build1 .kpi4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.build1 .k{border:1px solid var(--hat-border);border-radius:12px;padding:10px 12px;min-width:0}.build1 .k .l,.build1 .k .n{font-size:12px;color:var(--hat-text-2)}.build1 .k .v{font-size:24px;font-weight:600;line-height:30px;font-variant-numeric:tabular-nums}.build1 .sec2{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin:20px 0 8px}.build1 .sec2 b{font-size:16px;font-weight:600}.build1 .sec2>span{font-size:12px;color:var(--hat-text-2)}.build1 .cols24{display:flex;gap:2px;align-items:flex-end;height:120px;position:relative}.build1 .cols24 .c{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}.build1 .cols24 .partial-reading{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--hat-card) 4px 6px)}.build1 .cols24 .chart-stack{display:flex;flex-direction:column-reverse;justify-content:flex-start;width:100%;height:100%}.build1 .cols24 .c i{display:block;width:100%;border-radius:2px 2px 0 0}.build1 .cols24 .c em{position:absolute;left:0;right:0;height:2px;background:var(--hat-text);opacity:.7}.build1 .cols24 .now{position:absolute;top:0;bottom:0;border-left:2px dashed var(--hat-text-2)}.build1 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--hat-text-2)}.build1 .legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0;font-size:12px}.build1 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}.build1 summary{min-height:44px;padding:12px 0;cursor:pointer}.build1 .row3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .row3 .r{text-align:right;font-weight:600}.build1 .rk2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 40px 80px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .rk2.no-shares{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 80px}.build1 .rk2 .bar{height:10px;border-radius:999px;background:var(--hat-grid);overflow:hidden}.build1 .rk2 .bar i{display:block;height:100%;border-radius:999px}.build1 .rk2 .v,.build1 .rk2 .p,.build1 .rk2 .c{text-align:right;font-variant-numeric:tabular-nums}.build1 .rk2 .v{font-weight:600}.build1 .rk2 .p{font-size:12px;color:var(--hat-text-2)}.build1 .rk2 .nm{display:flex;align-items:center;gap:8px;min-width:0}.build1 .child{padding-left:28px;color:var(--hat-text-2)}.build1 .sw{width:10px;height:10px;border-radius:3px;flex:none}.build1 .hatch{background-image:repeating-linear-gradient(135deg,var(--hat-unmeasured) 0 2px,transparent 2px 6px)!important;background-color:transparent!important;box-shadow:inset 0 0 0 1px var(--hat-unmeasured)}.build1 .compbar{display:flex;gap:2px;height:14px;margin:4px 0 8px;overflow:hidden;border-radius:999px}.build1 .compbar i{display:block;height:100%;flex:none}.build1 .table-wrap{overflow-x:auto}.build1 .ct{width:100%;border-collapse:collapse;font-size:14px}.build1 .ct td,.build1 .ct th{padding:8px 4px;border-top:1px solid var(--hat-border);text-align:left;font-variant-numeric:tabular-nums}.build1 .ct td:last-child{text-align:right}.build1 caption{text-align:left;font-size:12px;color:var(--hat-text-2);padding:8px 0}.build1 .info{line-height:18px}.build1 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.build1 .two>div{min-width:0}.build1 .list .it{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--hat-border)}.build1 .list .it>*{min-width:0}.build1 .list .it>.status{white-space:nowrap;flex:0 0 auto}.build1 .hat-acts,.build1 .preview-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.build1 .prev{border:1px solid var(--hat-border);border-radius:12px;padding:12px}.build1 pre{white-space:pre-wrap;font:inherit;overflow-wrap:break-word}.build1 .notice{padding:12px;background:var(--hat-chip);border-left:3px solid var(--hat-primary)}.build1 .skeleton{min-height:420px;background:var(--hat-chip);padding:16px;border-radius:12px}
+.build1 *{box-sizing:border-box}.build1 button{font:inherit;color:inherit;border:1px solid var(--hat-border);background:var(--hat-chip);border-radius:999px;padding:6px 12px;min-height:44px;cursor:pointer;max-width:100%;white-space:normal;overflow-wrap:break-word;hyphens:manual}.build1 button:disabled{opacity:.6;cursor:default}.build1 button:focus-visible,.build1 summary:focus-visible{outline:2px solid var(--hat-primary);outline-offset:2px}.build1 button[aria-pressed=true]{background:var(--hat-card);font-weight:600}.build1 .ehd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.build1 .txt{flex:1 1 160px;min-width:0}.build1 .t{font-size:16px;font-weight:600;line-height:22px}.build1 .s,.build1 small,.build1 .info{font-size:12px;color:var(--hat-text-2)}.build1 small{display:block}.build1 .hat-ic{--mdc-icon-size:20px;color:var(--hat-zone-exp);background:color-mix(in srgb,var(--hat-zone-exp) 18%,transparent);border-radius:50%;padding:8px;width:36px;height:36px}.build1 .seg2{display:inline-flex;flex-wrap:wrap;background:var(--hat-chip);border-radius:24px;padding:2px}.build1 .seg2 button{font-size:12px;border:0;white-space:nowrap;flex:0 0 auto}.build1 .nav{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.build1 .nav b{min-width:0}.build1 .nav b{font-size:14px;font-weight:500}.build1 .tabs2{display:flex;gap:16px;border-bottom:1px solid var(--hat-border);margin:12px 0 16px;overflow-x:auto}.build1 .tabs2 button{background:none;border:0;border-radius:0;padding:10px 0;white-space:nowrap;color:var(--hat-text-2);flex:0 0 auto;max-width:none}.build1 .tabs2 button[aria-current=page]{color:var(--hat-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--hat-primary)}.build1 .kpi4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.build1 .k{border:1px solid var(--hat-border);border-radius:12px;padding:10px 12px;min-width:0}.build1 .k .l,.build1 .k .n{font-size:12px;color:var(--hat-text-2)}.build1 .k .v{font-size:24px;font-weight:600;line-height:30px;font-variant-numeric:tabular-nums}.build1 .sec2{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin:20px 0 8px}.build1 .sec2 b{font-size:16px;font-weight:600}.build1 .sec2>span{font-size:12px;color:var(--hat-text-2)}.build1 .cols24{display:flex;gap:2px;align-items:flex-end;height:120px;position:relative}.build1 .cols24 .c{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}.build1 .cols24 .partial-reading{background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--hat-card) 4px 6px)}.build1 .cols24 .chart-stack{display:flex;flex-direction:column-reverse;justify-content:flex-start;width:100%;height:100%}.build1 .cols24 .c i{display:block;width:100%;border-radius:2px 2px 0 0}.build1 .cols24 .c em{position:absolute;left:0;right:0;height:2px;background:var(--hat-text);opacity:.7}.build1 .cols24 .now{position:absolute;top:0;bottom:0;border-left:2px dashed var(--hat-text-2)}.build1 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--hat-text-2)}.build1 .legend{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0;font-size:12px}.build1 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}.build1 summary{min-height:44px;padding:12px 0;cursor:pointer}.build1 .row3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .row3 .r{text-align:right;font-weight:600}.build1 .rk2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 40px 80px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--hat-border)}.build1 .rk2.no-shares{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 88px 80px}.build1 .rk2 .bar{height:10px;border-radius:999px;background:var(--hat-grid);overflow:hidden}.build1 .rk2 .bar i{display:block;height:100%;border-radius:999px}.build1 .rk2 .v,.build1 .rk2 .p,.build1 .rk2 .c{text-align:right;font-variant-numeric:tabular-nums}.build1 .rk2 .v{font-weight:600}.build1 .rk2 .p{font-size:12px;color:var(--hat-text-2)}.build1 .rk2 .nm{display:flex;align-items:center;gap:8px;min-width:0}.build1 .child{padding-left:28px;color:var(--hat-text-2)}.build1 .sw{width:10px;height:10px;border-radius:3px;flex:none}.build1 .hatch{background-image:repeating-linear-gradient(135deg,var(--hat-unmeasured) 0 2px,transparent 2px 6px)!important;background-color:transparent!important;box-shadow:inset 0 0 0 1px var(--hat-unmeasured)}.build1 .compbar{display:flex;gap:2px;height:14px;margin:4px 0 8px;overflow:hidden;border-radius:999px}.build1 .compbar i{display:block;height:100%;flex:none}.build1 .table-wrap{overflow-x:auto}.build1 .ct{width:100%;border-collapse:collapse;font-size:14px}.build1 .ct td,.build1 .ct th{padding:8px 4px;border-top:1px solid var(--hat-border);text-align:left;font-variant-numeric:tabular-nums}.build1 .ct td:last-child{text-align:right}.build1 caption{text-align:left;font-size:12px;color:var(--hat-text-2);padding:8px 0}.build1 .info{line-height:18px}.build1 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.build1 .two>div{min-width:0}.build1 .list .it{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--hat-border)}.build1 .list .it>*{min-width:0}.build1 .list .it>.status{white-space:nowrap;flex:0 0 auto}.build1 .hat-acts,.build1 .preview-controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.build1 .prev{border:1px solid var(--hat-border);border-radius:12px;padding:12px}.build1 pre{white-space:pre-wrap;font:inherit;overflow-wrap:break-word}.build1 .notice{padding:12px;background:var(--hat-chip);border-left:3px solid var(--hat-primary)}.build1 .skeleton{min-height:420px;background:var(--hat-chip);padding:16px;border-radius:12px}.build1 .skeleton .wait{visibility:hidden;animation:build1-wait 0s linear 6s forwards}.build1 .skeleton .wait p{margin:8px 0 12px}.build1 .skeleton .wait i{display:block;height:4px;border-radius:999px;background:linear-gradient(90deg,transparent,var(--hat-primary),transparent) 0 0/40% 100% no-repeat var(--hat-border);animation:build1-progress 1.8s ease-in-out infinite}@keyframes build1-wait{to{visibility:visible}}@keyframes build1-progress{from{background-position:-70% 0}to{background-position:170% 0}}@media (prefers-reduced-motion:reduce){.build1 .skeleton .wait i{animation:none;background-position:50% 0}}
 @container(max-width:520px){.build1 .kpi4{grid-template-columns:repeat(2,minmax(0,1fr))}.build1 .two{grid-template-columns:1fr}.build1 .rk2{grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) 72px 70px;gap:6px}.build1 .rk2.no-shares{grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) 72px 70px}.build1 .rk2 .p{display:none}.build1 .ehd>.seg2{order:3}.build1 .k .v{font-size:20px}.build1 .nav{flex-wrap:nowrap;flex:1 1 100%}.build1 .nav>button{flex:0 0 auto}.build1 .nav b{flex:1 1 auto;text-align:center;overflow-wrap:break-word}.build1 .tabs2{gap:16px}.build1 .hat-acts>button,.build1 .preview-controls>button{flex:1 1 140px}}
 @container(max-width:400px){.build1 .tabs2{gap:8px}} [data-build1-extra]{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px}[data-build1-extra]:empty{display:none}[data-build1-extra]>p{flex:1 1 100%;margin:8px 0 0}[data-build1-extra] button{font:inherit;color:var(--primary-text-color,#111827);border:1px solid var(--divider-color,#e5e7eb);background:var(--secondary-background-color,#f3f4f6);border-radius:999px;padding:6px 16px;min-height:44px;font-size:14px;max-width:100%;margin:4px 0;cursor:pointer;white-space:normal;overflow-wrap:break-word}[data-build1-extra] button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
 `;
@@ -7083,6 +6711,38 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   // The card's clock follows the HA profile (12/24 h, zone): "3:18 AM" or "03:18".
   const refreshFailedText=(card,at)=>{let time='';try{time=Number.isFinite(at)?format.forHass(card._hass).clock(at)||'':'';}catch(_){time='';}
     return time?text(card,`Couldn't refresh – showing data from ${time}.`,`Nie udało się odświeżyć – pokazuję dane z ${time}.`):text(card,"Couldn't refresh – showing earlier data.",'Nie udało się odświeżyć – pokazuję wcześniejsze dane.');};
+  // ---- 4.1.3: the chosen period without a report, and the arrows ----
+  const pad=(n,size=2)=>String(n).padStart(size,'0');
+  const isoDate=d=>`${pad(d.getUTCFullYear(),4)}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
+  // Calendar date in the Home Assistant time zone, which owns the periods.
+  const zoneDate=(card,at)=>{try{const f=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:card._hass?.config?.time_zone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(at).map(p=>[p.type,p.value]));return `${f.year}-${f.month}-${f.day}`;}catch(_){return isoDate(new Date(at));}};
+  const periodStart=(date,period,step=0)=>{
+    const d=new Date(`${date}T00:00:00Z`);
+    if(period==='year'){d.setUTCMonth(0,1);d.setUTCFullYear(d.getUTCFullYear()+step);}
+    else if(period==='month'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+step);}
+    else if(period==='week')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7+7*step);
+    else d.setUTCDate(d.getUTCDate()+step);
+    return isoDate(d);
+  };
+  const chosenDate=(card,s)=>s.selection?.date||zoneDate(card,Date.now());
+  function periodLabel(card,s,ui){
+    const period=s.selection?.period||'day',start=periodStart(chosenDate(card,s),period);
+    if(period==='day')return ui.calendarDate?.(start)||'';
+    if(period==='week')return [start,isoDate(new Date(Date.parse(start)+6*86400000))].map(d=>ui.calendarDate?.(d)||d).join(' – ');
+    if(period==='year')return start.slice(0,4);
+    try{return new Intl.DateTimeFormat(ui.dateLanguage,{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(start));}catch(_){return start.slice(0,7);}
+  }
+  // Where an arrow leads: {date}, or {reason} when it is unavailable. A period can also be
+  // changed while one loads, after an error and from a period that has not started yet.
+  function arrow(card,s,step){
+    const h=card._hass,period=s.selection?.period||'day';
+    if(h?.connected===false||h?.connection?.connected===false||s.status==='idle')return {reason:text(card,'No connection to Home Assistant','Brak połączenia z Home Assistant')};
+    if(s.status==='denied')return {reason:text(card,'This account has no access to energy data','To konto nie ma dostępu do danych energii')};
+    if(s.status==='not_configured')return {reason:text(card,'The Energy dashboard is not configured','Panel Energia nie jest skonfigurowany')};
+    const from=Date.parse(s.model?.period?.start),date=periodStart(Number.isFinite(from)?zoneDate(card,from):chosenDate(card,s),period,step);
+    const notStarted=step>0&&(s.model?!(Date.parse(s.model.period?.end)<=Date.now()):date>zoneDate(card,Date.now()));
+    return notStarted?{reason:text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął')}:{date};
+  }
   let painting=new WeakSet();
   const presentations=new WeakMap();
   const startupReads=new WeakMap();
@@ -7129,7 +6789,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       card._build1MountedV53=true;
       // While a background update re-reads grants, the model already shown keeps
       // its display grant; actions below still use the current (cleared) grant.
-      const grants=s.capabilities||(s.model?s.displayCapabilities:null)||null;
+      const grants=s.capabilities||(s.model||['loading','future','error'].includes(s.status)?s.displayCapabilities:null)||null;
       const analysisAllowed=grants?.energy_analysis?.visible===true&&grants?.energy_analysis?.read===true;
       const reportAllowed=grants?.energy_reports?.visible===true&&grants?.energy_reports?.read===true;
       const section=!analysisAllowed&&reportAllowed?'reports':card._build1SectionV53||defaults;card._build1SectionV53=section;
@@ -7164,7 +6824,7 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
       const style=root.querySelector('[data-build1-style]');if(style.textContent!==v.styles())style.textContent=v.styles();
       const panel=root.querySelector('[data-build1-content]');
       const refreshingReport=section==='reports'&&s.previewRefreshing===true;
-      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
+      const markup=v.markup(sectionAllowed?s.model:null,{section,group:card._build1GroupV53,current:s.current||{},title:c.title,showTitle:c.show_title!==false,showAlternatives:c.show_alternatives!==false,loading:s.status==='loading'&&!s.model&&!refreshingReport,status:s.model?undefined:s.status,periodLabel:s.model?undefined:periodLabel(card,s,ui),admin:card._hass?.user?.is_admin===true,notConfigured:s.status==='not_configured',reportAccess:section==='reports'&&(reportAllowed||refreshingReport),period:s.selection?.period,canManageReports:!refreshingReport&&reportState?.canExecute===true,canManageSchedules:!refreshingReport&&reportState?.canManageSchedules===true,schedules:refreshingReport?[]:reportState?.schedules,deliveries:refreshingReport?[]:reportState?.deliveries,schedulesStatus:refreshingReport?'loading':reportState?.schedulesStatus,deliveriesStatus:refreshingReport?'loading':reportState?.schedulesStatus==='administrators'?'administrators':reportState?.status,previewStatus:refreshingReport||s.preview?.html?null:s.previewStatus});
       const replaced=memory.markup!==markup;
       if(replaced){panel.innerHTML=markup;memory.markup=markup;}
       for(const details of panel.querySelectorAll('[data-energy-build1-disclosure]'))if(memory.details.has(details.dataset.energyBuild1Disclosure))details.open=memory.details.get(details.dataset.energyBuild1Disclosure);
@@ -7175,13 +6835,13 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         button.hidden=!!(['overview','breakdown','costs'].includes(tab)&&!analysisAllowed||visible?.length&&!visible.includes(tab)||feature&&grants?.[feature]?.visible===false);
       }
       const staleText=s.refreshFailed&&s.model&&s.status!=='loading'?refreshFailedText(card,s.refreshFailed.at):'';
-      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
+      const extra=root.querySelector('[data-build1-extra]'),extraKey=JSON.stringify([['error','denied','future'].includes(s.status)?s.status:'',s.status==='error'&&s.error==='timeout',staleText,section,card._build1OverflowV53,card._hass?.user?.is_admin,ui.language]);
       const extraChanged=memory.extraKey!==extraKey;
       if(extraChanged){extra.replaceChildren();memory.extraKey=extraKey;}
       // 4.1.1: tile and compact open the full card in a dialog; they no longer grow in place.
       root.querySelector('[data-energy-back]')?.remove();
 
-      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
+      if(extraChanged&&(s.status==='error'||s.status==='denied')){const p=document.createElement('p');p.setAttribute('role','status');p.textContent=s.status==='denied'?text(card,'Access unavailable for this account.','Dostęp dla tego konta jest niedostępny.'):s.error==='timeout'?text(card,'Loading took too long. Home Assistant may still be reading the data. Try again or choose another period.','Wczytywanie trwało zbyt długo. Home Assistant może jeszcze odczytywać dane. Spróbuj ponownie albo wybierz inny okres.'):card._hass?.user?.is_admin===true?text(card,'Energy report unavailable. Check HA Tools Email and retry.','Raport energii niedostępny. Sprawdź HA Tools Email i ponów.'):text(card,'The energy report is unavailable right now. Try again, and if it keeps happening, tell your administrator.','Raport energii jest teraz niedostępny. Spróbuj ponownie, a jeśli to się powtarza, powiedz administratorowi.');extra.append(p);const retry=document.createElement('button');retry.textContent=text(card,'Retry','Ponów');retry.onclick=()=>ctl.refresh();extra.append(retry);}
       // 4.1.2: a period that has not started yet is a status, with a way back to the current one.
       if(extraChanged&&s.status==='future'){const p=document.createElement('p');p.setAttribute('role','status');p.setAttribute('data-period-future','');p.textContent=text(card,'This period has not started yet.','Ten okres jeszcze się nie zaczął.');extra.append(p);const back=document.createElement('button');back.textContent=text(card,'Back to the current period','Wróć do bieżącego okresu');back.onclick=()=>{const period=ctl.state().selection?.period||'day';card._build1SelectionV53={period,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);};extra.append(back);}
       // 4.1.2: a failed model refresh keeps the shown data and says which time it shows.
@@ -7252,9 +6912,12 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
         // for it would also rebuild the open preview frame (211 KB for a year) on every read.
         if(['send-now','email-add','schedule-toggle','schedule-add','schedule-edit','delivery-retry'].includes(action)){if(!markupDisabled.has(b))markupDisabled.set(b,b.disabled);b.disabled=markupDisabled.get(b)||reportState?.busy===true;}
         if(action==='preview-load'){const blocked=s.busy||['loading','waiting'].includes(s.previewStatus)||s.capabilities?.energy_reports?.read!==true||s.capabilities?.energy_reports?.visible!==true;b.disabled=blocked&&!refreshingReport;b.setAttribute('aria-disabled',String(blocked));}
-        // 4.1.2: the next period is unavailable until it starts (its start is this period's end).
-        if(['previous','next'].includes(action)){const notStarted=action==='next'&&!!s.model&&!(Date.parse(s.model.period?.end)<=Date.now());b.disabled=!s.model||notStarted;if(notStarted)b.setAttribute('aria-disabled','true');else b.removeAttribute('aria-disabled');
-          if(notStarted)b.title=text(card,'The next period has not started yet','Następny okres jeszcze się nie zaczął');else if(action==='next')b.removeAttribute('title');}
+        // The next period is unavailable until it starts; every unavailable arrow says why.
+        if(['previous','next'].includes(action)){
+          const {reason}=arrow(card,s,action==='next'?1:-1);b.disabled=!!reason;
+          if(reason){b.setAttribute('aria-disabled','true');b.title=reason;}else{b.removeAttribute('aria-disabled');b.removeAttribute('title');}
+          if(!b.dataset.value){const label=action==='next'?text(card,'Next period','Następny okres'):text(card,'Previous period','Poprzedni okres');b.setAttribute('aria-label',reason?`${label}. ${reason}`:label);}
+        }
         if(['preview-device','preview-theme'].includes(action))b.setAttribute('aria-pressed',String(b.dataset.value===(action==='preview-device'?card._build1DeviceV53||'desktop':card._build1ThemeV53||'light')));
         b.onclick=()=>{if(!b.disabled&&!b.hidden&&b.getAttribute('aria-disabled')!=='true')void actionFor(card,action,b.dataset.value);};
       }
@@ -7281,9 +6944,8 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
     else if(action==='group'){card._build1GroupV53=value;paint(card);}
     else if(action==='period'){card._build1SelectionV53={period:value,mode:'full'};ctl.update(card._build1SelectionV53);paint(card);}
     else if(action==='previous'||action==='next'){
-      if(!s.model||action==='next'&&!(Date.parse(s.model.period?.end)<=Date.now()))return;const period=s.selection.period,parts=new Intl.DateTimeFormat('en-CA',{timeZone:card._hass.config.time_zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(s.model.period.start));const f=Object.fromEntries(parts.map(p=>[p.type,p.value]));const d=new Date(`${f.year}-${f.month}-${f.day}T12:00:00Z`),n=action==='next'?1:-1;
-      if(period==='year')d.setUTCFullYear(d.getUTCFullYear()+n);else if(period==='month')d.setUTCMonth(d.getUTCMonth()+n);else d.setUTCDate(d.getUTCDate()+n*(period==='week'?7:1));
-      card._build1SelectionV53={period,mode:'full',date:d.toISOString().slice(0,10)};ctl.update(card._build1SelectionV53);paint(card);
+      const {date}=arrow(card,s,action==='next'?1:-1),period=s.selection?.period||'day';if(!date)return;
+      card._build1SelectionV53={period,mode:'full',date};ctl.update(card._build1SelectionV53);paint(card);
       // 4.1.2: "Yesterday"/"Previous period" under an empty preview loads that preview by itself.
       if(value==='preview')await ctl.preview();
     } else if(action==='send-now'){reports(card)?.openSend();}
@@ -7355,9 +7017,9 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
   Card.prototype.disconnectedCallback=function(){const waiting=startupReads.get(this);startupReads.delete(this);for(const task of waiting?.values()||[])task.resolve(null);this._build1ReportsV53?.stop();presentations.delete(this);this._build1ClientV53?.stop();return disconnected?.call(this);};
 }
 // HA_ENERGY_BUILD1_V53_END
-// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd
 // HA_CARD_LAYOUT_START
-// HA Tools card layout DB1 1.0.3 (ha-tools-shared shared/ha-tools-card-layout.js):
+// HA Tools card layout DB1 1.0.4 (ha-tools-shared shared/ha-tools-card-layout.js):
 // variants, sections grid, appearance, tap/hold/double actions, small-card
 // summary rendering, full-card dialog, ha-form editor schema and guarded
 // registration. Vendored inside each consumer's closure, never a window API.
@@ -7377,10 +7039,29 @@ function installEnergyBuild1HostV53({Card,name,format,createClient=createEnergyM
 //   `variant` absent (normalized.variant === null) means the tool's own legacy
 //   rendering and SPEC.fullGrid: existing YAML must render exactly as before.
 //   Persist the raw config; the normalized object is runtime-only.
+//
+// State colours (1.0.4, one rule for the portfolio): ok and idle colour only
+// the icon. warn and error also tint the card background with the theme's
+// --warning-color / --error-color at STATE_TINT % over the card background
+// (a translucent layer, so `flat` tints whatever is behind it the same way);
+// text on a tinted card keeps >= 4.5:1 in HA's light and dark themes.
+// accent: theme opts out (theme colour instead of state colour). Themes and
+// card-mod override the layer with --ha-tools-warn-tint / --ha-tools-error-tint.
+// Tools must not add their own state background on top of it.
+// Compact (1.0.4): its height does not depend on width or the user's role.
+// Every line is one line with an ellipsis and its full text in `title`;
+// action buttons never wrap; when quick actions are configured but none is
+// offered to this user (e.g. administrator-only actions for a household
+// member) the empty action row keeps its height. The one exception is a
+// notice (summary.notice, e.g. a missing entity): it wraps below the lines,
+// because a warning cut by an ellipsis hides what to do.
+// Missing entities (1.0.4): entityRefs / missingEntities / missingEntityNotice
+// name an entity of the card's own YAML that no longer exists, with the
+// editor's label of its field (never the raw key such as `tap_entity`).
 function createCardLayoutV1() {
   // Not named VERSION: frontend publish checks take a plugin's own version from
   // a version constant of that name in the asset, and this module is vendored into plugins.
-  const LAYOUT_VERSION = '1.0.3';
+  const LAYOUT_VERSION = '1.0.4';
   const VARIANTS = ['button', 'tile', 'compact', 'full'];
   const TAP_KINDS = ['full', 'more-info', 'navigate'];
   const GESTURE_KINDS = ['none', 'full', 'more-info', 'navigate'];
@@ -7404,6 +7085,8 @@ function createCardLayoutV1() {
   // a live dashboard): 42 px icon circle, 24 px glyph, 10 px to the text, 13/18
   // name, 12/18 state at 70 % opacity, 16 px after the text.
   const BUTTON = {icon:42, glyph:24, textGap:10, name:13, state:12, line:18, end:16, stateOpacity:0.7};
+  // Background tint of warn and error cards, in % of the state colour.
+  const STATE_TINT = 16;
   const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
   const ICON = /^[a-z0-9-]+:[a-z0-9-]+$/;
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -7863,6 +7546,7 @@ button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offs
     if (normalized.accent === 'theme') {
       vars['--hat-l-accent'] = 'var(--ha-tools-accent,var(--primary-color,#03a9f4))';
       vars['--hat-l-glyph'] = 'var(--hat-l-accent)';
+      vars['--hat-l-tint'] = 'transparent';
     }
     return vars;
   }
@@ -7884,6 +7568,10 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
 .hat-l[data-state=error]{--hat-l-state:var(--error-color,#db4437)}
 .hat-l[data-state=idle]{--hat-l-state:var(--disabled-text-color,var(--secondary-text-color,#727272))}
 .hat-l[data-state=warn],.hat-l[data-state=error]{--hat-l-glyph:var(--hat-l-accent)}
+.hat-l[data-state=warn]{--hat-l-tint:var(--ha-tools-warn-tint,color-mix(in srgb,var(--hat-l-state) ${STATE_TINT}%,transparent))}
+.hat-l[data-state=error]{--hat-l-tint:var(--ha-tools-error-tint,color-mix(in srgb,var(--hat-l-state) ${STATE_TINT}%,transparent))}
+.hat-l[data-state=warn],.hat-l[data-state=error]{background:linear-gradient(var(--hat-l-tint),var(--hat-l-tint)),var(--hat-l-bg)}
+.hat-l[data-variant=compact][data-state=warn] .hat-l-line,.hat-l[data-variant=compact][data-state=error] .hat-l-line,.hat-l[data-state=warn] .hat-l-summary,.hat-l[data-state=error] .hat-l-summary{color:color-mix(in srgb,var(--primary-text-color,#212121) 80%,transparent)}
 .hat-l[data-variant=button]{block-size:var(--hat-l-pill-h)}
 .hat-l-main{flex:1 1 auto;min-inline-size:0;display:flex;align-items:center;gap:${b.textGap}px;align-self:stretch;cursor:pointer;border-radius:inherit;outline:none;-webkit-tap-highlight-color:transparent;user-select:none}
 .hat-l-main:focus-visible,.hat-l button:focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:-2px}
@@ -7909,7 +7597,9 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
 .hat-l[data-variant=compact] .hat-l-text{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline}
 .hat-l[data-variant=compact] .hat-l-line{font-size:14px;line-height:${m.line}px;text-align:end}
 .hat-l-summary{font-size:13px;line-height:${m.line}px;color:var(--secondary-text-color,#727272);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hat-l-notice{margin:0;font-size:13px;line-height:${m.line}px;color:var(--primary-text-color,#212121);white-space:normal;overflow-wrap:anywhere;min-inline-size:0}
 .hat-l[data-variant=compact] .hat-l-actions button{flex:1 1 0;min-inline-size:0}
+.hat-l[data-variant=compact] .hat-l-actions[data-hat-reserved]{block-size:${m.action}px}
 @container (max-width:239px){.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions,.hat-l[data-variant=button] .hat-l-line .hat-l-secondary,.hat-l[data-variant=tile] .hat-l-line .hat-l-secondary{display:none}.hat-l-action-label{display:none}}
 @container (max-width:140px){.hat-l-name,.hat-l-line .hat-l-secondary,.hat-l[data-variant=button] .hat-l-actions,.hat-l[data-variant=tile] .hat-l-actions{display:none}.hat-l-main{gap:6px}.hat-l[data-variant=button] .hat-l-icon,.hat-l[data-variant=tile] .hat-l-icon{inline-size:${m.icon}px;block-size:${m.icon}px;--mdc-icon-size:22px}.hat-l[data-variant=button] .hat-l-text,.hat-l[data-variant=tile] .hat-l-text{padding-inline-end:0}.hat-l[data-variant=button] .hat-l-line,.hat-l[data-variant=tile] .hat-l-line{line-height:${m.small}px}}
 @container (max-width:90px){.hat-l-icon{display:none}}`;
@@ -7918,7 +7608,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     const text = value => value == null ? '' : typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
     return {
       icon: typeof summary.icon === 'string' && ICON.test(summary.icon) ? summary.icon : 'mdi:information-outline',
-      name: text(summary.name), value: text(summary.value), secondary: text(summary.secondary),
+      name: text(summary.name), value: text(summary.value), secondary: text(summary.secondary), notice: text(summary.notice),
       state: STATES.includes(summary.state) ? summary.state : 'idle',
       actions: (Array.isArray(summary.actions) ? summary.actions : []).filter(a => a && typeof a.id === 'string' && a.id)
         .map(a => ({id:a.id, label:text(a.label) || a.id, icon:typeof a.icon === 'string' && ICON.test(a.icon) ? a.icon : '', disabled:a.disabled === true})),
@@ -7944,13 +7634,17 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     const actions = (allowed ? allowed.map(id => s.actions.find(a => a.id === id)).filter(Boolean) : s.actions).slice(0, limit);
     const spoken = [name, s.value, s.secondary].filter(Boolean).join(', ');
     const style = styleAttr(appearanceVars(n));
-    const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line">${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
+    const compact = variant === 'compact', tip = text => compact && text ? ` title="${esc(text)}"` : '';
+    const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line"${tip(s.value)}>${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
     const main = `<div class="hat-l-main" role="button" tabindex="0" data-hat-open data-hat-name="${esc(dialogName)}" aria-label="${esc(spoken || name || icon)}">`
       + (showIcon ? `<span class="hat-l-icon" aria-hidden="true"><ha-icon icon="${esc(icon)}"></ha-icon></span>` : '')
       + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name" title="${esc(name)}">${esc(name)}</span>` : ''}${line}</span></div>`;
-    const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary">${esc(s.secondary)}</div>` : '';
-    const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>` : '';
-    return `<div class="hat-l" data-variant="${variant}" data-appearance="${esc(APPEARANCES.includes(n.appearance) ? n.appearance : 'card')}" data-state="${s.state}"${style ? ` style="${esc(style)}"` : ''}>${main}${summaryRow}${buttons}</div>`;
+    const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary"${tip(s.secondary)}>${esc(s.secondary)}</div>` : '';
+    // Compact only: the notice wraps (whole text visible); button and tile keep it in the tool's tooltip.
+    const noticeRow = compact && s.notice ? `<p class="hat-l-notice" role="status">${esc(s.notice)}</p>` : '';
+    const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' || compact ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>`
+      : compact && Array.isArray(n.quick_actions) && n.quick_actions.length ? '<div class="hat-l-actions" data-hat-reserved aria-hidden="true"></div>' : '';
+    return `<div class="hat-l" data-variant="${variant}" data-appearance="${esc(APPEARANCES.includes(n.appearance) ? n.appearance : 'card')}" data-state="${s.state}"${style ? ` style="${esc(style)}"` : ''}>${main}${summaryRow}${noticeRow}${buttons}</div>`;
   }
   // The original DB1 tile API: one value, one secondary line, one action.
   function tileMarkup({icon, name, value, secondary, state, actionLabel} = {}, esc) {
@@ -8066,6 +7760,42 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     return out;
   }
 
+  // ---- missing entities -----------------------------------------------------
+  // Entities named in the card's own YAML: tap_entity and the entity of a
+  // more-info tap, hold or double tap. Statistic ids and tool options are the
+  // tool's business. Keys are config paths ('tap_entity', 'hold_action.entity').
+  const ENTITY_REF_LABEL = {tap_entity:'tap_entity', 'tap_target.entity':'tap_target', 'hold_action.entity':'hold_action', 'double_tap_action.entity':'double_tap_action'};
+  function entityRefs(raw) {
+    const out = [], c = raw && typeof raw === 'object' ? raw : {};
+    const add = (key, id) => { id = typeof id === 'string' ? id.trim() : ''; if (ENTITY_ID.test(id) && !out.some(ref => ref.id === id)) out.push({key, id}); };
+    add('tap_entity', c.tap_entity);
+    for (const key of ['tap_target', 'hold_action', 'double_tap_action']) if (c[key] && typeof c[key] === 'object' && !Array.isArray(c[key])) add(`${key}.entity`, c[key].entity);
+    return out;
+  }
+  // Nothing is reported before Home Assistant has sent its states.
+  function missingEntities(raw, hass) {
+    const states = hass?.states;
+    if (!states || typeof states !== 'object') return [];
+    let loaded = false; for (const _ in states) { loaded = true; break; }
+    return loaded ? entityRefs(raw).filter(ref => !own(states, ref.id)) : [];
+  }
+  // {short, line, long}: short heading, line for a button or tile, long text for
+  // the tooltip, the spoken label, Compact's notice and the full card. Each id is
+  // followed by the editor's label of its field in the user's language.
+  function missingEntityNotice(missing, options = {}) {
+    const list = Array.isArray(missing) ? missing.filter(ref => ref && typeof ref.id === 'string') : [];
+    const i = String(options.language || 'en').startsWith('pl') ? 1 : 0, t = (en, pl) => i ? pl : en;
+    const many = list.length > 1;
+    const short = many ? t('Entities not found', 'Nie znaleziono encji') : t('Entity not found', 'Nie znaleziono encji');
+    const line = many ? t('Missing entities', 'Brak encji') : t('Missing entity', 'Brak encji');
+    const field = key => { const text = LABELS[ENTITY_REF_LABEL[key]]?.[i]; return text ? text.charAt(0).toLocaleLowerCase(i ? 'pl' : 'en') + text.slice(1) : ''; };
+    const names = list.map(ref => field(ref.key) ? `${ref.id} (${field(ref.key)})` : ref.id).join(', ');
+    const help = options.admin === true
+      ? t('Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.', 'Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw identyfikator encji w YAML.')
+      : t('Ask an administrator to update this card.', 'Poproś administratora o aktualizację tej karty.');
+    return {short, line, long:`${short}: ${names}. ${many ? t('They may have been renamed or removed.', 'Mogły zostać przemianowane lub usunięte.') : t('It may have been renamed or removed.', 'Mogła zostać przemianowana lub usunięta.')} ${help}`};
+  }
+
   // ---- registration -------------------------------------------------------
   // A resource loaded twice (HACS + manual, two dashboards) must not throw.
   function registerCardOnce(win, tag, ctor, customCardEntry) {
@@ -8084,6 +7814,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     tapAction, fireTapAction, bindCardActions, fullConfigFor, showTitle, displayNameFor, defineFullCardDialog, openFullCardDialog, tabbableElements, tabTrapTarget, returnTarget,
     appearanceVars, renderSummary, renderCardSummary, tileMarkup,
     editorSchema, editorLabels, configForm, mergeEditorValue, registerCardOnce,
+    entityRefs, missingEntities, missingEntityNotice,
   };
 }
 // HA_CARD_LAYOUT_END
@@ -8643,7 +8374,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
   const outcomeLabels = host => ({
     accepted_by_smtp:t(host,'Mail server accepted','Serwer poczty przyjął'),preparation_failed:t(host,'Preparation failed','Przygotowanie nieudane'),
     authentication_failed:t(host,'Authentication failed','Uwierzytelnienie nieudane'),recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),
-    partial_acceptance:t(host,'Partial SMTP acceptance','Częściowe przyjęcie przez SMTP'),tls_failed:t(host,'TLS failed','Błąd TLS'),
+    partial_acceptance:t(host,'Accepted for some recipients only','Przyjęte tylko dla części odbiorców'),tls_failed:t(host,'Secure connection failed','Błąd bezpiecznego połączenia'),
     transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),send_failed:t(host,'Attempt failed','Próba nieudana'),
     cancelled_outcome_unknown:t(host,'Cancelled; outcome unknown','Anulowano; wynik nieznany'),outcome_unknown:t(host,'Outcome unknown','Wynik nieznany')
   });
@@ -8913,7 +8644,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     add('entity',config.entity); add('tap_entity',config.tap_entity);
     if (name === 'ha-energy-optimizer') add('power_entity',config.power_entity);
     for (const action of ['tap_target','hold_action','double_tap_action'])
-      if (config[action] && typeof config[action] === 'object' && !Array.isArray(config[action])) add(`${action}.entity`,config[action].entity);
+      if (config[action] && typeof config[action] === 'object' && !Array.isArray(config[action])) add(action,config[action].entity);
     return out;
   };
   const missingEntities = (host, hass = host._hass) => {
@@ -8922,13 +8653,17 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     let loaded = false; for (const _ in states) { loaded = true; break; }
     return loaded ? entityRefs(host).filter(ref => !Object.hasOwn(states,ref.id)) : [];
   };
+  // The field names the editor uses, so the notice points to a field and not to a YAML key.
+  const refLabel = (host, key) => key === 'power_entity' ? t(host,'live power sensor','czujnik mocy chwilowej')
+    : key === 'entity' ? t(host,'entity for details','encja do szczegółów')
+      : (text => text.charAt(0).toLowerCase() + text.slice(1))(LAYOUT.editorLabels(pl(host) ? 'pl' : 'en')[key] || key);
   const missingText = (host, missing) => {
     const label = missing.length > 1 ? t(host,'Entities not found','Nie znaleziono encji') : t(host,'Entity not found','Nie znaleziono encji');
-    const list = missing.map(ref => `${ref.id} (${ref.key})`).join(', ');
+    const list = missing.map(ref => `${ref.id} (${refLabel(host,ref.key)})`).join(', ');
     const help = host._hass?.user?.is_admin === true
-      ? t(host,'Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.','Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw identyfikator encji w YAML.')
+      ? t(host,'Edit this card and choose an existing entity in the visual editor, or correct the entity in the card YAML.','Edytuj tę kartę i wybierz istniejącą encję w edytorze wizualnym albo popraw encję w kodzie YAML karty.')
       : t(host,'Ask an administrator to update this card.','Poproś administratora o aktualizację tej karty.');
-    return {short:label,long:`${label}: ${list}. ${t(host,'It may have been renamed or removed.','Mogła zostać przemianowana lub usunięta.')} ${help}`};
+    return {short:label,long:`${label}: ${list}. ${missing.length > 1 ? t(host,'They may have been renamed or removed.','Mogły zostać przemianowane lub usunięte.') : t(host,'It may have been renamed or removed.','Mogła zostać przemianowana lub usunięta.')} ${help}`};
   };
   const missingStyle = 'margin:0 0 8px;padding:8px 12px;border-inline-start:4px solid var(--warning-color,#b45309);border-radius:8px;background:var(--secondary-background-color,#f3f4f6);color:var(--primary-text-color,#111827);font-size:14px;line-height:20px;overflow-wrap:break-word';
   // Full cards: one notice above the card, kept across the card's own redraws.
@@ -9207,8 +8942,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     const outcomes = {
       accepted_by_smtp:t(host,'Mail server accepted; delivery unconfirmed','Serwer poczty przyjął; doręczenie niepotwierdzone'),
       preparation_failed:t(host,'Preparation failed','Przygotowanie nieudane'),authentication_failed:t(host,'Authentication failed','Uwierzytelnienie nieudane'),
-      recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),partial_acceptance:t(host,'Partial SMTP acceptance','Częściowe przyjęcie przez SMTP'),
-      tls_failed:t(host,'TLS failed','Błąd TLS'),transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),
+      recipients_refused:t(host,'Recipients refused','Odbiorcy odrzuceni'),partial_acceptance:t(host,'Accepted for some recipients only','Przyjęte tylko dla części odbiorców'),
+      tls_failed:t(host,'Secure connection failed','Błąd bezpiecznego połączenia'),transport_outcome_unknown:t(host,'Transport outcome unknown','Wynik transportu nieznany'),
       send_failed:t(host,'Attempt failed','Próba nieudana'),cancelled_outcome_unknown:t(host,'Cancelled; outcome unknown','Anulowano; wynik nieznany'),outcome_unknown:unknown
     };
     const result = attempt ? outcomes[attempt.outcome] || unknown : unknown;
@@ -9394,8 +9129,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
 [data-energy-button]{block-size:100%}
 .hat-l[data-variant=tile]{min-block-size:var(--hat-l-pill-h)}
 @container (max-width:279px){.hat-l:is([data-variant=tile],[data-variant=button]) [data-energy-long]{display:none}}
-@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}
-.hat-l[data-state=warn]:not([style*="--hat-l-accent"]),.hat-l[data-state=error]:not([style*="--hat-l-accent"]){background:color-mix(in srgb,var(--hat-l-state) 22%,var(--hat-l-bg))}`;
+@container (max-width:140px){.hat-l [data-energy-rest]{display:none}}`;
   const renderButton = host => {
     const root = host.shadowRoot;
     let mount = root.querySelector('[data-energy-button]');
@@ -9527,12 +9261,13 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       const snapshot = this._energySnapshotV5;
       const format = createFormatUi.forHass(this._hass);
       const value = snapshot?.today?.usage_cost;
-      const cost = typeof value === 'number' && Number.isFinite(value) && snapshot?.currency ? `${format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${snapshot.currency}` : 'N/A';
+      const none = t(this, 'No data', 'Brak danych');
+      const cost = typeof value === 'number' && Number.isFinite(value) && snapshot?.currency ? `${format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${snapshot.currency}` : none;
       const classes = {cheap: t(this, 'Cheap', 'Tania'), expensive: t(this, 'Expensive', 'Droga'), mixed: t(this, 'Mixed', 'Mieszana')};
-      const zone = snapshot?.current?.available === true ? classes[snapshot.current.zone_class] || 'N/A' : 'N/A';
+      const zone = snapshot?.current?.available === true ? classes[snapshot.current.zone_class] || none : none;
       const next = snapshot?.next_cheap;
       const stamp = typeof next?.start === 'string' && Number.isFinite(Date.parse(next.start)) ? next.start : null;
-      const cheap = next?.status === 'known' && stamp ? format.pointLabel(stamp) : next?.status === 'not_found_in_horizon' ? t(this, 'Not found in the next 8 days', 'Nie znaleziono w kolejnych 8 dniach') : 'N/A';
+      const cheap = next?.status === 'known' && stamp ? format.pointLabel(stamp) : next?.status === 'not_found_in_horizon' ? t(this, 'Not found in the next 8 days', 'Nie znaleziono w kolejnych 8 dniach') : none;
       const root = this.shadowRoot;
       let compact = root.querySelector('[data-energy-compact]');
       if (!compact) {
@@ -9546,7 +9281,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
       compact.querySelector('[data-cost]').textContent = cost;
       compact.querySelector('[data-zone]').textContent = zone;
       compact.querySelector('[data-next]').textContent = cheap;
-      compact.querySelector('[data-availability]').textContent = !snapshot || snapshot.status === 'unavailable' || [cost,zone,cheap].includes('N/A') ? t(this, 'Some energy data is unavailable. N/A is not zero.', 'Część danych energii jest niedostępna. N/A nie oznacza zera.') : snapshot.status === 'partial' ? t(this, 'Partial energy data.', 'Niepełne dane energii.') : '';
+      compact.querySelector('[data-availability]').textContent = !snapshot || snapshot.status === 'unavailable' || [cost,zone,cheap].includes(none) ? t(this, 'Some energy data is unavailable. Missing data is not zero.', 'Część danych energii jest niedostępna. Brak danych nie oznacza zera.') : snapshot.status === 'partial' ? t(this, 'Partial energy data.', 'Niepełne dane energii.') : '';
       compact.querySelector('button').textContent = t(this, 'Open full view', 'Otwórz pełny widok');
       return;
     }
@@ -9642,7 +9377,7 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
     } else if (help.parentNode !== root) root.append(help);
     help.hidden = config.show_help === false;
     help.querySelector('summary').textContent = t(this, 'Help', 'Pomoc');
-    help.querySelector('p').textContent = t(this, 'Card options change the view only. N/A means unavailable data. Hour limits apply to hourly charts, without changing calendar periods, measurements or tariff prices.', 'Opcje karty zmieniają tylko widok. N/A oznacza brak danych. Limit godzin dotyczy wykresów godzinowych, bez zmiany okresów kalendarza, pomiarów ani cen taryfy.');
+    help.querySelector('p').textContent = t(this, 'Card options change the view only. Hour limits apply to hourly charts, without changing calendar periods, measurements or tariff prices.', 'Opcje karty zmieniają tylko widok. Limit godzin dotyczy wykresów godzinowych, bez zmiany okresów kalendarza, pomiarów ani cen taryfy.');
     this._helpResizeV5 = width => {
       // A queued callback from a discarded render cannot update its detached disclosure.
       if (root.querySelector('[data-energy-options-help]') !== help) return;

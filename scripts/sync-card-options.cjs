@@ -4,11 +4,11 @@ const path=require('node:path'),root=path.resolve(__dirname,'..');
 const helper=fs.readFileSync(path.join(root,'shared/ha-tools-energy-card-options.js'),'utf8').trimEnd();
 const placement=fs.readFileSync(path.join(root,'shared/ha-tools-dashboard-placement.js'),'utf8').trimEnd();
 // DB1 card layout: byte copy of ha-tools-shared shared/ha-tools-card-layout.js; never edited here.
-const LAYOUT_VERSION='1.0.3';
+const LAYOUT_VERSION='1.0.4';
 // ha-tools-shared d057bff (shared-manifest.json) plus the EO 4.1.2 name title (the full name in the
 // title of a cut-off button/tile name). That change goes to ha-tools-shared 1.0.4 at the next shared
 // release; until then this local copy is pinned here. A different copy fails before anything is written.
-const LAYOUT_SHA256='45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14';
+const LAYOUT_SHA256='d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd';
 const layoutRaw=fs.readFileSync(path.join(root,'shared/ha-tools-card-layout.js'));
 const layoutInline=layoutRaw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
 const manifestPath=path.join(root,'generated-sources.json'),manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));

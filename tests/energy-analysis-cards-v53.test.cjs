@@ -186,7 +186,7 @@ for(const spec of cases){
     test(`${spec.type}: ${error.code||error.message} cannot activate Recorder compatibility`,async()=>{
       const f=setup(spec,{response:()=>Promise.reject(error)});try{
         await f.mount();empty(f);assert.equal(f.analyses.length,1);assert.ok(f.card.shadowRoot.querySelector('[role="status"]'));
-        assert.match(f.card.shadowRoot.textContent,/Access or backend response could not be confirmed/);
+        assert.match(f.card.shadowRoot.textContent,/Energy analysis is unavailable\. Check your access/);
         f.update({...f.hass});await settle();empty(f);f.assertNoHistory();f.assertSubscriptions();f.assertQuiet();
       }finally{f.close();}
     });
@@ -398,6 +398,7 @@ test('top-level connected false to true remounts with the same connection and st
 });
 test('power sensor choices track units and names at the same entity count',async()=>{
  const f=setup(cases[0]);try{
+  f.hass.user={...f.hass.user,is_admin:true};// the sensor guide is for administrators
   const states=(unit,name)=>({'sensor.option':{state:'1',attributes:{unit_of_measurement:unit,friendly_name:name}}});
   f.update({...f.hass,states:states('W','First')});await f.mount();f.advance(11000);f.update({...f.hass});await settle();
   const options=()=>[...f.card.shadowRoot.querySelector('#power-sensor-guide').options].filter(x=>x.value).map(x=>x.textContent);

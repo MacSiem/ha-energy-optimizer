@@ -35,7 +35,7 @@ test('Data retains every exact value and full-size point action; chart disclosur
   assert.equal(root.querySelector('[data-analysis-group-details]'),null);assert.equal(root.querySelectorAll('[data-analysis-groups] table').length,1);
   for(const row of rows){const button=row.querySelector('button');assert.equal(button.dataset.analysisAction,'point');assert.ok(button.textContent.trim());assert.equal(button.tabIndex,0);}
  },'en',format);
- use(dto,{view:'chart'},({root})=>{const group=root.querySelector('[data-analysis-groups]');assert.equal(group.querySelectorAll('table').length,1);const details=group.querySelector('[data-analysis-group-details]');assert.ok(details&&details.querySelector('table'));assert.equal(details.open,false);assert.ok(details.querySelector('summary').textContent.trim());assert.ok(group.querySelector('.analysis-ranking'));assert.match(group.querySelector('[data-analysis-zone-note]').textContent,/no server breakdown/);});
+ use(dto,{view:'chart'},({root})=>{const group=root.querySelector('[data-analysis-groups]');assert.equal(group.querySelectorAll('table').length,1);const details=group.querySelector('[data-analysis-group-details]');assert.ok(details&&details.querySelector('table'));assert.equal(details.open,false);assert.ok(details.querySelector('summary').textContent.trim());assert.ok(group.querySelector('.analysis-ranking'));assert.match(group.querySelector('[data-analysis-zone-note]').textContent,/no breakdown available/);});
 });
 test('existing delegated point clicks remain exactly the same controls, and partial/DST labels stay distinct',()=>{
  const dto=literal();dto.chart.bins[2].kwh=null;dto.chart.bins[2].usage_cost=null;dto.chart.status='partial';dto.coverage={ratio:null};dto.totals.kwh=null;

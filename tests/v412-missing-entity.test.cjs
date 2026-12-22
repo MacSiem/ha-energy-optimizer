@@ -21,7 +21,7 @@ test('full card: a removed power_entity is named with the fix for an administrat
  const f=await mount('ha-energy-optimizer',{variant:'full',power_entity:'sensor.old_power'});try{
   const note=notice(f.root);assert.ok(note,'notice shown');assert.equal(f.root.firstChild,note,'above the card');
   assert.equal(note.getAttribute('role'),'status');
-  assert.equal(note.textContent,'Entity not found: sensor.old_power (power_entity). It may have been renamed or removed. Edit this card and choose an existing entity in the visual editor, or correct the entity id in YAML.');
+  assert.equal(note.textContent,'Entity not found: sensor.old_power (live power sensor). It may have been renamed or removed. Edit this card and choose an existing entity in the visual editor, or correct the entity in the card YAML.');
   assert.ok(f.root.querySelector('ha-card'),'the card itself still renders');
   // The entity comes back (or a new one is picked): the notice goes.
   f.card.hass={...f.hass,states:{...f.hass.states,'sensor.old_power':{entity_id:'sensor.old_power',state:'420',attributes:{unit_of_measurement:'W'}}}};await settle();
@@ -31,7 +31,7 @@ test('full card: a removed power_entity is named with the fix for an administrat
 
 test('full card without variant (4.0 layout): household members are told to ask an administrator (PL)',async()=>{
  const f=await mount('ha-energy-optimizer',{power_entity:'sensor.old_power'},{admin:false,language:'pl'});try{
-  assert.equal(notice(f.root).textContent,'Nie znaleziono encji: sensor.old_power (power_entity). Mogła zostać przemianowana lub usunięta. Poproś administratora o aktualizację tej karty.');
+  assert.equal(notice(f.root).textContent,'Nie znaleziono encji: sensor.old_power (czujnik mocy chwilowej). Mogła zostać przemianowana lub usunięta. Poproś administratora o aktualizację tej karty.');
  }finally{f.close();}
 });
 
@@ -39,7 +39,7 @@ test('compact: a missing more-info entity is shown in the card, and the tap stay
  for(const name of ['ha-energy-optimizer','ha-energy-insights','ha-energy-email']){
   const f=await mount(name,{variant:'compact',tap_target:'more-info',entity:'sensor.renamed_meter'},{language:'pl'});try{
    const note=f.root.querySelector('[data-energy-simple] [data-energy-missing-entity]');assert.ok(note,name);
-   assert.match(note.textContent,/^Nie znaleziono encji: sensor\.renamed_meter \(entity\)\. .*edytorze wizualnym/);
+   assert.match(note.textContent,/^Nie znaleziono encji: sensor\.renamed_meter \(encja do szczegółów\)\. .*edytorze wizualnym/);
    assert.equal(f.root.querySelector('[data-energy-simple]').getAttribute('aria-disabled'),'true');
    const css=[...f.root.querySelectorAll('style')].map(s=>s.textContent).join('');assert.match(css,/\[data-energy-missing-entity\]\{grid-column:1\/-1;/);
   }finally{f.close();}
@@ -53,7 +53,7 @@ test('button and tile: the line warns, the value stays and the full text is spok
    assert.equal(f.root.querySelector('.hat-l-secondary').textContent,'Entities not found');
    assert.ok(f.root.querySelector('.hat-l-value').textContent.length>0,'the energy value stays');
    const main=f.root.querySelector('[data-hat-open]');
-   assert.match(main.getAttribute('aria-label'),/Entities not found: sensor\.gone \(tap_entity\), light\.old \(hold_action\.entity\)\. It may have been renamed or removed\./);
+   assert.match(main.getAttribute('aria-label'),/Entities not found: sensor\.gone \(entity for details\), light\.old \(hold action\)\. They may have been renamed or removed\./);
    assert.equal(main.getAttribute('title'),main.getAttribute('aria-label'));
   }finally{f.close();}
  }

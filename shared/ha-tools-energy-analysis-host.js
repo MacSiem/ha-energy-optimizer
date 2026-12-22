@@ -42,7 +42,7 @@ function createEnergyAnalysisHostV53({card}) {
     const html=`<style>${view.styles()}</style>` +
       (section==='patterns'?view.markup(state.status==='ready'&&state.snapshot?.kind==='patterns'?state.snapshot:null,patterns,state):state.status==='ready' ? view.markup(state.snapshot,{...selection,...options,section}) :
         `<p role="status">${state.status==='loading'?text('Loading energy analysis…','Ładowanie analizy energii…'):
-          state.status==='error'?text('Energy analysis unavailable. Access or backend response could not be confirmed.','Analiza energii niedostępna. Nie potwierdzono dostępu lub odpowiedzi serwera.'):text('Energy analysis','Analiza energii')}</p>`) +
+          state.status==='error'?text('Energy analysis is unavailable. Check your access and try again.','Analiza energii jest niedostępna. Sprawdź dostęp i spróbuj ponownie.'):text('Energy analysis','Analiza energii')}</p>`) +
       `<button type="button" data-analysis-action="retry">${text('Retry','Ponów')}</button>`;
     // Live updates repeat the same view; unchanged markup keeps open details, scroll and focus.
     if(html===painted.html && painted.root===root && painted.first===root.firstChild && painted.first)return;

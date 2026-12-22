@@ -89,7 +89,7 @@ test('switching versions and templates retains separate dirty drafts and arbitra
  }finally{f.close();}
 });
 test('schema1 migration_required stays read-only and does not choose legacy combined semantics',async()=>{
- const f=fixture({migration:true});try{await f.editor.openMode('templates');assert.match(f.root.textContent,/explicit migration/);assert.equal(f.state.wireMigrationRequired,true);
+ const f=fixture({migration:true});try{await f.editor.openMode('templates');assert.match(f.root.textContent,/saved by an earlier version/);assert.equal(f.state.wireMigrationRequired,true);
   assert.equal(f.root.querySelector('[data-path]'),null);assert.ok(f.root.querySelector('[data-tariff-read]'));assert.equal(f.writes.length,0);
   assert.equal(f.calls.some(q=>Object.hasOwn(q,'legacy_combined')),false);assert.equal(f.calls.some(q=>q.type==='ha_tools_email/list_tariff_templates'),false);
  }finally{f.close();}
@@ -156,7 +156,7 @@ test('real tariff host opens the wire template panel without replacing a legacy 
 
 test('malformed history is rejected without rendering invented rows or dispatching a write',async()=>{
  const f=fixture();try{f.hook=q=>q.type==='ha_tools_email/get_tariff_profile'?{status:'ready',profile:profile(),revision:4,updated_at:null,tariffs:[],tariff_profiles:'not a history'}:undefined;
-  await f.editor.openMode('history');assert.equal(f.state.backendAvailable,false);assert.equal(f.root.querySelector('[data-wire-history]').options.length,1);assert.equal(f.writes.length,0);assert.match(f.root.textContent,/response invalid/);
+  await f.editor.openMode('history');assert.equal(f.state.backendAvailable,false);assert.equal(f.root.querySelector('[data-wire-history]').options.length,1);assert.equal(f.writes.length,0);assert.match(f.root.textContent,/could not be read/);
  }finally{f.close();}
 });
 test('a newly read revision cannot silently rebase an unsaved draft; using stored data is explicit',async()=>{

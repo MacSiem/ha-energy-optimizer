@@ -1,6 +1,6 @@
 'use strict';
 // 4.1.2: Send now on the compact Energy Email card opens the full card in the shared
-// window (card layout 1.0.3, revision 2) on Reports with its send form, like every
+// window (card layout 1.0.4, revision 2) on Reports with its send form, like every
 // other compact action. Nothing is sent until the form is confirmed in the window,
 // and a double press of the confirmation sends one request.
 const test=require('node:test'),assert=require('node:assert/strict');

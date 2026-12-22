@@ -285,8 +285,8 @@ test('partial device summary formats measured consumption without exposing float
     const article = f.card.shadowRoot.querySelectorAll('[data-insights-device]')[1];
     assert.equal(row.status, 'partial');
     assert.equal(article.querySelector('.insights-device-heading span').textContent, 'Unavailable kWh');
-    assert.equal(article.querySelector('p').textContent, 'Partial coverage · Measured subset: 25.05 kWh');
-    const exact = [...article.querySelectorAll('dt')].find(el => el.textContent === 'Measured subset').nextElementSibling;
+    assert.equal(article.querySelector('p').textContent, 'Partial coverage · Measured part: 25.05 kWh');
+    const exact = [...article.querySelectorAll('dt')].find(el => el.textContent === 'Measured part').nextElementSibling;
     assert.equal(exact.textContent, String(row.recordedKwh) + ' kWh', 'expanded evidence retains all recorded digits');
   } finally { f.close(); }
 });

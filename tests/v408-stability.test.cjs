@@ -208,10 +208,11 @@ test('card picker registration tolerates foreign entries and stays unique; descr
 });
 
 test('narrow layout: prose breaks between words, actions wrap and pills stay whole',()=>{
- // Remaining 'anywhere' is limited to code, IDs and timestamps (JSON, YAML, schedule IDs, ISO bounds).
+ // Remaining 'anywhere' is limited to code, IDs and timestamps (JSON, YAML, schedule IDs, ISO bounds)
+ // and the card layout notice, which names entity IDs.
  for(const match of readable.matchAll(/overflow-wrap:\s*anywhere/g)){
   const context=readable.slice(Math.max(0,match.index-90),match.index+match[0].length+40);
-  assert.match(context,/JSON\.stringify\(p|\.power-setup pre|legacy-schedule-ids|data\.period\?\.start/,`unexpected anywhere on prose: ${context}`);
+  assert.match(context,/JSON\.stringify\(p|\.power-setup pre|legacy-schedule-ids|data\.period\?\.start|white-space:normal;overflow-wrap:anywhere;min-inline-size:0\}/,`unexpected anywhere on prose: ${context}`);
  }
  assert.doesNotMatch(readable,/word-break:\s*break-all/);
  const css=readable.match(/const BUILD1_STYLES_V53=`([\s\S]*?)`;/)[1];

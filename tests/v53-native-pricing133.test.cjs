@@ -99,7 +99,7 @@ for(const language of ['en','pl'])for(const amount of ['58.50','0.00','-12.50'])
 test('native133 partial subset and unavailable remain distinct from a full-period amount',()=>{
  for(const status of ['partial','unavailable','not_configured']) {
   const v=nativeFixture(),p=v.native_pricing.period_cost;p.status=status;p.amount=null;p.recorded_amount=status==='partial'?'12.34':null;p.coverage={complete:false,expected_source_hours:24,measured_source_hours:status==='partial'?5:0};p.reason='missing_cost_statistics';
-  const f=rendered(v,'en','rates');try{assert.equal(f.root.querySelector('[data-analysis-native-pricing] strong').textContent,status==='partial'?'12.34 EUR':'No data');if(status==='partial')assert.match(f.root.textContent,/Recorded subset only; full-period cost unavailable/);}finally{f.dom.window.close();}
+  const f=rendered(v,'en','rates');try{assert.equal(f.root.querySelector('[data-analysis-native-pricing] strong').textContent,status==='partial'?'12.34 EUR':'No data');if(status==='partial')assert.match(f.root.textContent,/Only part of the period was recorded; the cost of the whole period is unavailable/);}finally{f.dom.window.close();}
  }
 });
 test('native133 book priority and absent/null additive DTO preserve existing view',()=>{

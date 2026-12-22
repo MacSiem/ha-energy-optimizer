@@ -80,7 +80,7 @@ test('explicit conflict preserves original revision and draft', async () => {
   const f = fixture(() => { throw { code: 'conflict' }; });
   try { f.input('name', 'Edited'); f.click('save'); await flush(); assert.equal(f.state.status, 'error');
     assert.equal(f.state.revision, 4); assert.equal(f.state.draft.name, 'Edited'); assert.equal(f.calls.length, 1);
-    assert.match(f.root.textContent, /conflict/i);
+    assert.match(f.root.textContent, /changed elsewhere/i);
   } finally { f.dom.window.close(); }
 });
 for (const changed of ['role', 'user', 'connection']) test(`late ${changed} change suppresses readback and onSaved`, async () => {
@@ -175,7 +175,7 @@ test('ordinary language updates retain the draft and use the family result icon'
 test('the actual backend revision conflict requests explicit reconciliation', async () => {
   const f = fixture(() => { throw { code: 'tariff_revision_conflict' }; });
   try { f.input('name', 'Draft'); f.click('save'); await flush();
-    assert.equal(f.state.status, 'error'); assert.match(f.root.textContent, /Revision conflict/);
+    assert.equal(f.state.status, 'error'); assert.match(f.root.textContent, /changed elsewhere/);
     assert.equal(f.state.draft.name, 'Draft'); assert.equal(f.calls.length, 1);
   } finally { f.dom.window.close(); }
 });

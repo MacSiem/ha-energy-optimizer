@@ -7,13 +7,22 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
   // Server updates carry no detail. A long period is read again only once its model is this old;
   // until then an update only re-checks grants (HA Tools Email builds a year in 75-103 s).
   const refreshAfterMs={day:0,week:0,month:15*60000,year:30*60000};
-  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
+  let loadedAt=0,loadedKey=null,deferTimer=null,grantsOnly=false,waitTimer=null,updateAfterRead=false,previewSeq=0,liveLater=false,unavailableBeforeModel=false;
   let view={status:'idle',model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported:null,error:null,modelAt:null,refreshFailed:null};
   const context=()=>{const h=card._hass,t=guard.observe();return [h?.connection,h?.callWS,h?.user?.id,h?.user?.is_active,h?.user?.is_admin,h?.connected,h?.connection?.connected,card.isConnected,JSON.stringify(h?.locale||{}),h?.config?.time_zone,t.epoch,isActive()];};
   const same=(a,b)=>a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
   const available=()=>enabled&&isActive()&&card.isConnected&&card.preview!==true&&!!card._hass?.user?.id&&card._hass.user.is_active!==false&&card._hass.connected!==false&&guard.available(guard.snapshot());
   const emit=()=>onChange();
-  function clear(status='idle',resetSupport=false){epoch++;pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
+  // 4.1.3: a chosen period that cannot start because an earlier read never answers does not
+  // stay on "Loading…" for ever. It becomes a time-out with Retry; it stays queued, so an
+  // answer that arrives later still loads it.
+  const waitMs={behindOlderRead:300000,afterTimeout:60000};
+  function stopWaiting(){if(waitTimer){clearTimeout(waitTimer);waitTimer=null;}}
+  function watchWait(){
+    if(waitTimer||view.status!=='loading'||view.model||raw&&!raw.preview&&raw.epoch===epoch)return;
+    waitTimer=setTimeout(()=>{waitTimer=null;if(!pending||view.status!=='loading'||view.model||!available())return;view.status='error';view.error='timeout';emit();},timeouts?waitMs.afterTimeout:waitMs.behindOlderRead);
+  }
+  function clear(status='idle',resetSupport=false){epoch++;stopWaiting();pending=false;unavailableBeforeModel=false;previewQueued=false;grantsOnly=false;updateAfterRead=false;liveLater=false;loadedAt=0;loadedKey=null;if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}const supported=resetSupport?null:view.supported;view={status,model:null,current:null,preview:null,previewStatus:null,capabilities:null,supported,error:null,modelAt:null,refreshFailed:null};emit();}
   function dispose(){for(const fn of unsub){try{fn();}catch(_){}}unsub=[];ack=false;subscribing=null;}
   function stop(){if(deferTimer){clearTimeout(deferTimer);deferTimer=null;}refreshPreview=false;refreshing=false;enabled=false;dispose();identity=null;authority?.();wire?.();authority=wire=null;clear('idle',true);}
   function observe(){const next=context();if(!same(identity,next)){const keepLegacy=view.supported===false&&identity&&identity[0]===next[0]&&identity[1]===next[1];dispose();identity=next;refreshPreview=false;refreshing=false;clear(keepLegacy?'legacy':'idle',!keepLegacy);pending=available()&&!keepLegacy;}return available();}
@@ -92,7 +101,9 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     emit();
   }
   async function pump(){
-    if(!observe()||!pending&&!grantsOnly&&!liveLater||raw||guard.occupied())return;
+    if(!observe()||!pending&&!grantsOnly&&!liveLater)return;
+    if(raw||guard.occupied()){if(pending)watchWait();return;}
+    stopWaiting();
     const liveOnly=!pending&&!grantsOnly,checkOnly=!pending&&grantsOnly;if(pending){grantsOnly=false;liveLater=false;}else if(checkOnly)grantsOnly=false;else liveLater=false;pending=false;const e=epoch,s={...selection},token=guard.snapshot(),key=JSON.stringify(s);
     // Reserve the complete read sequence; snapshot/report listeners share this guard.
     const reservation=guard.reserve?.(token);
@@ -133,7 +144,7 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
       else if(current(e)&&view.model&&loadedKey===key&&!['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)){
         refreshPreview=false;refreshing=false;view.status='ready';view.error=error?.code||error?.message||'unavailable';view.refreshFailed={error:view.error,at:view.modelAt};
         if(refreshAfterMs[s.period])loadedAt=Date.now();emit();}
-      else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
+      else if(current(e)){refreshPreview=false;refreshing=false;view.model=null;view.current=null;view.preview=null;view.displayCapabilities=['unauthorized','not_allowed','energy_not_configured','unknown_command'].includes(error?.code)?null:view.capabilities||view.displayCapabilities||null;if(error?.code==='energy_not_configured'){view.status='not_configured';}else{view.capabilities=null;if(error?.code==='unknown_command'&&view.supported!==true){view.supported=false;view.status='legacy';}else view.status=['unauthorized','not_allowed'].includes(error?.code)?'denied':'error';}view.error=error?.code||error?.message||'unavailable';emit();}}
     finally{if(raw===lane)raw=null;reservation?.release();emit();afterRead();if(previewQueued&&view.capabilities&&ack&&!raw)void preview();else if(pending||grantsOnly||liveLater)void pump();else if(previewQueued)void preview();else if(current(e)&&refreshPreview){refreshPreview=false;void preview({queue:false}).then(started=>{if(!started&&current(e)&&refreshing){refreshing=false;emit();}});}}
   }
   // A clicked preview waits for the shared wire instead of being dropped.
@@ -146,7 +157,11 @@ function createEnergyModelV53({card,guard,format,onChange=()=>{},onScheduleChang
     if(starting){enabled=true;authority=guard.subscribe(()=>invalidate());wire=guard.subscribeWire(()=>queueMicrotask(drain));}
     const changed=JSON.stringify(s)!==JSON.stringify(selection);selection=s;
     // The newest selection shows loading while an older read still holds the wire.
-    const was=identity;observe();if(changed){refreshPreview=false;refreshing=false;timeouts=0;clear(available()?'loading':'idle');pending=true;}else if(starting||!was)pending=available();
+    const was=identity;observe();if(changed){
+      refreshPreview=false;refreshing=false;timeouts=0;
+      // 4.1.3: the same account keeps its tabs while another period waits; reads still need the re-read grant.
+      const shown=was&&same(was,identity)?view.capabilities||view.displayCapabilities:null;
+      clear(available()?'loading':'idle');if(shown&&available()){view.displayCapabilities=shown;emit();}pending=true;}else if(starting||!was)pending=available();
     if(pending)void pump();
   }
   const hasData=m=>Number(m?.totals?.import_kwh)>0||(Array.isArray(m?.hourly)?m.hourly:[]).some(r=>r?.kwh!=null&&Number.isFinite(Number(r.kwh))&&Number(r.kwh)!==0);

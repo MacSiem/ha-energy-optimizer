@@ -33,7 +33,7 @@ for(const type of ['ha-energy-optimizer','ha-energy-insights','ha-energy-email']
   card.hass=hass; // The last normal update arrives while the original raw wire is occupied.
   assert.equal(requests.filter(r=>r.type==='energy/get_prefs').length,1);
   release();for(let i=0;i<15;i++)await tick(); // Quiet HA: no setter, click or clock advancement.
-  const value=type==='ha-energy-email'?card._getOverviewData()[0]?.month:type==='ha-energy-insights'?card._data?.monthKwh:card._energyModel?.summary(card._energyModel.start,card._energyModel.end).total;
+  const value=type==='ha-energy-email'?card._getOverviewDataForPeriod(card._overviewPeriod||'day')[0]?.month:type==='ha-energy-insights'?card._data?.monthKwh:card._energyModel?.summary(card._energyModel.start,card._energyModel.end).total;
   assert.equal(value,type==='ha-energy-email'?24:type==='ha-energy-insights'?720:744,'fresh current context must finish initial measurements on quiet HA');
   assert.equal(maxActive,1,'never overlap old and fresh Recorder wire');
   const count=requests.length;card.hass=hass;await tick();assert.equal(requests.length,count,'settled first load does not restart');

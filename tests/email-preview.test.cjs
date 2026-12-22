@@ -125,7 +125,7 @@ test('compatibility backend summary uses server sources/window rather than card 
     await card._loadEmailBackendConfig();
     output.innerHTML = card._tabLegacyPreview();
     assert.match(output.textContent, /23\.0\s+kWh/);
-    assert.match(output.textContent, /2026-09-29T10:00:00/);
+    assert.match(output.textContent, /Sep 29, 2026/);
     assert.match(output.textContent, /<Grid source>/);
     assert.doesNotMatch(output.textContent, /9876/);
     assert.equal(output.querySelector('grid'), null);
