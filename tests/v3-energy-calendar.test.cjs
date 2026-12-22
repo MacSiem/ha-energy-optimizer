@@ -61,6 +61,12 @@ test('explicit calendar Preview uses flag; zero stays zero; null remains unavail
   assert.match(p.textContent,/Variable|zmienne/);assert.match(p.textContent,/Fixed|stała/);assert.doesNotMatch(p.textContent,/PRIVATE|SECRET|RAW_ERROR/);
   assert.equal(f.calls.some(c=>/set_schedule|send_now|history/.test(c.type)),false);assert.equal(f.services.length,0);
 });
+test('the preview period uses the time zone of the report, not of the browser',async t=>{
+  const data={...calendar('weekly'),effective_timezone:'Asia/Tokyo',period:{...calendar('weekly').period,start:'2026-10-05T00:00:00+09:00',end:'2026-10-12T00:00:00+09:00'}};
+  const f=fixture(t,{preview:data});await f.open();f.click('schedule-edit-0');f.input('schedule-timezone','Asia/Tokyo');f.click('schedule-preview');await settle();
+  const range=f.root.querySelector('.schedule-preview dd').textContent;
+  assert.match(range,/Oct 5, 2026, (12:00 AM|00:00).*Oct 12, 2026, (12:00 AM|00:00)|5 Oct 2026, (12:00 am|00:00).*12 Oct 2026, (12:00 am|00:00)/);
+});
 test('partial calendar response cannot become Success or fabricated zero',async t=>{
   const f=fixture(t,{preview:{...calendar('weekly'),status:'partial',total_kwh:null,total_cost:null,energyCost:null}});await f.open();f.click('schedule-edit-0');f.click('schedule-preview');await settle();
   const p=f.root.querySelector('.schedule-preview');assert.match(p.textContent,/Partial/);assert.doesNotMatch(p.textContent,/Success/);assert.match(p.textContent,/No data|Brak danych/);

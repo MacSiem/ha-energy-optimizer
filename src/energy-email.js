@@ -6157,9 +6157,12 @@ this._installTariffConsumerV3();
         <button id="schedule-preview" type="button" ${m.previewing || m.writing || !this._serverSchedules.online() ? 'disabled' : ''}>${tr('Podgląd okresu (bez zmian)','Preview period (no changes)')}</button></div></fieldset>` : '';
       const p = m.preview, number = value => value === null ? tr('Brak danych','No data') : this._fmt(value, 2);
       const basis = p?.priceBasis === 'gross' ? tr('brutto','gross') : p?.priceBasis === 'net' ? tr('netto','net') : tr('nieznana','unknown');
+      // The period belongs to the report's time zone, not to the one of this browser.
+      const zoned = value => { const at = Date.parse(value); if (!Number.isFinite(at) || !p.effective_timezone) return when(value);
+        try { return new Intl.DateTimeFormat(dates.dateLanguage, { timeZone: p.effective_timezone, year: 'numeric', month: 'short', day: 'numeric', hour: dates.hourCycle === 'h23' ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: dates.hourCycle }).format(new Date(at)); } catch (_) { return when(value); } };
       const preview = p?.html !== undefined ? status(m.previewStatus) + this._renderMailFrame(p, 'schedule-mail-frame') : p ? `<section class="schedule-preview"><h4>${tr('Podgląd kalendarza energii','Energy calendar preview')}</h4>${status(m.previewStatus)}
         <p>${tr('Poprzedni zakończony okres; dzień końcowy nie jest wliczony.','Previous completed period; the end date is not included.')}</p>
-        <dl><dt>${tr('Od / do','From / to')}</dt><dd>${_esc(when(p.period.start))} / ${_esc(when(p.period.end))}</dd>
+        <dl><dt>${tr('Od / do','From / to')}</dt><dd>${_esc(zoned(p.period.start))} / ${_esc(zoned(p.period.end))}</dd>
         <dt>${tr('Strefa czasowa raportu','Report time zone')}</dt><dd>${_esc(p.effective_timezone)}</dd>
         <dt>${tr('Źródła importu z sieci (panel Energia)','Grid import sources (Energy dashboard)')}</dt><dd>${p.source_count}</dd>
         <dt>${tr('Kompletność odczytów','Completeness of readings')}</dt><dd>${_esc(p.status === 'ready' ? tr('Kompletne','Complete') : p.status === 'partial' ? tr('Częściowe','Partial') : tr('Niedostępne','Unavailable'))}</dd>

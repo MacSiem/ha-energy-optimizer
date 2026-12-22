@@ -14,6 +14,7 @@
 
 - A notice about a missing entity names the field as the visual editor does, for example "live power sensor", instead of the setting name from YAML.
 - Under **Reports**, the schedule and delivery lists say when they are still loading, could not be loaded or are shown only to administrators, instead of looking empty.
+- The schedule preview shows the start and end of the period in the time zone of the report, also when your browser is in another one.
 - The section tabs stay in place while another period waits and after a failed read.
 - The shared card layout module is updated to 1.0.4.
 
