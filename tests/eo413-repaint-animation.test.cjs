@@ -29,6 +29,13 @@ test('power refresh keeps the current tab steady while navigation may animate', 
     const button = card.shadowRoot.querySelector('.tab-button[data-tab="patterns"]');
     assert.ok(button); button.click();
     assert.equal(card.shadowRoot.querySelector('.tab-content.active').style.animation,'','user navigation retains animation');
+    card._render();
+    const during = card.shadowRoot.querySelector('.tab-content.active');
+    assert.equal(during.style.animation, '', 'repaint during navigation retains its fade');
+    assert.match(during.style.animationDelay, /^-?\d+ms$/, 'fade continues at the elapsed time');
+    card._tabNavigationAt = Date.now() - 301;
+    card._render();
+    assert.equal(card.shadowRoot.querySelector('.tab-content.active').style.animation, 'none', 'later refresh remains steady');
     card.remove();
   } finally { dom.window.close(); }
 });

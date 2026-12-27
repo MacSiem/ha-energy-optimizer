@@ -5211,6 +5211,7 @@ ${this._getTariffHostV3().ui().css}
         button.classList.add('active');
         button.setAttribute('aria-selected', 'true');
         this._currentTab = button.dataset.tab;
+        this._tabNavigationAt = Date.now();
         this._observeTariffNavigationV3();
         this._showTab(button.dataset.tab);
       });
@@ -5247,11 +5248,15 @@ ${this._getTariffHostV3().ui().css}
 
   _showTab(tabName, suppressAnimation = false) {
     const tabs = this.shadowRoot.querySelectorAll('.tab-content');
-    tabs.forEach(tab => { tab.classList.remove('active'); tab.style.removeProperty('animation'); });
+    tabs.forEach(tab => { tab.classList.remove('active'); tab.style.removeProperty('animation'); tab.style.removeProperty('animation-delay'); });
     const tabEl = this.shadowRoot.getElementById(tabName);
     if (tabEl) {
       tabEl.classList.add('active');
-      if (suppressAnimation) tabEl.style.animation = 'none';
+      if (suppressAnimation) {
+        const elapsed = Date.now() - (this._tabNavigationAt || 0);
+        if (elapsed < 300 && !matchMedia('(prefers-reduced-motion: reduce)').matches) tabEl.style.animationDelay = `-${elapsed}ms`;
+        else tabEl.style.animation = 'none';
+      }
     }
 
     const buttons = [...this.shadowRoot.querySelectorAll('.tab-button')];
