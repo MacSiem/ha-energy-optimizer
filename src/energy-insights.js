@@ -8343,6 +8343,8 @@ function createEnergyCardOptionsV5({ Card, Editor, name, title, tabs, labels }) 
 
   const narrowEnergyStyle = `
   [data-energy-simple=compact]:not([data-energy-report-status]){overflow:auto;scrollbar-width:thin}
+  [data-energy-simple=compact]:not([data-energy-report-status]) [data-energy-values]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px;align-items:baseline}
+  [data-energy-simple=compact]:not([data-energy-report-status]) [data-energy-comparison]{grid-column:1/-1;display:block;max-width:none;margin:0;text-align:start;-webkit-line-clamp:unset;overflow:visible;overflow-wrap:break-word}
   [data-energy-simple=compact]:not([data-energy-report-status]) [data-energy-zone-axis]{position:relative;min-height:16px}
   [data-energy-simple=compact]:not([data-energy-report-status]) [data-energy-zone-axis] span{position:absolute;white-space:nowrap;line-height:16px}
   @container energy-simple-card (max-width:279px){
