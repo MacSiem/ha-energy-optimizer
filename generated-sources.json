@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "src/optimizer.js",
-      "sha256": "dd9839818aec8b11e851d0492e016f0457507d1d380667f5ae3d2bb9956c04c2"
+      "sha256": "d1889ce054702a1a626d438212ef8c1ed1902da746784f420ec9dbba1ff5bbc7"
     },
     {
       "path": "src/energy-insights.js",
