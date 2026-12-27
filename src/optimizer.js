@@ -5058,7 +5058,7 @@ canvas {
 :is(.insights-measured,.patterns-measured) svg text { font-family:var(--hat-font, var(--_hat-font)); }
 :is(.insights-measured,.patterns-measured) { line-height:20px; }
 :is(.card,.card-container,.panel-root) :is(button,input,select,summary,a):focus-visible { outline:2px solid var(--hat-primary, var(--_hat-primary));outline-offset:2px; }
-@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none;transition:none; } }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after,.tab-content.active { animation:none;transition:none; } }
 
 :is(.header-title,.panel-title){font-size:16px;line-height:22px;font-weight:600}
 
@@ -5254,7 +5254,7 @@ ${this._getTariffHostV3().ui().css}
       tabEl.classList.add('active');
       if (suppressAnimation) {
         const elapsed = Date.now() - (this._tabNavigationAt || 0);
-        if (elapsed < 300 && !matchMedia('(prefers-reduced-motion: reduce)').matches) tabEl.style.animationDelay = `-${elapsed}ms`;
+        if (elapsed < 300 && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) tabEl.style.animationDelay = `-${elapsed}ms`;
         else tabEl.style.animation = 'none';
       }
     }

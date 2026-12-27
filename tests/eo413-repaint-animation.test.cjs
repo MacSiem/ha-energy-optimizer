@@ -33,6 +33,8 @@ test('power refresh keeps the current tab steady while navigation may animate', 
     const during = card.shadowRoot.querySelector('.tab-content.active');
     assert.equal(during.style.animation, '', 'repaint during navigation retains its fade');
     assert.match(during.style.animationDelay, /^-?\d+ms$/, 'fade continues at the elapsed time');
+    delete w.matchMedia;
+    assert.doesNotThrow(() => card._render(), 'refresh works when matchMedia is unavailable');
     card._tabNavigationAt = w.Date.now() - 301;
     card._render();
     assert.equal(card.shadowRoot.querySelector('.tab-content.active').style.animation, 'none', 'later refresh remains steady');

@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "src/optimizer.js",
-      "sha256": "6ad41d63399a980238b477f1faedbf2b1ad9d634c5b7eecbace801121567fccd"
+      "sha256": "4bb2d441f4573b29c6b5270ed6026ca0ab66cef1a02dd8b0718e422691ff124f"
     },
     {
       "path": "src/energy-insights.js",
@@ -12,7 +12,7 @@
     },
     {
       "path": "src/energy-email.js",
-      "sha256": "0e2a1001ae33a79bfb50c15c02bc3e51121dd7d0e9625e35f2afa64c8b54e3dd"
+      "sha256": "b9bffe9c328dbb6a2e64f49f13759500a887c4651aac99bcf0a257db6db51e15"
     },
     {
       "path": "src/chart-vendor.js",

@@ -5691,7 +5691,9 @@ this._installTariffConsumerV3();
           .toggle-switch input:checked + .toggle-slider { background: var(--bento-primary); }
           .toggle-switch input:checked + .toggle-slider::before { transform: translateX(16px); }
           .config-input-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-          .config-input-row label { font-size: 12px; color: var(--bento-text-secondary); min-width: 80px; font-weight: 500; }
+          .config-input-row label { font-size: 12px; color: var(--bento-text-secondary); flex: 0 0 72px; min-width: 0; font-weight: 500; }
+          .config-input-row .config-input { box-sizing: border-box; min-width: 0; flex: 1 1 80px; }
+          .config-input-row button, .config-input-row span { flex-shrink: 0; }
           .config-input { padding: 8px 12px; border: 1.5px solid var(--bento-border); border-radius: var(--bento-radius-xs); font-size: 14px; background: var(--bento-card); color: var(--bento-text); font-family: var(--hat-font, var(--_hat-font)); }
           .config-input:focus { border-color: var(--bento-primary); outline: none; box-shadow: 0 0 0 3px var(--bento-primary-light); }
           .device-count { font-size:12px; color: var(--bento-text-muted); font-weight: 400; }
