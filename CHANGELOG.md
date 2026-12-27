@@ -1,8 +1,8 @@
 # Changelog — Energy Optimizer
 
-## 4.1.3 (2026-12-22)
+## 4.1.3 (2026-12-27)
 
-- The card file is smaller: 1.02 MB instead of 1.08 MB (312 kB instead of 330 kB compressed), so dashboards load faster. All functions stay.
+- The card file is smaller: 1.02 MB instead of 1.08 MB (312 kB instead of 330 kB compressed). All functions stay.
 - **HA Tools Email installed but not running:** the cards now say so and tell you what to do: open **Settings → Devices & services → HA Tools Email** and reload it, turn it on or add it again. You see this in the energy views, schedules, email preview, send history, **Send now** and the test email. A schedule, tariff or access change that was refused is shown as not saved, and an email as not sent. Household members are asked to turn to an administrator. The full message needs HA Tools Email 2.5.1.
 - **Many schedules:** schedule lists show 25 at a time with **Show more** and a counter ("Shown 25 of 120"). A list of more than 500 schedules can be shown too. On the **Schedule** tab, **Edit** and **New schedule** bring the form into view, and **Cancel** takes you back to the schedule you were editing.
 - **Periods that have not started:** the card says so and names the period, for example "November 2026: this period has not started yet".
