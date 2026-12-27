@@ -4137,6 +4137,7 @@ this._installTariffConsumerV3();
     this._periodUiContextV4 = periodContext;
     const powerSetup = this.shadowRoot.querySelector('[data-power-setup]');
     if (powerSetup) this._powerSetupOpenV4 = powerSetup.open;
+    const previousTab = this.shadowRoot.querySelector('.tab-content.active')?.id;
     const active = this.shadowRoot.activeElement;
     const focusPower = active?.id === 'power-sensor-guide';
     const focusControl = active?.dataset?.patternControl;
@@ -4150,7 +4151,7 @@ this._installTariffConsumerV3();
     this._setupEventListeners();
     if (focusPower) this.shadowRoot.getElementById('power-sensor-guide')?.focus({preventScroll:true});
     this._bindTariffSettings();
-    this._renderCurrentTab();
+    this._renderCurrentTab(previousTab === (this._currentTab || 'dashboard'));
     this._bindPatterns();
     this._bindDashboardChartV3();
     if (focusDashboard) this.shadowRoot.querySelector(`[data-dashboard-control="${focusDashboard}"]`)?.focus();
@@ -5244,12 +5245,13 @@ ${this._getTariffHostV3().ui().css}
     });
   }
 
-  _showTab(tabName) {
+  _showTab(tabName, suppressAnimation = false) {
     const tabs = this.shadowRoot.querySelectorAll('.tab-content');
-    tabs.forEach(tab => tab.classList.remove('active'));
+    tabs.forEach(tab => { tab.classList.remove('active'); tab.style.removeProperty('animation'); });
     const tabEl = this.shadowRoot.getElementById(tabName);
     if (tabEl) {
       tabEl.classList.add('active');
+      if (suppressAnimation) tabEl.style.animation = 'none';
     }
 
     const buttons = [...this.shadowRoot.querySelectorAll('.tab-button')];
@@ -5277,8 +5279,8 @@ ${this._getTariffHostV3().ui().css}
     }, 100);
   }
 
-  _renderCurrentTab() {
-    this._showTab(this._currentTab || 'dashboard');
+  _renderCurrentTab(suppressAnimation = false) {
+    this._showTab(this._currentTab || 'dashboard', suppressAnimation);
   }
 
   _dashboardRowsV3() {
